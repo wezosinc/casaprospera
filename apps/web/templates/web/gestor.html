@@ -1,0 +1,41 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Portal do Gestor — weFinanceiro{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>weFinanceiro — Gestor</h1>
+    <p>Carteira de Famílias e Clientes</p>
+  </div>
+  <nav class="c-topbar__nav">
+    <a href="{% url 'web:suite' %}">Suite</a>
+    <a href="{% url 'web:app_dashboard' %}">Portal Financeiro</a>
+    <form method="post" action="{% url 'web:app_logout' %}">
+      {% csrf_token %}
+      <button type="submit">Sair</button>
+    </form>
+  </nav>
+</header>
+
+<main class="l-dashboard-main">
+  <div class="c-dashboard-header">
+    <h2>Carteira de Núcleos</h2>
+    <span>{{ families|length }} núcleo(s)</span>
+  </div>
+
+  <div class="c-grid-2">
+    {% for f in families %}
+      <section class="c-panel">
+        <h3>{{ f.name }}</h3>
+        <p class="text-muted">Criado em {{ f.created_at|date:"d/m/Y" }}</p>
+      </section>
+    {% empty %}
+      <section class="c-panel">
+        <p class="text-muted">Nenhum núcleo vinculado ao seu usuário.</p>
+      </section>
+    {% endfor %}
+  </div>
+</main>
+{% endblock %}

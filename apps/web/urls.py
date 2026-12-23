@@ -2,15 +2,46 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 from django.views.generic import RedirectView
 
-from .views import dashboard, register_view, suite_hub
+from .views import (
+    dashboard,
+    gestor_dashboard,
+    plataforma_dashboard,
+    register_view,
+    suite_hub,
+)
 
 app_name = "web"
 
 urlpatterns = [
     path("", RedirectView.as_view(pattern_name="web:suite", permanent=False), name="root"),
     path("suite/", suite_hub, name="suite"),
-    path("register/", register_view, name="register"),
-    path("login/", LoginView.as_view(template_name="web/login.html"), name="login"),
-    path("dashboard/", dashboard, name="dashboard"),
+    # Portal 1: Financeiro (Usuário / Família)
+    path("app/", dashboard, name="app_dashboard"),
+    path(
+        "app/login/",
+        LoginView.as_view(
+            template_name="web/login.html",
+            extra_context={"portal_subtitle": "Portal Financeiro"},
+        ),
+        name="app_login",
+    ),
+    path("app/criar-conta/", register_view, name="app_register"),
+    path("app/logout/", LogoutView.as_view(next_page="web:suite"), name="app_logout"),
+    # Portal 2: Gestor / Consultor
+    path("gestor/", gestor_dashboard, name="gestor_dashboard"),
+    path(
+        "gestor/login/",
+        LoginView.as_view(
+            template_name="web/login.html",
+            extra_context={"portal_subtitle": "Portal do Gestor"},
+        ),
+        name="gestor_login",
+    ),
+    # Portal 3: Plataforma / Admin
+    path("plataforma/", plataforma_dashboard, name="plataforma_dashboard"),
+    # Compatibilidade com rotas anteriores
+    path("dashboard/", RedirectView.as_view(pattern_name="web:app_dashboard", permanent=False), name="dashboard"),
+    path("login/", RedirectView.as_view(pattern_name="web:app_login", permanent=False), name="login"),
+    path("register/", RedirectView.as_view(pattern_name="web:app_register", permanent=False), name="register"),
     path("logout/", LogoutView.as_view(next_page="web:suite"), name="logout"),
 ]

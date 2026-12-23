@@ -7,7 +7,7 @@ from apps.governance.models import Family, FamilyMember
 class WebRegisterTests(TestCase):
     def test_register_creates_user_family_and_logs_in(self):
         res = self.client.post(
-            "/register/",
+            "/app/criar-conta/",
             data={
                 "first_name": "Rodrigo",
                 "last_name": "Silva",
@@ -17,7 +17,7 @@ class WebRegisterTests(TestCase):
                 "confirm_password": "secret123",
             },
         )
-        self.assertRedirects(res, "/dashboard/")
+        self.assertRedirects(res, "/app/")
 
         User = get_user_model()
         user = User.objects.get(username="rodrigo@example.com")

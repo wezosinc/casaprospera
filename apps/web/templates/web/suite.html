@@ -14,22 +14,25 @@
   {% endif %}
 
   <nav class="l-home-nav" id="menu-principal">
-    <a href="{% url 'web:dashboard' %}" class="c-button is-block is-gradient">
-      Dashboard Financeiro
+    <a href="{% url 'web:app_dashboard' %}" class="c-button is-block is-gradient">
+      Portal Financeiro
     </a>
     {% if not user.is_authenticated %}
-      <a href="{% url 'web:register' %}" class="c-button is-block is-ghost-muted">
+      <a href="{% url 'web:app_register' %}" class="c-button is-block is-ghost-muted">
         Criar conta
       </a>
     {% endif %}
+    <a href="{% url 'web:gestor_dashboard' %}" class="c-button is-block is-secondary">
+      Portal do Gestor
+    </a>
     <a href="/api/docs" class="c-button is-block is-secondary">
       API Docs (Swagger)
     </a>
-    <a href="/admin/" class="c-button is-block is-admin">
+    <a href="{% url 'web:plataforma_dashboard' %}" class="c-button is-block is-admin">
       Plataforma (Admin)
     </a>
     {% if user.is_authenticated %}
-      <form method="post" action="{% url 'web:logout' %}">
+      <form method="post" action="{% url 'web:app_logout' %}">
         {% csrf_token %}
         <button type="submit" class="c-button is-block is-ghost-muted">
           Sair

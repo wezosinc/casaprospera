@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model, login
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db import transaction
 from django.db.models import Sum
 from django.shortcuts import redirect, render
@@ -25,7 +25,7 @@ def suite_hub(request):
 def register_view(request):
     """Cadastro público de novo usuário já criando seu núcleo financeiro."""
     if request.user.is_authenticated:
-        return redirect("web:dashboard")
+        return redirect("web:app_dashboard")
 
     form = UserRegisterForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -49,12 +49,12 @@ def register_view(request):
                 display_name=form.cleaned_data["first_name"],
             )
         login(request, user)
-        return redirect("web:dashboard")
+        return redirect("web:app_dashboard")
 
     return render(request, "web/register.html", {"form": form})
 
 
-@login_required(login_url="/login/")
+@login_required(login_url="/app/login/")
 def dashboard(request):
     """Dashboard principal com as 6 visões gerenciais do weFinanceiro."""
     families = Family.objects.filter(members__user=request.user).distinct()
@@ -126,3 +126,25 @@ def dashboard(request):
         )
 
     return render(request, "web/dashboard.html", context)
+
+
+@login_required(login_url="/gestor/login/")
+def gestor_dashboard(request):
+    """Portal do Gestor: carteira de famílias/clientes atendidos."""
+    families = Family.objects.filter(members__user=request.user).distinct()
+    return render(request, "web/gestor.html", {"families": families})
+
+
+@user_passes_test(lambda u: u.is_staff, login_url="/admin/login/?next=/plataforma/")
+def plataforma_dashboard(request):
+    """Portal Plataforma: visão administrativa global (is_staff)."""
+    User = get_user_model()
+    return render(
+        request,
+        "web/plataforma.html",
+        {
+            "total_users": User.objects.count(),
+            "total_families": Family.objects.count(),
+            "total_transactions": Transaction.objects.count(),
+        },
+    )

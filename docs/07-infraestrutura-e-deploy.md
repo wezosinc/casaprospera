@@ -11,7 +11,7 @@
 O projeto utiliza `Dockerfile` + `docker-compose.yml` com:
 - **Porta externa da aplicação:** **`8050`** (mapeada para a porta interna `8000` do container Django).
 - **Reinício automático:** ambos os serviços (`web` e `db`) usam `restart: always`, garantindo que voltem automaticamente caso o servidor seja desligado ou reiniciado.
-- **Persistência do PostgreSQL:** os dados do banco ficam fora do container, montados em `./postgres_data:/var/lib/postgresql/data`.
+- **Persistência do PostgreSQL:** os dados do banco ficam fora do container e fora do workspace do runner, montados em `/opt/wefinanceiro/postgres_data:/var/lib/postgresql/data`.
 
 ### URLs em Homologação (`192.168.0.59`)
 - **Dashboard:** `http://192.168.0.59:8050/`

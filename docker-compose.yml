@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-wefinanceiro}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wefinanceiro}
     volumes:
-      - ./postgres_data:/var/lib/postgresql/data
+      - /opt/wefinanceiro/postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wefinanceiro}"]
       interval: 5s

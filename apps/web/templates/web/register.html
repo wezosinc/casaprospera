@@ -1,0 +1,62 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Criar Conta — weFinanceiro{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>weFinanceiro</h1>
+    <p class="c-home-card__tagline">Crie sua conta pessoal ou familiar</p>
+  </header>
+
+  {% if form.non_field_errors %}
+    <div class="c-alert">{{ form.non_field_errors.0 }}</div>
+  {% endif %}
+
+  <form method="post" class="c-form">
+    {% csrf_token %}
+
+    <div class="c-form-group">
+      <label for="id_first_name">Nome</label>
+      <input type="text" name="first_name" id="id_first_name" class="c-input" value="{{ form.first_name.value|default:'' }}" required autofocus />
+      {% if form.first_name.errors %}<span class="text-neg">{{ form.first_name.errors.0 }}</span>{% endif %}
+    </div>
+
+    <div class="c-form-group">
+      <label for="id_last_name">Sobrenome</label>
+      <input type="text" name="last_name" id="id_last_name" class="c-input" value="{{ form.last_name.value|default:'' }}" required />
+      {% if form.last_name.errors %}<span class="text-neg">{{ form.last_name.errors.0 }}</span>{% endif %}
+    </div>
+
+    <div class="c-form-group">
+      <label for="id_email">E-mail (login)</label>
+      <input type="email" name="email" id="id_email" class="c-input" value="{{ form.email.value|default:'' }}" required />
+      {% if form.email.errors %}<span class="text-neg">{{ form.email.errors.0 }}</span>{% endif %}
+    </div>
+
+    <div class="c-form-group">
+      <label for="id_family_name">Núcleo financeiro (opcional)</label>
+      <input type="text" name="family_name" id="id_family_name" class="c-input" placeholder="Ex.: Família Silva ou Minhas Finanças" value="{{ form.family_name.value|default:'' }}" />
+    </div>
+
+    <div class="c-form-group">
+      <label for="id_password">Senha (mín. 6 caracteres)</label>
+      <input type="password" name="password" id="id_password" class="c-input" required />
+      {% if form.password.errors %}<span class="text-neg">{{ form.password.errors.0 }}</span>{% endif %}
+    </div>
+
+    <div class="c-form-group">
+      <label for="id_confirm_password">Confirmar senha</label>
+      <input type="password" name="confirm_password" id="id_confirm_password" class="c-input" required />
+    </div>
+
+    <button type="submit" class="c-button is-block is-gradient">
+      Criar conta
+    </button>
+
+    <a href="{% url 'web:suite' %}" class="c-button is-block is-ghost-muted">
+      Voltar para Suite
+    </a>
+  </form>
+</section>
+{% endblock %}

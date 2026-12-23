@@ -1,22 +1,57 @@
 from datetime import date
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import Sum
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 
 from apps.accounts.models import Account
-from apps.governance.models import Family
+from apps.governance.models import Family, FamilyMember
 from apps.ledger.models import Transaction
 from apps.ledger.services import get_settled_entries_sum
 from apps.planning.services import get_budget_vs_actual
 from apps.wealth.models import FinancialGoal
 from apps.wealth.services import get_net_worth_summary
+from .forms import UserRegisterForm
 
 
 def suite_hub(request):
     """Entry Hub público de roteamento por perfil."""
     return render(request, "web/suite.html")
+
+
+def register_view(request):
+    """Cadastro público de novo usuário já criando seu núcleo financeiro."""
+    if request.user.is_authenticated:
+        return redirect("web:dashboard")
+
+    form = UserRegisterForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        User = get_user_model()
+        with transaction.atomic():
+            user = User.objects.create_user(
+                username=form.cleaned_data["email"],
+                email=form.cleaned_data["email"],
+                password=form.cleaned_data["password"],
+                first_name=form.cleaned_data["first_name"],
+                last_name=form.cleaned_data["last_name"],
+            )
+            family_name = (
+                form.cleaned_data.get("family_name") or "Minhas Finanças"
+            )
+            family = Family.objects.create(name=family_name)
+            FamilyMember.objects.create(
+                family=family,
+                user=user,
+                role=FamilyMember.Role.ADMIN,
+                display_name=form.cleaned_data["first_name"],
+            )
+        login(request, user)
+        return redirect("web:dashboard")
+
+    return render(request, "web/register.html", {"form": form})
 
 
 @login_required(login_url="/login/")

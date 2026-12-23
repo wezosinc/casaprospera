@@ -17,6 +17,11 @@
     <a href="{% url 'web:dashboard' %}" class="c-button is-block is-gradient">
       Dashboard Financeiro
     </a>
+    {% if not user.is_authenticated %}
+      <a href="{% url 'web:register' %}" class="c-button is-block is-ghost-muted">
+        Criar conta
+      </a>
+    {% endif %}
     <a href="/api/docs" class="c-button is-block is-secondary">
       API Docs (Swagger)
     </a>

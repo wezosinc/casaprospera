@@ -1,9 +1,11 @@
 from uuid import UUID
 
+from django.contrib.auth import logout
 from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
 from .models import Family, FamilyMember
+from .services import anonymize_user
 
 router = Router(tags=["Governance"])
 
@@ -65,3 +67,11 @@ def add_member(request, family_id: UUID, payload: MemberIn):
 def list_members(request, family_id: UUID):
     family = get_object_or_404(Family, id=family_id, members__user=request.user)
     return family.members.all()
+
+
+@router.post("/me/anonymize", response={200: dict})
+def anonymize_me(request):
+    """Solicitação LGPD: anonimiza irreversivelmente o usuário autenticado."""
+    log = anonymize_user(user_id=request.user.id)
+    logout(request)
+    return 200, {"status": "anonymized", "log_id": str(log.id)}

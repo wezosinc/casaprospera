@@ -85,3 +85,27 @@ class FamilyInvitation(models.Model):
 
     def __str__(self) -> str:
         return f"Convite {self.email} -> {self.family.name}"
+
+
+class AnonymizationLog(models.Model):
+    """Registro de auditoria de anonimização irreversível (LGPD), sem PII."""
+
+    class Reason(models.TextChoices):
+        USER_REQUEST = "USER_REQUEST", "Solicitação do titular (LGPD)"
+        RETENTION_POLICY = "RETENTION_POLICY", "Fim do prazo de retenção"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    target_user_id = models.IntegerField(db_index=True)
+    reason = models.CharField(
+        max_length=24,
+        choices=Reason.choices,
+        default=Reason.USER_REQUEST,
+    )
+    executed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Log de Anonimização"
+        verbose_name_plural = "Logs de Anonimização"
+
+    def __str__(self) -> str:
+        return f"Anonimização user={self.target_user_id} ({self.reason})"

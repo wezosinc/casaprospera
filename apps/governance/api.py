@@ -1,0 +1,67 @@
+from uuid import UUID
+
+from django.shortcuts import get_object_or_404
+from ninja import Router, Schema
+
+from .models import Family, FamilyMember
+
+router = Router(tags=["Governance"])
+
+
+class FamilyIn(Schema):
+    name: str
+    owner_display_name: str
+
+
+class FamilyOut(Schema):
+    id: UUID
+    name: str
+
+
+class MemberIn(Schema):
+    user_id: int
+    display_name: str
+    role: str = FamilyMember.Role.MEMBER
+
+
+class MemberOut(Schema):
+    id: UUID
+    family_id: UUID
+    user_id: int
+    display_name: str
+    role: str
+
+
+@router.post("/families", response={201: FamilyOut})
+def create_family(request, payload: FamilyIn):
+    family = Family.objects.create(name=payload.name)
+    FamilyMember.objects.create(
+        family=family,
+        user=request.user,
+        role=FamilyMember.Role.ADMIN,
+        display_name=payload.owner_display_name,
+    )
+    return 201, family
+
+
+@router.get("/families", response=list[FamilyOut])
+def list_families(request):
+    return Family.objects.filter(members__user=request.user).distinct()
+
+
+@router.post("/families/{family_id}/members", response={201: MemberOut})
+def add_member(request, family_id: UUID, payload: MemberIn):
+    family = get_object_or_404(Family, id=family_id, members__user=request.user)
+    member = FamilyMember.objects.create(
+        family=family,
+        user_id=payload.user_id,
+        display_name=payload.display_name,
+        role=payload.role,
+    )
+    return 201, member
+
+
+@router.get("/families/{family_id}/members", response=list[MemberOut])
+def list_members(request, family_id: UUID):
+    family = get_object_or_404(Family, id=family_id, members__user=request.user)
+    return family.members.all()

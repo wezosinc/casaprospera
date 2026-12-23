@@ -1,0 +1,44 @@
+from dataclasses import dataclass
+from decimal import Decimal
+from uuid import UUID
+
+from django.db.models import Sum
+
+from apps.accounts.models import Account
+from apps.ledger.services import get_settled_entries_sum
+from .models import Asset, Liability
+
+
+@dataclass(frozen=True)
+class NetWorthSummary:
+    family_id: UUID
+    cash_balance: Decimal
+    assets_total: Decimal
+    total_assets: Decimal
+    total_liabilities: Decimal
+    net_worth: Decimal
+
+
+def get_net_worth_summary(*, family_id: UUID) -> NetWorthSummary:
+    """Visão Patrimonial: consolida caixa + ativos - passivos."""
+    cash_balance = Decimal("0.00")
+    for acc in Account.objects.filter(family_id=family_id, is_active=True):
+        cash_balance += acc.initial_balance + get_settled_entries_sum(acc.id)
+
+    assets_total = Asset.objects.filter(family_id=family_id).aggregate(
+        total=Sum("current_value")
+    )["total"] or Decimal("0.00")
+
+    liabilities_total = Liability.objects.filter(family_id=family_id).aggregate(
+        total=Sum("outstanding_balance")
+    )["total"] or Decimal("0.00")
+
+    total_assets = cash_balance + assets_total
+    return NetWorthSummary(
+        family_id=family_id,
+        cash_balance=cash_balance,
+        assets_total=assets_total,
+        total_assets=total_assets,
+        total_liabilities=liabilities_total,
+        net_worth=total_assets - liabilities_total,
+    )

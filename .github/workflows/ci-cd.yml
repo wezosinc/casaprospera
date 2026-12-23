@@ -1,0 +1,34 @@
+name: CI/CD weFinanceiro
+
+on:
+  push:
+    branches: [homolog, main]
+  pull_request:
+    branches: [homolog, main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Instalar dependências
+        run: uv sync --frozen
+
+      - name: Verificar projeto e rodar testes
+        run: |
+          uv run python manage.py check
+          uv run python manage.py test
+
+  deploy-homolog:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/homolog'
+    runs-on: [self-hosted, wefinanceiro]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Subir containers Docker (Django + PostgreSQL)
+        run: docker compose up -d --build

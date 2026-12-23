@@ -1,0 +1,348 @@
+import calendar
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal, ROUND_DOWN
+from typing import Sequence
+from uuid import UUID
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Sum
+
+from apps.accounts.services import get_credit_card_cycle
+from apps.catalog.services import get_category_defaults
+from .models import (
+    CreditCardStatement,
+    InstallmentPlan,
+    Transaction,
+    TransactionEntry,
+    TransactionSplit,
+)
+
+
+@dataclass(frozen=True)
+class SplitInput:
+    category_id: UUID
+    amount: Decimal
+    responsible_member_id: UUID | None = None
+    nature: str | None = None
+    priority: str | None = None
+
+
+def _validate_positive_amount(amount: Decimal, label: str = "Valor") -> None:
+    if amount <= Decimal("0.00"):
+        raise ValidationError(f"{label} deve ser maior que zero.")
+
+
+@transaction.atomic
+def record_income_or_expense(
+    *,
+    family_id: UUID,
+    tx_type: str,
+    account_id: UUID,
+    description: str,
+    total_amount: Decimal,
+    competence_date: date,
+    created_by_member_id: UUID,
+    splits: Sequence[SplitInput],
+    cash_date: date | None = None,
+    status: str = Transaction.Status.SETTLED,
+    payment_method: str = Transaction.PaymentMethod.PIX,
+) -> Transaction:
+    """Registra uma receita ou despesa com partidas e rateio (com herança)."""
+    if tx_type not in (Transaction.Type.INCOME, Transaction.Type.EXPENSE):
+        raise ValidationError("Tipo inválido para esta operação.")
+
+    _validate_positive_amount(total_amount, "Valor total")
+
+    if not splits:
+        raise ValidationError("Informe ao menos um rateio/categoria.")
+
+    splits_sum = sum((s.amount for s in splits), Decimal("0.00"))
+    if splits_sum != total_amount:
+        raise ValidationError(
+            f"Soma dos rateios ({splits_sum}) difere do total ({total_amount})."
+        )
+
+    tx = Transaction.objects.create(
+        family_id=family_id,
+        type=tx_type,
+        description=description,
+        total_amount=total_amount,
+        competence_date=competence_date,
+        cash_date=cash_date if cash_date is not None else competence_date,
+        status=status,
+        payment_method=payment_method,
+        created_by_member_id=created_by_member_id,
+    )
+
+    entry_amount = (
+        total_amount if tx_type == Transaction.Type.INCOME else -total_amount
+    )
+    TransactionEntry.objects.create(
+        transaction=tx,
+        account_id=account_id,
+        amount=entry_amount,
+    )
+
+    split_objs = []
+    for s in splits:
+        _validate_positive_amount(s.amount, "Valor do rateio")
+        defaults = (
+            get_category_defaults(s.category_id)
+            if (s.nature is None or s.priority is None)
+            else None
+        )
+        split_objs.append(
+            TransactionSplit(
+                transaction=tx,
+                category_id=s.category_id,
+                responsible_member_id=s.responsible_member_id,
+                amount=s.amount,
+                nature=s.nature or defaults.nature,
+                priority=s.priority or defaults.priority,
+            )
+        )
+    TransactionSplit.objects.bulk_create(split_objs)
+
+    return tx
+
+
+@transaction.atomic
+def record_transfer(
+    *,
+    family_id: UUID,
+    from_account_id: UUID,
+    to_account_id: UUID,
+    description: str,
+    amount: Decimal,
+    competence_date: date,
+    created_by_member_id: UUID,
+    cash_date: date | None = None,
+    status: str = Transaction.Status.SETTLED,
+) -> Transaction:
+    """Registra uma transferência entre contas com partidas dobradas (soma = 0)."""
+    _validate_positive_amount(amount, "Valor da transferência")
+
+    if from_account_id == to_account_id:
+        raise ValidationError("Conta de origem e destino devem ser diferentes.")
+
+    tx = Transaction.objects.create(
+        family_id=family_id,
+        type=Transaction.Type.TRANSFER,
+        description=description,
+        total_amount=amount,
+        competence_date=competence_date,
+        cash_date=cash_date if cash_date is not None else competence_date,
+        status=status,
+        payment_method=Transaction.PaymentMethod.TRANSFER,
+        created_by_member_id=created_by_member_id,
+    )
+
+    TransactionEntry.objects.bulk_create(
+        [
+            TransactionEntry(
+                transaction=tx,
+                account_id=from_account_id,
+                amount=-amount,
+            ),
+            TransactionEntry(
+                transaction=tx,
+                account_id=to_account_id,
+                amount=amount,
+            ),
+        ]
+    )
+
+    return tx
+
+
+def get_settled_entries_sum(account_id: UUID) -> Decimal:
+    """Retorna a soma das partidas liquidadas de uma conta."""
+    agg = TransactionEntry.objects.filter(
+        account_id=account_id,
+        transaction__status=Transaction.Status.SETTLED,
+    ).aggregate(total=Sum("amount"))
+    return agg["total"] or Decimal("0.00")
+
+
+def _add_months(base_date: date, months: int) -> date:
+    month = base_date.month - 1 + months
+    year = base_date.year + month // 12
+    month = month % 12 + 1
+    day = min(base_date.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day)
+
+
+def _clamp_day(year: int, month: int, day: int) -> date:
+    return date(year, month, min(day, calendar.monthrange(year, month)[1]))
+
+
+def get_or_create_statement_for_date(
+    *, account_id: UUID, purchase_date: date
+) -> CreditCardStatement:
+    """Obtém ou cria a fatura correspondente à data da compra."""
+    cycle = get_credit_card_cycle(account_id)
+    if purchase_date.day <= cycle.closing_day:
+        ref_month = date(purchase_date.year, purchase_date.month, 1)
+    else:
+        next_m = _add_months(date(purchase_date.year, purchase_date.month, 1), 1)
+        ref_month = date(next_m.year, next_m.month, 1)
+
+    closing_date = _clamp_day(ref_month.year, ref_month.month, cycle.closing_day)
+    due_base = (
+        ref_month
+        if cycle.due_day > cycle.closing_day
+        else _add_months(ref_month, 1)
+    )
+    due_date = _clamp_day(due_base.year, due_base.month, cycle.due_day)
+
+    statement, _ = CreditCardStatement.objects.get_or_create(
+        account_id=account_id,
+        reference_month=ref_month,
+        defaults={
+            "closing_date": closing_date,
+            "due_date": due_date,
+            "status": CreditCardStatement.Status.OPEN,
+        },
+    )
+    return statement
+
+
+@transaction.atomic
+def record_credit_card_installment_purchase(
+    *,
+    family_id: UUID,
+    card_account_id: UUID,
+    description: str,
+    total_amount: Decimal,
+    total_installments: int,
+    purchase_date: date,
+    created_by_member_id: UUID,
+    splits: Sequence[SplitInput],
+) -> InstallmentPlan:
+    """Registra compra parcelada no cartão, alocando cada parcela na sua fatura."""
+    _validate_positive_amount(total_amount, "Valor total")
+    if total_installments < 1:
+        raise ValidationError("Número de parcelas deve ser pelo menos 1.")
+    if not splits:
+        raise ValidationError("Informe ao menos um rateio/categoria.")
+
+    splits_sum = sum((s.amount for s in splits), Decimal("0.00"))
+    if splits_sum != total_amount:
+        raise ValidationError(
+            f"Soma dos rateios ({splits_sum}) difere do total ({total_amount})."
+        )
+
+    plan = InstallmentPlan.objects.create(
+        family_id=family_id,
+        description=description,
+        total_installments=total_installments,
+        total_amount=total_amount,
+    )
+
+    base_installment = (total_amount / total_installments).quantize(
+        Decimal("0.01"), rounding=ROUND_DOWN
+    )
+    remainder = total_amount - (base_installment * total_installments)
+
+    for idx in range(total_installments):
+        inst_amount = base_installment + (remainder if idx == 0 else Decimal("0.00"))
+        inst_date = _add_months(purchase_date, idx)
+        statement = get_or_create_statement_for_date(
+            account_id=card_account_id,
+            purchase_date=inst_date,
+        )
+
+        tx = Transaction.objects.create(
+            family_id=family_id,
+            type=Transaction.Type.EXPENSE,
+            description=f"{description} ({idx + 1}/{total_installments})",
+            total_amount=inst_amount,
+            competence_date=inst_date,
+            cash_date=None,
+            status=Transaction.Status.PENDING,
+            payment_method=Transaction.PaymentMethod.CREDIT,
+            installment_plan=plan,
+            statement=statement,
+            created_by_member_id=created_by_member_id,
+        )
+
+        TransactionEntry.objects.create(
+            transaction=tx,
+            account_id=card_account_id,
+            amount=-inst_amount,
+        )
+
+        # Rateia proporcionalmente na parcela (simplificado: 1ª categoria absorve eventual centavo)
+        ratio = inst_amount / total_amount
+        allocated = Decimal("0.00")
+        split_objs = []
+        for s_idx, s in enumerate(splits):
+            defaults = (
+                get_category_defaults(s.category_id)
+                if (s.nature is None or s.priority is None)
+                else None
+            )
+            if s_idx == len(splits) - 1:
+                s_amount = inst_amount - allocated
+            else:
+                s_amount = (s.amount * ratio).quantize(
+                    Decimal("0.01"), rounding=ROUND_DOWN
+                )
+                allocated += s_amount
+
+            split_objs.append(
+                TransactionSplit(
+                    transaction=tx,
+                    category_id=s.category_id,
+                    responsible_member_id=s.responsible_member_id,
+                    amount=s_amount,
+                    nature=s.nature or defaults.nature,
+                    priority=s.priority or defaults.priority,
+                )
+            )
+        TransactionSplit.objects.bulk_create(split_objs)
+
+    return plan
+
+
+@transaction.atomic
+def pay_credit_card_statement(
+    *,
+    family_id: UUID,
+    statement_id: UUID,
+    from_account_id: UUID,
+    payment_date: date,
+    created_by_member_id: UUID,
+) -> Transaction:
+    """Paga uma fatura de cartão via transferência (sem duplicar despesa)."""
+    statement = CreditCardStatement.objects.select_for_update().get(id=statement_id)
+    if statement.status == CreditCardStatement.Status.PAID:
+        raise ValidationError("Esta fatura já foi paga.")
+
+    total = statement.transactions.aggregate(total=Sum("total_amount"))[
+        "total"
+    ] or Decimal("0.00")
+    if total <= Decimal("0.00"):
+        raise ValidationError("Fatura sem valor a pagar.")
+
+    transfer_tx = record_transfer(
+        family_id=family_id,
+        from_account_id=from_account_id,
+        to_account_id=statement.account_id,
+        description=f"Pagamento fatura {statement.reference_month:%Y-%m}",
+        amount=total,
+        competence_date=payment_date,
+        cash_date=payment_date,
+        created_by_member_id=created_by_member_id,
+    )
+
+    statement.status = CreditCardStatement.Status.PAID
+    statement.save(update_fields=["status"])
+    statement.transactions.update(
+        status=Transaction.Status.SETTLED,
+        cash_date=payment_date,
+    )
+
+    return transfer_tx

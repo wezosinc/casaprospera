@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          clean: false
 
       - name: Instalar uv
         uses: astral-sh/setup-uv@v5
@@ -29,6 +31,8 @@ jobs:
     runs-on: [self-hosted, wefinanceiro]
     steps:
       - uses: actions/checkout@v4
+        with:
+          clean: false
 
       - name: Subir containers Docker (Django + PostgreSQL)
         run: docker compose up -d --build

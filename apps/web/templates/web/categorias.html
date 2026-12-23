@@ -11,8 +11,8 @@
   </div>
   <nav class="c-topbar__nav">
     <a href="{% url 'web:app_dashboard' %}">Dashboard</a>
-    <a href="{% url 'web:app_accounts' %}">Contas</a>
     <a href="{% url 'web:app_transactions' %}">Lançamentos</a>
+    <a href="{% url 'web:app_accounts' %}">Contas</a>
     <a href="{% url 'web:app_family' %}">Núcleos</a>
     <form method="post" action="{% url 'web:app_logout' %}">
       {% csrf_token %}

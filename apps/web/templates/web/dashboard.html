@@ -13,7 +13,6 @@
     <a href="{% url 'web:app_family' %}">Núcleos &amp; Convites</a>
     <a href="{% url 'web:suite' %}">Suite</a>
     <a href="/api/docs">API Docs</a>
-    <a href="/admin/">Admin</a>
     <form method="post" action="{% url 'web:logout' %}">
       {% csrf_token %}
       <button type="submit">Sair</button>

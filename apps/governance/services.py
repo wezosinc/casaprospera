@@ -1,9 +1,21 @@
+import hashlib
+import hmac
+import os
 import uuid
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 
 from .models import AnonymizationLog, FamilyInvitation, FamilyMember
+
+
+def pseudonymize_id(entity_type: str, identifier: object) -> str:
+    """Gera token determinístico HMAC-SHA256 para logs e analytics sem expor PII."""
+    key = os.environ.get("PSEUDONYMIZATION_KEY", settings.SECRET_KEY).encode("utf-8")
+    msg = f"{entity_type}:{identifier}".encode("utf-8")
+    digest = hmac.new(key, msg, hashlib.sha256).hexdigest()
+    return f"{entity_type}_{digest[:16]}"
 
 
 def mask_email(email: str) -> str:

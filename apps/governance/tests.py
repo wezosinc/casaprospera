@@ -7,7 +7,12 @@ from django.test import TestCase
 
 from apps.catalog.models import Category, CategoryGroup
 from apps.governance.models import AnonymizationLog, Family, FamilyMember
-from apps.governance.services import anonymize_user, mask_email, mask_name
+from apps.governance.services import (
+    anonymize_user,
+    mask_email,
+    mask_name,
+    pseudonymize_id,
+)
 from apps.ledger.models import Transaction
 from apps.ledger.services import SplitInput, record_income_or_expense
 
@@ -16,6 +21,12 @@ class PrivacyLgpdTests(TestCase):
     def test_pseudonymization_helpers(self):
         self.assertEqual(mask_email("rodrigo@example.com"), "r***@e***")
         self.assertEqual(mask_name("Rodrigo Silva"), "R*** S***")
+        t1 = pseudonymize_id("membro", 42)
+        t2 = pseudonymize_id("membro", 42)
+        t3 = pseudonymize_id("familia", 42)
+        self.assertEqual(t1, t2)
+        self.assertTrue(t1.startswith("membro_"))
+        self.assertNotEqual(t1.split("_")[1], t3.split("_")[1])
 
     def test_anonymize_user_wipes_pii_and_preserves_ledger(self):
         User = get_user_model()

@@ -7,7 +7,7 @@
   <title>{% block title %}weFinanceiro{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'web/css/suite-dark.css' %}" />
 </head>
-<body class="l-home">
+<body class="{% block body_class %}l-home{% endblock %}">
   {% block content %}{% endblock %}
 </body>
 </html>

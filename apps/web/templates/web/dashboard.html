@@ -1,89 +1,92 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>weFinanceiro — Gestão Financeira Pessoal e Familiar</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="bg-slate-50 text-slate-800 min-h-screen">
-  <header class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-    <div>
-      <h1 class="text-xl font-bold tracking-tight">weFinanceiro</h1>
-      <p class="text-xs text-slate-400">Sistema de Gestão Financeira Pessoal e Familiar</p>
+{% extends "web/base_dark.html" %}
+
+{% block title %}Dashboard — weFinanceiro{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>weFinanceiro</h1>
+    <p>Sistema de Gestão Financeira Pessoal e Familiar</p>
+  </div>
+  <nav class="c-topbar__nav">
+    <a href="{% url 'web:suite' %}">Suite</a>
+    <a href="/api/docs">API Docs</a>
+    <a href="/admin/">Admin</a>
+    <form method="post" action="{% url 'web:logout' %}">
+      {% csrf_token %}
+      <button type="submit">Sair</button>
+    </form>
+  </nav>
+</header>
+
+<main class="l-dashboard-main">
+  {% if not family %}
+    <section class="c-home-card" style="margin: 2rem auto;">
+      <header class="c-home-card__header">
+        <h1>Nenhuma família vinculada</h1>
+        <p class="c-home-card__tagline">Crie uma família no Admin ou via API para visualizar as 6 visões gerenciais.</p>
+      </header>
+      <a href="/admin/governance/family/add/" class="c-button is-block is-gradient">
+        Criar Família no Admin
+      </a>
+    </section>
+  {% else %}
+    <div class="c-dashboard-header">
+      <h2>{{ family.name }}</h2>
+      <span>Referência: {{ today|date:"m/Y" }}</span>
     </div>
-    <nav class="flex gap-4 text-sm">
-      <a href="/api/docs" class="hover:text-emerald-400">API Docs</a>
-      <a href="/admin/" class="hover:text-emerald-400">Admin</a>
-    </nav>
-  </header>
 
-  <main class="max-w-6xl mx-auto p-6 space-y-6">
-    {% if not family %}
-      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
-        <h2 class="text-lg font-semibold mb-2">Nenhuma família vinculada ao seu usuário</h2>
-        <p class="text-sm text-slate-600 mb-4">Crie uma família no Admin ou via API para visualizar as 6 visões gerenciais.</p>
-        <a href="/admin/governance/family/add/" class="inline-block bg-slate-900 text-white px-4 py-2 rounded-lg text-sm">Criar Família no Admin</a>
+    <div class="c-grid-4">
+      <div class="c-kpi-card">
+        <p class="c-kpi-card__label">Visão de Caixa</p>
+        <p class="c-kpi-card__value">R$ {{ cash_total }}</p>
       </div>
-    {% else %}
-      <div class="flex items-center justify-between">
-        <h2 class="text-2xl font-bold">{{ family.name }}</h2>
-        <span class="text-sm text-slate-500">Referência: {{ today|date:"m/Y" }}</span>
+      <div class="c-kpi-card">
+        <p class="c-kpi-card__label">Fluxo do Mês</p>
+        <p class="c-kpi-card__value {% if month_net >= 0 %}text-pos{% else %}text-neg{% endif %}">R$ {{ month_net }}</p>
+        <p class="c-kpi-card__sub">+{{ month_income }} / -{{ month_expense }}</p>
       </div>
+      <div class="c-kpi-card">
+        <p class="c-kpi-card__label">Compromissos Futuros</p>
+        <p class="c-kpi-card__value text-warn">R$ {{ pending_total }}</p>
+      </div>
+      <div class="c-kpi-card">
+        <p class="c-kpi-card__label">Patrimônio Líquido</p>
+        <p class="c-kpi-card__value text-info">R$ {{ net_worth.net_worth }}</p>
+        <p class="c-kpi-card__sub">Ativos {{ net_worth.total_assets }} | Dívidas {{ net_worth.total_liabilities }}</p>
+      </div>
+    </div>
 
-      <!-- Cards principais -->
-      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
-          <p class="text-xs uppercase text-slate-500 font-semibold">Visão de Caixa</p>
-          <p class="text-2xl font-bold mt-1 text-slate-900">R$ {{ cash_total }}</p>
-        </div>
-        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
-          <p class="text-xs uppercase text-slate-500 font-semibold">Fluxo do Mês</p>
-          <p class="text-2xl font-bold mt-1 {% if month_net >= 0 %}text-emerald-600{% else %}text-rose-600{% endif %}">R$ {{ month_net }}</p>
-          <p class="text-xs text-slate-500 mt-1">+{{ month_income }} / -{{ month_expense }}</p>
-        </div>
-        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
-          <p class="text-xs uppercase text-slate-500 font-semibold">Compromissos Futuros</p>
-          <p class="text-2xl font-bold mt-1 text-amber-600">R$ {{ pending_total }}</p>
-        </div>
-        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
-          <p class="text-xs uppercase text-slate-500 font-semibold">Patrimônio Líquido</p>
-          <p class="text-2xl font-bold mt-1 text-indigo-600">R$ {{ net_worth.net_worth }}</p>
-          <p class="text-xs text-slate-500 mt-1">Ativos {{ net_worth.total_assets }} | Dívidas {{ net_worth.total_liabilities }}</p>
-        </div>
-      </div>
+    <div class="c-grid-2">
+      <section class="c-panel">
+        <h3>Contas e Meios Financeiros</h3>
+        <ul class="c-list">
+          {% for acc in accounts_data %}
+            <li>
+              <span>{{ acc.name }} <span class="text-muted">({{ acc.type }})</span></span>
+              <strong>R$ {{ acc.balance }}</strong>
+            </li>
+          {% empty %}
+            <li class="text-muted">Nenhuma conta cadastrada.</li>
+          {% endfor %}
+        </ul>
+      </section>
 
-      <!-- Contas & Metas -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
-          <h3 class="font-semibold mb-3">Contas e Meios Financeiros</h3>
-          <ul class="divide-y divide-slate-100 text-sm">
-            {% for acc in accounts_data %}
-              <li class="py-2 flex justify-between">
-                <span>{{ acc.name }} <span class="text-xs text-slate-400">({{ acc.type }})</span></span>
-                <span class="font-medium">R$ {{ acc.balance }}</span>
-              </li>
-            {% empty %}
-              <li class="py-2 text-slate-400">Nenhuma conta cadastrada.</li>
-            {% endfor %}
-          </ul>
-        </div>
-
-        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
-          <h3 class="font-semibold mb-3">Objetivos e Metas</h3>
-          <ul class="divide-y divide-slate-100 text-sm">
-            {% for g in goals %}
-              <li class="py-2 flex justify-between">
-                <span>{{ g.name }}</span>
-                <span class="font-medium">R$ {{ g.current_amount }} / R$ {{ g.target_amount }}</span>
-              </li>
-            {% empty %}
-              <li class="py-2 text-slate-400">Nenhum objetivo cadastrado.</li>
-            {% endfor %}
-          </ul>
-        </div>
-      </div>
-    {% endif %}
-  </main>
-</body>
-</html>
+      <section class="c-panel">
+        <h3>Objetivos e Metas</h3>
+        <ul class="c-list">
+          {% for g in goals %}
+            <li>
+              <span>{{ g.name }}</span>
+              <strong>R$ {{ g.current_amount }} / R$ {{ g.target_amount }}</strong>
+            </li>
+          {% empty %}
+            <li class="text-muted">Nenhum objetivo cadastrado.</li>
+          {% endfor %}
+        </ul>
+      </section>
+    </div>
+  {% endif %}
+</main>
+{% endblock %}

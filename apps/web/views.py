@@ -14,6 +14,11 @@ from apps.wealth.models import FinancialGoal
 from apps.wealth.services import get_net_worth_summary
 
 
+def suite_hub(request):
+    """Entry Hub público de roteamento por perfil."""
+    return render(request, "web/suite.html")
+
+
 @login_required(login_url="/admin/login/")
 def dashboard(request):
     """Dashboard principal com as 6 visões gerenciais do weFinanceiro."""

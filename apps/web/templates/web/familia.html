@@ -9,14 +9,7 @@
     <h1>CasaPróspera</h1>
     <p>Núcleos Financeiros e Convites</p>
   </div>
-  <nav class="c-topbar__nav">
-    <a href="{% url 'web:app_dashboard' %}">Dashboard</a>
-    <a href="{% url 'web:suite' %}">Suite</a>
-    <form method="post" action="{% url 'web:app_logout' %}">
-      {% csrf_token %}
-      <button type="submit">Sair</button>
-    </form>
-  </nav>
+  {% include "web/_app_nav.html" %}
 </header>
 
 <main class="l-dashboard-main">

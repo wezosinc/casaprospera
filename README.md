@@ -12,3 +12,4 @@ O **weFinanceiro** nasce com o objetivo de ir além de uma planilha de receitas 
 4. [Roadmap em Fases](docs/04-roadmap-fases.md) — Estratégia de entrega incremental sem perder a visão do todo.
 5. [Arquitetura de Software](docs/05-arquitetura-software.md) — Monólito modular em Django, módulos desacoplados e regras de fronteira.
 6. [Modelo de Dados — Fase 1](docs/06-modelo-dados-fase1.md) — Entidades e relacionamentos de `governance`, `catalog`, `accounts` e `ledger`.
+7. [Infraestrutura e Deploy](docs/07-infraestrutura-e-deploy.md) — Docker, PostgreSQL, porta `8050`, ambientes e esteira CI/CD.

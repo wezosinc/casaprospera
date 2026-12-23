@@ -23,7 +23,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "8000:8000"
+      - "8050:8000"
     environment:
       DEBUG: ${DEBUG:-0}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-*}

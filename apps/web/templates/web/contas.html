@@ -1,0 +1,79 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Contas — CasaPróspera{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera</h1>
+    <p>Contas e Meios Financeiros</p>
+  </div>
+  <nav class="c-topbar__nav">
+    <a href="{% url 'web:app_dashboard' %}">Dashboard</a>
+    <a href="{% url 'web:app_transactions' %}">Lançamentos</a>
+    <a href="{% url 'web:app_categories' %}">Categorias</a>
+    <a href="{% url 'web:app_family' %}">Núcleos</a>
+    <form method="post" action="{% url 'web:app_logout' %}">
+      {% csrf_token %}
+      <button type="submit">Sair</button>
+    </form>
+  </nav>
+</header>
+
+<main class="l-dashboard-main">
+  {% if message %}
+    <div class="c-panel" style="border-color: #10b981; color: #a7f3d0;">{{ message }}</div>
+  {% endif %}
+
+  <div class="c-grid-2">
+    <section class="c-panel">
+      <h3>Nova Conta</h3>
+      <form method="post" class="c-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_account" />
+        <div class="c-form-group">
+          <label for="id_name">Nome</label>
+          <input type="text" name="name" id="id_name" class="c-input" placeholder="Ex.: Nubank, Carteira" required />
+        </div>
+        <div class="c-form-group">
+          <label for="id_type">Tipo</label>
+          <select name="type" id="id_type" class="c-input">
+            <option value="CHECKING">Conta Corrente</option>
+            <option value="SAVINGS">Poupança</option>
+            <option value="WALLET">Carteira / Dinheiro</option>
+            <option value="CREDIT_CARD">Cartão de Crédito</option>
+          </select>
+        </div>
+        <div class="c-form-group">
+          <label for="id_initial_balance">Saldo Inicial (R$)</label>
+          <input type="number" step="0.01" name="initial_balance" id="id_initial_balance" class="c-input" value="0.00" />
+        </div>
+        <button type="submit" class="c-button is-block is-gradient">Adicionar Conta</button>
+      </form>
+    </section>
+
+    <section class="c-panel">
+      <h3>Contas Ativas</h3>
+      <ul class="c-list">
+        {% for acc in accounts %}
+          <li>
+            <span>{{ acc.name }} <span class="text-muted">({{ acc.get_type_display }})</span></span>
+            <span style="display:flex; gap:0.75rem; align-items:center;">
+              <strong>R$ {{ acc.current_balance }}</strong>
+              <form method="post" style="display:inline;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete_account" />
+                <input type="hidden" name="account_id" value="{{ acc.id }}" />
+                <button type="submit" class="text-neg" style="background:none;border:none;cursor:pointer;font-size:0.8rem;">Remover</button>
+              </form>
+            </span>
+          </li>
+        {% empty %}
+          <li class="text-muted">Nenhuma conta cadastrada.</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+</main>
+{% endblock %}

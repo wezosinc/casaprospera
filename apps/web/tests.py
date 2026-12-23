@@ -57,3 +57,63 @@ class WebRegisterTests(TestCase):
         self.assertTrue(
             FamilyMember.objects.filter(family=fam, user=guest).exists()
         )
+
+    def test_app_crud_account_category_and_transaction(self):
+        User = get_user_model()
+        user = User.objects.create_user(username="crud@example.com", password="123")
+        fam = Family.objects.create(name="CRUD Family")
+        FamilyMember.objects.create(
+            family=fam, user=user, role=FamilyMember.Role.ADMIN, display_name="User"
+        )
+        self.client.force_login(user)
+
+        self.client.post(
+            "/app/contas/",
+            data={
+                "action": "create_account",
+                "name": "Nubank",
+                "type": "CHECKING",
+                "initial_balance": "500.00",
+            },
+        )
+        self.client.post(
+            "/app/categorias/",
+            data={"action": "create_group", "name": "Moradia", "dimension": "EXPENSE"},
+        )
+        from apps.accounts.models import Account
+        from apps.catalog.models import CategoryGroup
+
+        acc = Account.objects.get(family_id=fam.id, name="Nubank")
+        grp = CategoryGroup.objects.get(family_id=fam.id, name="Moradia")
+
+        self.client.post(
+            "/app/categorias/",
+            data={
+                "action": "create_category",
+                "group_id": str(grp.id),
+                "name": "Luz",
+            },
+        )
+        from apps.catalog.models import Category
+
+        cat = Category.objects.get(group=grp, name="Luz")
+        res = self.client.post(
+            "/app/lancamentos/",
+            data={
+                "action": "create_tx",
+                "tx_type": "EXPENSE",
+                "account_id": str(acc.id),
+                "category_id": str(cat.id),
+                "amount": "120.00",
+                "description": "Conta de Luz",
+                "competence_date": "2026-12-23",
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        from apps.ledger.models import Transaction
+
+        self.assertTrue(
+            Transaction.objects.filter(
+                family_id=fam.id, description="Conta de Luz"
+            ).exists()
+        )

@@ -4,12 +4,15 @@ from django.views.generic import RedirectView
 
 from .views import (
     accept_invite_view,
+    accounts_view,
+    categories_view,
     dashboard,
     familia_view,
     gestor_dashboard,
     plataforma_dashboard,
     register_view,
     suite_hub,
+    transactions_view,
 )
 
 app_name = "web"
@@ -28,6 +31,9 @@ urlpatterns = [
         name="app_login",
     ),
     path("app/criar-conta/", register_view, name="app_register"),
+    path("app/contas/", accounts_view, name="app_accounts"),
+    path("app/categorias/", categories_view, name="app_categories"),
+    path("app/lancamentos/", transactions_view, name="app_transactions"),
     path("app/familia/", familia_view, name="app_family"),
     path("app/convite/<uuid:token>/", accept_invite_view, name="app_accept_invite"),
     path("app/logout/", LogoutView.as_view(next_page="web:suite"), name="app_logout"),

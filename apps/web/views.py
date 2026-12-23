@@ -3,15 +3,21 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required, user_passes_test
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from apps.accounts.models import Account
+from apps.catalog.models import Category, CategoryGroup
 from apps.governance.models import Family, FamilyInvitation, FamilyMember
 from apps.ledger.models import Transaction
-from apps.ledger.services import get_settled_entries_sum
+from apps.ledger.services import (
+    SplitInput,
+    get_settled_entries_sum,
+    record_income_or_expense,
+)
 from apps.planning.services import get_budget_vs_actual
 from apps.wealth.models import FinancialGoal
 from apps.wealth.services import get_net_worth_summary
@@ -215,3 +221,153 @@ def accept_invite_view(request, token):
         inv.accepted_at = timezone.now()
         inv.save(update_fields=["accepted_at"])
     return redirect("web:app_dashboard")
+
+
+@login_required(login_url="/app/login/")
+def accounts_view(request):
+    """CRUD de Contas e Meios Financeiros no /app/."""
+    family = Family.objects.filter(members__user=request.user).first()
+    if not family:
+        return redirect("web:app_family")
+
+    message = None
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "create_account":
+            name = (request.POST.get("name") or "").strip()
+            acc_type = request.POST.get("type", Account.AccountType.CHECKING)
+            initial = Decimal(request.POST.get("initial_balance") or "0.00")
+            if name:
+                Account.objects.create(
+                    family_id=family.id,
+                    name=name,
+                    type=acc_type,
+                    initial_balance=initial,
+                )
+                message = f"Conta '{name}' adicionada."
+        elif action == "delete_account":
+            acc = get_object_or_404(
+                Account, id=request.POST.get("account_id"), family_id=family.id
+            )
+            acc.is_active = False
+            acc.save(update_fields=["is_active"])
+            message = f"Conta '{acc.name}' removida."
+
+    accounts = []
+    for acc in Account.objects.filter(family_id=family.id, is_active=True):
+        acc.current_balance = acc.initial_balance + get_settled_entries_sum(acc.id)
+        accounts.append(acc)
+
+    return render(
+        request, "web/contas.html", {"accounts": accounts, "message": message}
+    )
+
+
+@login_required(login_url="/app/login/")
+def categories_view(request):
+    """CRUD de Grupos e Categorias no /app/."""
+    family = Family.objects.filter(members__user=request.user).first()
+    if not family:
+        return redirect("web:app_family")
+
+    message = None
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "create_group":
+            name = (request.POST.get("name") or "").strip()
+            dimension = request.POST.get("dimension", CategoryGroup.Dimension.EXPENSE)
+            if name:
+                CategoryGroup.objects.get_or_create(
+                    family_id=family.id, dimension=dimension, name=name
+                )
+                message = f"Grupo '{name}' criado."
+        elif action == "create_category":
+            name = (request.POST.get("name") or "").strip()
+            group = get_object_or_404(
+                CategoryGroup, id=request.POST.get("group_id"), family_id=family.id
+            )
+            if name:
+                Category.objects.get_or_create(group=group, name=name)
+                message = f"Categoria '{name}' adicionada."
+        elif action == "delete_category":
+            cat = get_object_or_404(
+                Category, id=request.POST.get("category_id"), group__family_id=family.id
+            )
+            cat.is_active = False
+            cat.save(update_fields=["is_active"])
+            message = f"Categoria '{cat.name}' removida."
+
+    groups = CategoryGroup.objects.filter(family_id=family.id)
+    categories = Category.objects.filter(
+        group__family_id=family.id, is_active=True
+    ).select_related("group")
+    return render(
+        request,
+        "web/categorias.html",
+        {"groups": groups, "categories": categories, "message": message},
+    )
+
+
+@login_required(login_url="/app/login/")
+def transactions_view(request):
+    """CRUD de Lançamentos (Receitas e Despesas) no /app/."""
+    family = Family.objects.filter(members__user=request.user).first()
+    if not family:
+        return redirect("web:app_family")
+
+    member = FamilyMember.objects.filter(family=family, user=request.user).first()
+    message = None
+    error = None
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "create_tx":
+            try:
+                amount = Decimal(request.POST.get("amount") or "0.00")
+                record_income_or_expense(
+                    family_id=family.id,
+                    tx_type=request.POST.get("tx_type", Transaction.Type.EXPENSE),
+                    account_id=request.POST.get("account_id"),
+                    description=(request.POST.get("description") or "").strip(),
+                    total_amount=amount,
+                    competence_date=date.fromisoformat(
+                        request.POST.get("competence_date")
+                    ),
+                    created_by_member_id=member.id,
+                    splits=[
+                        SplitInput(
+                            category_id=request.POST.get("category_id"),
+                            amount=amount,
+                        )
+                    ],
+                )
+                message = "Lançamento registrado."
+            except (ValidationError, ValueError) as exc:
+                error = str(exc)
+        elif action == "delete_tx":
+            tx = get_object_or_404(
+                Transaction, id=request.POST.get("tx_id"), family_id=family.id
+            )
+            tx.delete()
+            message = "Lançamento excluído."
+
+    accounts = Account.objects.filter(family_id=family.id, is_active=True)
+    categories = Category.objects.filter(
+        group__family_id=family.id, is_active=True
+    ).select_related("group")
+    transactions = Transaction.objects.filter(family_id=family.id).order_by(
+        "-competence_date", "-created_at"
+    )[:30]
+
+    return render(
+        request,
+        "web/lancamentos.html",
+        {
+            "accounts": accounts,
+            "categories": categories,
+            "transactions": transactions,
+            "today": date.today(),
+            "message": message,
+            "error": error,
+        },
+    )

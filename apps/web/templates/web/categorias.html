@@ -1,0 +1,95 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Categorias — CasaPróspera{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera</h1>
+    <p>Grupos e Categorias</p>
+  </div>
+  <nav class="c-topbar__nav">
+    <a href="{% url 'web:app_dashboard' %}">Dashboard</a>
+    <a href="{% url 'web:app_transactions' %}">Lançamentos</a>
+    <a href="{% url 'web:app_accounts' %}">Contas</a>
+    <a href="{% url 'web:app_family' %}">Núcleos</a>
+    <form method="post" action="{% url 'web:app_logout' %}">
+      {% csrf_token %}
+      <button type="submit">Sair</button>
+    </form>
+  </nav>
+</header>
+
+<main class="l-dashboard-main">
+  {% if message %}
+    <div class="c-panel" style="border-color: #10b981; color: #a7f3d0;">{{ message }}</div>
+  {% endif %}
+
+  <div class="c-grid-2">
+    <section class="c-panel">
+      <h3>Novo Grupo</h3>
+      <form method="post" class="c-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_group" />
+        <div class="c-form-group">
+          <label for="id_group_name">Nome do grupo</label>
+          <input type="text" name="name" id="id_group_name" class="c-input" placeholder="Ex.: Moradia, Salários" required />
+        </div>
+        <div class="c-form-group">
+          <label for="id_dimension">Dimensão</label>
+          <select name="dimension" id="id_dimension" class="c-input">
+            <option value="EXPENSE">Despesa</option>
+            <option value="INCOME">Receita</option>
+          </select>
+        </div>
+        <button type="submit" class="c-button is-block is-secondary">Criar Grupo</button>
+      </form>
+    </section>
+
+    <section class="c-panel">
+      <h3>Nova Categoria</h3>
+      {% if groups %}
+        <form method="post" class="c-form">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_category" />
+          <div class="c-form-group">
+            <label for="id_group_id">Grupo</label>
+            <select name="group_id" id="id_group_id" class="c-input" required>
+              {% for g in groups %}
+                <option value="{{ g.id }}">{{ g.name }} ({{ g.get_dimension_display }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="c-form-group">
+            <label for="id_cat_name">Nome da categoria</label>
+            <input type="text" name="name" id="id_cat_name" class="c-input" placeholder="Ex.: Aluguel, Supermercado" required />
+          </div>
+          <button type="submit" class="c-button is-block is-gradient">Adicionar Categoria</button>
+        </form>
+      {% else %}
+        <p class="text-muted">Crie um grupo primeiro para adicionar categorias.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="c-panel">
+    <h3>Categorias Ativas</h3>
+    <ul class="c-list">
+      {% for cat in categories %}
+        <li>
+          <span>{{ cat.group.name }} &gt; <strong>{{ cat.name }}</strong> <span class="text-muted">({{ cat.group.get_dimension_display }})</span></span>
+          <form method="post" style="display:inline;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete_category" />
+            <input type="hidden" name="category_id" value="{{ cat.id }}" />
+            <button type="submit" class="text-neg" style="background:none;border:none;cursor:pointer;font-size:0.8rem;">Remover</button>
+          </form>
+        </li>
+      {% empty %}
+        <li class="text-muted">Nenhuma categoria cadastrada.</li>
+      {% endfor %}
+    </ul>
+  </section>
+</main>
+{% endblock %}

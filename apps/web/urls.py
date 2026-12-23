@@ -3,7 +3,9 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from .views import (
+    accept_invite_view,
     dashboard,
+    familia_view,
     gestor_dashboard,
     plataforma_dashboard,
     register_view,
@@ -26,6 +28,8 @@ urlpatterns = [
         name="app_login",
     ),
     path("app/criar-conta/", register_view, name="app_register"),
+    path("app/familia/", familia_view, name="app_family"),
+    path("app/convite/<uuid:token>/", accept_invite_view, name="app_accept_invite"),
     path("app/logout/", LogoutView.as_view(next_page="web:suite"), name="app_logout"),
     # Portal 2: Gestor / Consultor
     path("gestor/", gestor_dashboard, name="gestor_dashboard"),

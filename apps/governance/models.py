@@ -53,3 +53,35 @@ class FamilyMember(models.Model):
 
     def __str__(self) -> str:
         return f"{self.display_name} ({self.family.name})"
+
+
+class FamilyInvitation(models.Model):
+    """Convite para participar de um núcleo financeiro."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    family = models.ForeignKey(
+        Family,
+        on_delete=models.CASCADE,
+        related_name="invitations",
+    )
+    email = models.EmailField()
+    role = models.CharField(
+        max_length=16,
+        choices=FamilyMember.Role.choices,
+        default=FamilyMember.Role.MEMBER,
+    )
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="sent_family_invitations",
+    )
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Convite de Núcleo"
+        verbose_name_plural = "Convites de Núcleo"
+
+    def __str__(self) -> str:
+        return f"Convite {self.email} -> {self.family.name}"

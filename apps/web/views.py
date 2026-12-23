@@ -5,10 +5,11 @@ from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db import transaction
 from django.db.models import Sum
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from apps.accounts.models import Account
-from apps.governance.models import Family, FamilyMember
+from apps.governance.models import Family, FamilyInvitation, FamilyMember
 from apps.ledger.models import Transaction
 from apps.ledger.services import get_settled_entries_sum
 from apps.planning.services import get_budget_vs_actual
@@ -148,3 +149,69 @@ def plataforma_dashboard(request):
             "total_transactions": Transaction.objects.count(),
         },
     )
+
+
+@login_required(login_url="/app/login/")
+def familia_view(request):
+    """Gerencia núcleos financeiros e convites de participação."""
+    message = None
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "create_family":
+            name = (request.POST.get("family_name") or "").strip()
+            if name:
+                with transaction.atomic():
+                    fam = Family.objects.create(name=name)
+                    FamilyMember.objects.create(
+                        family=fam,
+                        user=request.user,
+                        role=FamilyMember.Role.ADMIN,
+                        display_name=request.user.first_name or request.user.username,
+                    )
+                message = f"Núcleo '{fam.name}' criado com sucesso."
+        elif action == "invite_member":
+            family_id = request.POST.get("family_id")
+            email = (request.POST.get("email") or "").strip().lower()
+            role = request.POST.get("role", FamilyMember.Role.MEMBER)
+            fam = get_object_or_404(Family, id=family_id, members__user=request.user)
+            if email:
+                inv = FamilyInvitation.objects.create(
+                    family=fam,
+                    email=email,
+                    role=role,
+                    invited_by=request.user,
+                )
+                message = f"Convite criado! Link: /app/convite/{inv.token}/"
+
+    families = Family.objects.filter(members__user=request.user).distinct()
+    invitations = FamilyInvitation.objects.filter(
+        family__in=families, accepted_at__isnull=True
+    ).select_related("family")
+
+    return render(
+        request,
+        "web/familia.html",
+        {
+            "families": families,
+            "invitations": invitations,
+            "message": message,
+        },
+    )
+
+
+@login_required(login_url="/app/login/")
+def accept_invite_view(request, token):
+    """Aceita um convite para participar de um núcleo financeiro."""
+    inv = get_object_or_404(FamilyInvitation, token=token, accepted_at__isnull=True)
+    with transaction.atomic():
+        FamilyMember.objects.get_or_create(
+            family=inv.family,
+            user=request.user,
+            defaults={
+                "role": inv.role,
+                "display_name": request.user.first_name or request.user.username,
+            },
+        )
+        inv.accepted_at = timezone.now()
+        inv.save(update_fields=["accepted_at"])
+    return redirect("web:app_dashboard")

@@ -1,0 +1,52 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Entrar — weFinanceiro{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>weFinanceiro</h1>
+    <p class="c-home-card__tagline">Acesse sua gestão financeira</p>
+  </header>
+
+  {% if form.errors %}
+    <div class="c-alert">Usuário ou senha inválidos.</div>
+  {% endif %}
+
+  <form method="post" class="c-form">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}" />
+
+    <div class="c-form-group">
+      <label for="id_username">Usuário</label>
+      <input
+        type="text"
+        name="username"
+        id="id_username"
+        class="c-input"
+        required
+        autofocus
+      />
+    </div>
+
+    <div class="c-form-group">
+      <label for="id_password">Senha</label>
+      <input
+        type="password"
+        name="password"
+        id="id_password"
+        class="c-input"
+        required
+      />
+    </div>
+
+    <button type="submit" class="c-button is-block is-gradient">
+      Entrar
+    </button>
+
+    <a href="{% url 'web:suite' %}" class="c-button is-block is-ghost-muted">
+      Voltar para Suite
+    </a>
+  </form>
+</section>
+{% endblock %}

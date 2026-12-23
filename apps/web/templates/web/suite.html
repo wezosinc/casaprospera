@@ -1,132 +1,36 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>weFinanceiro — Suite</title>
-  <style>
-    :root {
-      --bg-dark: #0b0f19;
-      --card-bg: #111827;
-      --card-border: #1f2937;
-      --text-main: #f9fafb;
-      --text-muted: #9ca3af;
-      --accent-1: #10b981;
-      --accent-2: #059669;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body.l-home {
-      background: radial-gradient(circle at top, #162032 0%, var(--bg-dark) 65%);
-      color: var(--text-main);
-      font-family: system-ui, -apple-system, sans-serif;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 1.5rem;
-    }
-    .c-home-card {
-      width: 100%;
-      max-width: 420px;
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 16px;
-      padding: 2rem;
-      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
-    }
-    .c-home-card__header {
-      text-align: center;
-      margin-bottom: 1.75rem;
-    }
-    .c-home-card__header h1 {
-      font-size: 1.75rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
-    .c-home-card__tagline {
-      margin-top: 0.4rem;
-      font-size: 0.9rem;
-      color: var(--text-muted);
-    }
-    .c-user-greeting {
-      text-align: center;
-      font-size: 0.875rem;
-      color: #a7f3d0;
-      margin-bottom: 1rem;
-    }
-    .l-home-nav {
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-    }
-    .c-button {
-      display: block;
-      width: 100%;
-      text-align: center;
-      text-decoration: none;
-      padding: 0.8rem 1rem;
-      border-radius: 10px;
-      font-weight: 600;
-      font-size: 0.95rem;
-      cursor: pointer;
-      border: 1px solid transparent;
-      transition: opacity 0.15s ease, transform 0.1s ease;
-    }
-    .c-button:hover { opacity: 0.92; }
-    .c-button.is-gradient {
-      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
-      color: #ffffff;
-    }
-    .c-button.is-secondary {
-      background: #1f2937;
-      border-color: #374151;
-      color: var(--text-main);
-    }
-    .c-button.is-ghost-muted {
-      background: transparent;
-      border-color: #374151;
-      color: var(--text-muted);
-      font-size: 0.875rem;
-    }
-    .c-button.is-admin {
-      margin-top: 0.5rem;
-      background: #0f172a;
-      border-color: #334155;
-      color: #cbd5e1;
-      font-size: 0.85rem;
-    }
-  </style>
-</head>
-<body class="l-home">
-  <section class="c-home-card">
-    <header class="c-home-card__header">
-      <h1>weFinanceiro</h1>
-      <p class="c-home-card__tagline">Gestão Financeira Pessoal e Familiar</p>
-    </header>
+{% extends "web/base_dark.html" %}
 
+{% block title %}weFinanceiro — Suite{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>weFinanceiro</h1>
+    <p class="c-home-card__tagline">Gestão Financeira Pessoal e Familiar</p>
+  </header>
+
+  {% if user.is_authenticated %}
+    <p class="c-user-greeting">Olá, {{ user.get_username }}</p>
+  {% endif %}
+
+  <nav class="l-home-nav" id="menu-principal">
+    <a href="{% url 'web:dashboard' %}" class="c-button is-block is-gradient">
+      Dashboard Financeiro
+    </a>
+    <a href="/api/docs" class="c-button is-block is-secondary">
+      API Docs (Swagger)
+    </a>
+    <a href="/admin/" class="c-button is-block is-admin">
+      Plataforma (Admin)
+    </a>
     {% if user.is_authenticated %}
-      <p class="c-user-greeting">Olá, {{ user.get_username }}</p>
+      <form method="post" action="{% url 'web:logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="c-button is-block is-ghost-muted">
+          Sair
+        </button>
+      </form>
     {% endif %}
-
-    <nav class="l-home-nav" id="menu-principal">
-      <a href="{% url 'web:dashboard' %}" class="c-button is-block is-gradient">
-        Dashboard Financeiro
-      </a>
-      <a href="/api/docs" class="c-button is-block is-secondary">
-        API Docs (Swagger)
-      </a>
-      <a href="/admin/" class="c-button is-block is-admin">
-        Plataforma (Admin)
-      </a>
-      {% if user.is_authenticated %}
-        <form method="post" action="{% url 'web:logout' %}">
-          {% csrf_token %}
-          <button type="submit" class="c-button is-block is-ghost-muted">
-            Sair
-          </button>
-        </form>
-      {% endif %}
-    </nav>
-  </section>
-</body>
-</html>
+  </nav>
+</section>
+{% endblock %}

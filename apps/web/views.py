@@ -19,7 +19,7 @@ def suite_hub(request):
     return render(request, "web/suite.html")
 
 
-@login_required(login_url="/admin/login/")
+@login_required(login_url="/login/")
 def dashboard(request):
     """Dashboard principal com as 6 visões gerenciais do weFinanceiro."""
     families = Family.objects.filter(members__user=request.user).distinct()

@@ -13,6 +13,7 @@
       </div>
       <button type="submit" class="c-button is-block is-gradient">Registrar Lançamento</button>
     </form>
+    <p class="c-note">Tem muitos lançamentos? <a href="{% url 'web:app_import' %}" class="c-clear-link">Importe o extrato do banco</a>.</p>
   {% else %}
     <div class="c-suggestion">
       {% if not accounts %}

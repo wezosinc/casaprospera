@@ -77,6 +77,7 @@ Registra os fatos financeiros garantindo consistência matemática entre **Caixa
   - `installment_plan` (FK → `InstallmentPlan`, nullable)
   - `statement` (FK → `CreditCardStatement`, nullable)
   - `import_key` (str) — *Identifica a linha do extrato, mesmo depois de uma edição.*
+  - `import_id` (UUID, opcional) — *Importação de extrato que criou o lançamento; permite desfazê-la.*
   - `version` (int) — *Aumenta a cada mudança; evita que uma edição desfaça outra.*
   - `created_by_member_id` (UUID)
 

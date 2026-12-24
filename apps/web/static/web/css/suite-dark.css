@@ -813,8 +813,35 @@ body.l-dashboard {
   overflow-wrap: break-word;
 }
 
-.c-list + .c-button {
+.c-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
   margin-top: 1rem;
+}
+
+.c-import li {
+  flex-wrap: wrap;
+}
+
+.c-import li > span {
+  flex: 1 1 260px;
+}
+
+.c-import .c-input {
+  flex: 1 1 260px;
+  max-width: 360px;
+}
+
+.c-import li.is-doubtful {
+  border-left: 3px solid #f59e0b;
+  padding-left: 0.75rem;
+}
+
+@media (max-width: 600px) {
+  .c-import .c-input {
+    max-width: none;
+  }
 }
 
 .c-totals {

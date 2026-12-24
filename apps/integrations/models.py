@@ -1,4 +1,6 @@
 import uuid
+from decimal import Decimal
+
 from django.db import models
 
 
@@ -37,6 +39,12 @@ class BankStatementImport(models.Model):
     )
     filename = models.CharField(max_length=255)
     rows_count = models.PositiveIntegerField(default=0)
+    balance_adjustment = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        help_text="Quanto o saldo inicial da conta mudou para manter o saldo atual.",
+    )
     imported_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

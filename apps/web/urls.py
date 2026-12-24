@@ -4,6 +4,7 @@ from django.views.generic import RedirectView, TemplateView
 
 from apps.governance.forms import LoginForm
 
+from .import_views import import_detail_view, import_view, undo_import_view
 from .views import (
     ResetConfirmView,
     ResetRequestView,
@@ -85,6 +86,17 @@ urlpatterns = [
         name="app_delete_goal",
     ),
     path("app/lancamentos/", transactions_view, name="app_transactions"),
+    path("app/lancamentos/importar/", import_view, name="app_import"),
+    path(
+        "app/lancamentos/importar/<uuid:import_id>/",
+        import_detail_view,
+        name="app_import_detail",
+    ),
+    path(
+        "app/lancamentos/importar/<uuid:import_id>/desfazer/",
+        undo_import_view,
+        name="app_undo_import",
+    ),
     path("app/lancamentos/transferencia/", transfer_view, name="app_transfer"),
     path(
         "app/lancamentos/<uuid:tx_id>/editar/",

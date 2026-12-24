@@ -1,9 +1,11 @@
 import calendar
 import hashlib
 import unicodedata
+from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, ROUND_DOWN
+from enum import StrEnum
 from typing import Sequence
 from uuid import UUID, uuid4
 
@@ -53,6 +55,7 @@ def record_income_or_expense(
     status: str = Transaction.Status.SETTLED,
     payment_method: str = Transaction.PaymentMethod.PIX,
     import_key: str = "",
+    import_id: UUID | None = None,
 ) -> Transaction:
     """Registra uma receita ou despesa com partidas e rateio (com herança)."""
     if tx_type not in (Transaction.Type.INCOME, Transaction.Type.EXPENSE):
@@ -79,6 +82,7 @@ def record_income_or_expense(
         status=status,
         payment_method=payment_method,
         import_key=import_key,
+        import_id=import_id,
         created_by_member_id=created_by_member_id,
     )
 
@@ -127,6 +131,7 @@ def record_transfer(
     cash_date: date | None = None,
     status: str = Transaction.Status.SETTLED,
     transaction_id: UUID | None = None,
+    import_id: UUID | None = None,
 ) -> Transaction:
     """Registra uma transferência entre contas com partidas dobradas (soma = 0)."""
     _validate_positive_amount(amount, "Valor da transferência")
@@ -144,6 +149,7 @@ def record_transfer(
         cash_date=cash_date if cash_date is not None else competence_date,
         status=status,
         payment_method=Transaction.PaymentMethod.TRANSFER,
+        import_id=import_id,
         created_by_member_id=created_by_member_id,
     )
 
@@ -247,32 +253,102 @@ def build_import_key(
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def find_recorded_rows(
-    *, account_id: UUID, competence_date: date, description: str, amount: Decimal
-) -> list[UUID]:
-    """Lançamentos que já correspondem a uma linha de extrato da conta.
+@dataclass(frozen=True)
+class StatementRow:
+    """Linha de um extrato; valor positivo entra na conta e negativo sai."""
 
-    Os que vieram de um extrato são reconhecidos pela linha original, mesmo que
-    tenham sido editados; os demais, pelos dados atuais.
+    day: date
+    description: str
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class RowMatch:
+    """O que já existe no sistema para uma linha do extrato."""
+
+    class Kind(StrEnum):
+        NEW = "new"
+        RECORDED = "recorded"
+        TRANSFER = "transfer"
+        SIMILAR = "similar"
+
+    kind: Kind = Kind.NEW
+    transaction_id: UUID | None = None
+
+
+# O banco pode registrar um lançamento alguns dias depois da data informada à mão.
+MATCH_DAYS = 3
+
+
+def match_statement_rows(
+    *, account_id: UUID, rows: Sequence[StatementRow]
+) -> list[RowMatch]:
+    """Procura cada linha do extrato entre os lançamentos da conta.
+
+    RECORDED é certeza: a linha já foi importada (mesmo que editada depois) ou há um
+    lançamento idêntico. TRANSFER e SIMILAR têm o mesmo valor em data próxima. Cada
+    lançamento corresponde a uma só linha: compras iguais no mesmo dia são distintas.
     """
-    row = {
-        "account_id": account_id,
-        "competence_date": competence_date,
-        "description": description,
-        "amount": amount,
-    }
-    same_entry = TransactionEntry.objects.filter(
+    if not rows:
+        return []
+    keys = [
+        build_import_key(
+            account_id=account_id,
+            competence_date=row.day,
+            description=row.description,
+            amount=row.amount,
+        )
+        for row in rows
+    ]
+    by_key = defaultdict(list)
+    for tx_id, key in Transaction.objects.filter(import_key__in=set(keys)).values_list(
+        "id", "import_key"
+    ):
+        by_key[key].append(tx_id)
+
+    margin = timedelta(days=MATCH_DAYS)
+    days = [row.day for row in rows]
+    identical = defaultdict(list)
+    near = defaultdict(list)
+    entries = TransactionEntry.objects.filter(
         account_id=account_id,
-        amount=amount,
-        transaction__competence_date=competence_date,
-        transaction__description=description,
-    )
-    return list(
-        Transaction.objects.filter(
-            Q(import_key=build_import_key(**row))
-            | Q(import_key="", id__in=same_entry.values("transaction_id"))
-        ).values_list("id", flat=True)
-    )
+        transaction__competence_date__range=(min(days) - margin, max(days) + margin),
+    ).select_related("transaction")
+    for entry in entries.order_by("transaction__created_at", "id"):
+        tx = entry.transaction
+        is_transfer = tx.type == Transaction.Type.TRANSFER
+        # Transferência não guarda a linha: ela pode aparecer no extrato das duas contas.
+        if is_transfer or not tx.import_key:
+            near[is_transfer, entry.amount].append(tx)
+            if not is_transfer:
+                identical[tx.competence_date, tx.description, entry.amount].append(tx.id)
+
+    matches = [RowMatch()] * len(rows)
+    used = set()
+    for index, (row, key) in enumerate(zip(rows, keys)):
+        same = identical[row.day, row.description, row.amount]
+        found = by_key[key] or same
+        if found:
+            matches[index] = RowMatch(RowMatch.Kind.RECORDED, found.pop())
+            used.add(matches[index].transaction_id)
+
+    for is_transfer, kind in (
+        (True, RowMatch.Kind.TRANSFER),
+        (False, RowMatch.Kind.SIMILAR),
+    ):
+        for index, row in enumerate(rows):
+            if matches[index].kind != RowMatch.Kind.NEW:
+                continue
+            options = [
+                tx
+                for tx in near[is_transfer, row.amount]
+                if tx.id not in used and abs(tx.competence_date - row.day) <= margin
+            ]
+            if options:
+                closest = min(options, key=lambda tx: abs(tx.competence_date - row.day))
+                matches[index] = RowMatch(kind, closest.id)
+                used.add(closest.id)
+    return matches
 
 
 def link_to_imported_row(transaction_id: UUID, import_key: str) -> None:

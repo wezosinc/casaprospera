@@ -1,0 +1,60 @@
+{% extends "web/base_dark.html" %}
+{% load money %}
+
+{% block title %}Importar extrato — CasaPróspera{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera</h1>
+    <p>Importar extrato</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main">
+  {% include "web/_messages.html" %}
+  {% if error %}
+    <div class="c-alert" role="alert">{{ error }}</div>
+  {% endif %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Importar extrato</h2>
+    {% if accounts and categories %}
+      <p class="c-note">Envie o extrato da conta em CSV, exportado no site do banco, com até {{ max_lines }} lançamentos. Você confere tudo antes de gravar. O arquivo não fica guardado.</p>
+      <p class="c-note">Faturas de cartão ainda não podem ser importadas.</p>
+      <form method="post" enctype="multipart/form-data" class="c-form">
+        {% csrf_token %}
+        <input type="hidden" name="family_id" value="{{ family.id }}" />
+        <input type="hidden" name="action" value="send" />
+        <div class="c-grid-2">
+          {% for field in form %}
+            {% include "web/_field.html" %}
+          {% endfor %}
+        </div>
+        <button type="submit" class="c-button is-block is-gradient">Conferir lançamentos</button>
+      </form>
+    {% elif not accounts %}
+      <p>Para importar um extrato, adicione primeiro uma conta que não seja cartão.</p>
+      <a href="{% url 'web:app_accounts' %}" class="c-button is-gradient">Adicionar conta</a>
+    {% else %}
+      <p>Para importar, escolha primeiro as categorias.</p>
+      <a href="{% url 'web:app_categories' %}" class="c-button is-gradient">Ir para Categorias</a>
+    {% endif %}
+  </section>
+
+  {% if imports %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Últimas importações</h2>
+    <ul class="c-list">
+      {% for record in imports %}
+        <li>
+          <span><strong>{{ record.filename }}</strong> <span class="text-muted">({{ record.imported_at|date:"d/m/Y H:i" }} · {{ record.account_name }} · {{ record.rows_count }} gravado{{ record.rows_count|pluralize }})</span></span>
+          <span class="c-row-actions"><a href="{% url 'web:app_import_detail' record.id %}" class="c-edit-link" aria-label="Ver importação {{ record.filename }}">Ver</a></span>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</main>
+{% endblock %}

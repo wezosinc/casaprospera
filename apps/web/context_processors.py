@@ -32,6 +32,9 @@ SECTIONS = (
         (
             "app_transactions",
             "app_transfer",
+            "app_import",
+            "app_import_detail",
+            "app_undo_import",
             "app_edit_transaction",
             "app_delete_transaction",
         ),
@@ -114,8 +117,11 @@ def _new_transaction_options(menu) -> list[dict]:
         family_id=family_id, type=Account.AccountType.CREDIT_CARD, is_active=True
     ).exists():
         options.append({"url": form.format("cartao"), "label": "Compra no cartão"})
-    if list_cash_accounts(family_id).count() > 1:
+    cash_accounts = list_cash_accounts(family_id).count()
+    if cash_accounts > 1:
         options.append({"url": reverse("web:app_transfer"), "label": "Transferência"})
+    if cash_accounts:
+        options.append({"url": reverse("web:app_import"), "label": "Importar extrato"})
     return options
 
 

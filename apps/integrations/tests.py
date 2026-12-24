@@ -102,9 +102,9 @@ class CsvDuplicatesTests(TestCase):
         with self.assertRaisesMessage(ValidationError, "Linha 3"):
             self.run_import(good, "2026-12-01,x,abc")
         with self.assertRaisesMessage(ValidationError, "data inválida"):
-            self.run_import(good, "01/12/2026,x,-1.00")
-        with self.assertRaisesMessage(ValidationError, "amount"):
-            self.run_import(good, header="date,description,valor")
+            self.run_import(good, "12/25/2026,x,-1.00")
+        with self.assertRaisesMessage(ValidationError, "Não encontrei"):
+            self.run_import(good, header="date,description,x")
         self.assertFalse(Transaction.objects.exists())
 
     def test_edited_rows_are_still_recognized(self):

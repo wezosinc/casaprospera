@@ -56,8 +56,11 @@
           <li class="text-muted">Nenhuma conta cadastrada.</li>
         {% endfor %}
       </ul>
-      {% if can_write and payment_accounts|length > 1 %}
-        <a href="{% url 'web:app_transfer' %}" class="c-button is-secondary is-inline">Transferir entre contas</a>
+      {% if can_write and payment_accounts %}
+        <div class="c-links">
+          {% if payment_accounts|length > 1 %}<a href="{% url 'web:app_transfer' %}" class="c-button is-secondary is-inline">Transferir entre contas</a>{% endif %}
+          <a href="{% url 'web:app_import' %}" class="c-button is-secondary is-inline">Importar extrato</a>
+        </div>
       {% endif %}
     </section>
   </div>

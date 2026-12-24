@@ -16,6 +16,7 @@ from apps.accounts.services import parse_day
 from apps.catalog.models import CategoryGroup
 from apps.governance.registration import ensure_email_available
 from apps.ledger.models import Transaction
+from apps.integrations.statement_file import Columns
 from apps.ledger.money import format_amount, format_brl, parse_amount
 
 
@@ -283,6 +284,92 @@ class TransferForm(FinanceForm):
     def renew_token(self) -> None:
         """Permite enviar de novo depois de um formulário já usado."""
         self.data = {**self.data.dict(), "token": str(uuid4())}
+
+
+class ImportFileForm(FinanceForm):
+    MAX_SIZE = 1024 * 1024
+
+    account_id = forms.ChoiceField(
+        label="Conta do extrato", error_messages=CASH_ACCOUNT_ERRORS
+    )
+    file = forms.FileField(
+        label="Arquivo CSV",
+        error_messages={
+            "required": "Escolha um arquivo.",
+            "invalid": "Escolha um arquivo.",
+            "missing": "Escolha um arquivo.",
+            "empty": "O arquivo está vazio.",
+        },
+        widget=forms.FileInput(attrs={"accept": ".csv,.txt,text/csv"}),
+    )
+
+    def __init__(self, *args, accounts, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["account_id"].choices = [
+            ("", "Escolha uma conta"),
+            *((str(a.id), a.name) for a in accounts),
+        ]
+
+    def clean_file(self):
+        file = self.cleaned_data["file"]
+        if file.size > self.MAX_SIZE:
+            raise ValidationError("O arquivo passa de 1 MB. Exporte um período menor.")
+        return file
+
+
+class ImportColumnsForm(FinanceForm):
+    """O que é cada coluna, quando o cabeçalho não é reconhecido."""
+
+    date = forms.ChoiceField(label="Data", error_messages=ERRORS)
+    description = forms.ChoiceField(label="Descrição", error_messages=ERRORS)
+    amount = forms.ChoiceField(label="Valor (com sinal)", required=False)
+    credit = forms.ChoiceField(label="Ou: entradas", required=False)
+    debit = forms.ChoiceField(label="e saídas", required=False)
+
+    def __init__(self, *args, columns, **kwargs):
+        super().__init__(*args, **kwargs)
+        choices = [("", "Escolha a coluna"), *((str(i), c) for i, c in enumerate(columns))]
+        for field in self.fields.values():
+            field.choices = choices
+
+    def clean(self):
+        cleaned = super().clean()
+        has_sides = cleaned.get("credit") and cleaned.get("debit")
+        if not cleaned.get("amount") and not has_sides:
+            self.add_error("amount", "Escolha a coluna do valor, ou as duas de baixo.")
+        chosen = [value for value in cleaned.values() if value]
+        if len(chosen) != len(set(chosen)):
+            self.add_error(None, "Cada coluna só pode ser usada uma vez.")
+        return cleaned
+
+    @property
+    def columns(self) -> Columns:
+        chosen = {k: int(v) for k, v in self.cleaned_data.items() if v}
+        return Columns(**{**chosen, "description": (chosen["description"],)})
+
+
+class ImportConfirmForm(FinanceForm):
+    expense_category = forms.ChoiceField(
+        label="Categoria padrão das despesas", required=False
+    )
+    income_category = forms.ChoiceField(
+        label="Categoria padrão das receitas", required=False
+    )
+    balance = forms.ChoiceField(
+        label="O saldo da conta já inclui estes lançamentos?",
+        error_messages={"required": "Escolha uma opção."},
+    )
+
+    def __init__(self, *args, expense_categories, income_categories, balance, **kwargs):
+        super().__init__(*args, **kwargs)
+        empty = ("", "Escolha uma categoria")
+        self.fields["expense_category"].choices = [empty, *expense_categories]
+        self.fields["income_category"].choices = [empty, *income_categories]
+        self.fields["balance"].choices = [
+            ("", "Escolha uma opção"),
+            ("add", f"Não: somar os importados ao saldo atual ({balance})"),
+            ("keep", f"Sim: manter o saldo em {balance}"),
+        ]
 
 
 class GroupForm(FinanceForm):

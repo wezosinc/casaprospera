@@ -110,6 +110,13 @@ class Transaction(models.Model):
         editable=False,
         help_text="Identifica a linha do extrato, mesmo depois de uma edição.",
     )
+    import_id = models.UUIDField(
+        null=True,
+        blank=True,
+        db_index=True,
+        editable=False,
+        help_text="Importação de extrato que criou o lançamento.",
+    )
     version = models.PositiveIntegerField(
         default=1,
         editable=False,

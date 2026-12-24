@@ -1,0 +1,41 @@
+{% extends "web/base_dark.html" %}
+{% load money %}
+
+{% block title %}Importação — CasaPróspera{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera</h1>
+    <p>Importação de extrato</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main">
+  {% include "web/_messages.html" %}
+  {% if error %}
+    <div class="c-alert" role="alert">{{ error }}</div>
+  {% endif %}
+  <section class="c-panel" id="lista">
+    <h2 class="c-panel__title">{{ record.filename }}</h2>
+    <p class="c-note">Importado em {{ record.imported_at|date:"d/m/Y H:i" }} na conta {{ account.name }}. Saldo atual da conta: <strong>{{ balance|brl }}</strong>. Confira com o saldo do banco.</p>
+    <ul class="c-list">
+      {% for tx in transactions %}
+        {% include "web/_transaction_item.html" %}
+      {% empty %}
+        <li class="text-muted">Nenhum lançamento desta importação.</li>
+      {% endfor %}
+    </ul>
+    {% querystring pagina=transactions.number|add:-1 as previous %}
+    {% querystring pagina=transactions.number|add:1 as next %}
+    {% include "web/_pagination.html" with page=transactions anchor="lista" label="Páginas da importação" %}
+    <div class="c-links">
+      <a href="{% url 'web:app_transactions' %}" class="c-button is-secondary is-inline">Ver todos os lançamentos</a>
+      <a href="{% url 'web:app_import' %}" class="c-button is-secondary is-inline">Importar outro extrato</a>
+      <a href="{% url 'web:app_undo_import' record.id %}" class="c-danger-link">Desfazer esta importação</a>
+    </div>
+  </section>
+</main>
+{% endblock %}

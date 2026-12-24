@@ -37,11 +37,16 @@ def to_cents(value: Decimal | None) -> Decimal:
     return (value or Decimal(0)).quantize(_CENT, rounding=ROUND_HALF_UP)
 
 
+def format_amount(value: Decimal) -> str:
+    """Formata como "1.234,56", o mesmo formato aceito nos formulários."""
+    return f"{value:,.2f}".translate(str.maketrans(",.", ".,"))
+
+
 def format_brl(value: Decimal | None) -> str:
     """Formata como "R$ 1.234,56" ("−R$ 1.234,56" se negativo); None vira "—"."""
     if value is None:
         return "—"
     amount = to_cents(Decimal(value))
-    text = f"{abs(amount):,.2f}".translate(str.maketrans(",.", ".,"))
+    text = format_amount(abs(amount))
     # O sinal de menos (não o hífen) e o espaço fixo evitam quebra de linha no meio.
     return f"{'\u2212' if amount < 0 else ''}R$\u00a0{text}"

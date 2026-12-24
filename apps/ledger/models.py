@@ -110,6 +110,11 @@ class Transaction(models.Model):
         editable=False,
         help_text="Identifica a linha do extrato, mesmo depois de uma edição.",
     )
+    version = models.PositiveIntegerField(
+        default=1,
+        editable=False,
+        help_text="Aumenta a cada mudança, para uma edição não desfazer outra.",
+    )
     created_by_member_id = models.UUIDField()
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -124,6 +129,34 @@ class Transaction(models.Model):
     def can_be_deleted(self) -> bool:
         """Pagamento de fatura e compra já paga não podem ser excluídos."""
         return self.statement_id is None or self.status != self.Status.SETTLED
+
+    @property
+    def is_installment(self) -> bool:
+        """Parcela de uma compra dividida em duas ou mais vezes."""
+        return (
+            self.installment_plan is not None
+            and self.installment_plan.total_installments > 1
+        )
+
+    @property
+    def editable_fields(self) -> frozenset[str]:
+        """Campos que podem mudar sem desfazer faturas, parcelas ou rateios."""
+        fields = {"description"}
+        if self.type == self.Type.TRANSFER or not self.can_be_deleted:
+            return frozenset(fields)
+        has_one_split = self.splits.count() == 1
+        if self.statement_id is None:
+            fields.add("competence_date")
+            if has_one_split:
+                fields |= {"tx_type", "account_id", "category_id", "amount"}
+            return frozenset(fields)
+        if has_one_split:
+            fields.add("category_id")
+        if not self.is_installment:
+            fields.add("competence_date")
+            if has_one_split:
+                fields.add("amount")
+        return frozenset(fields)
 
 
 class TransactionEntry(models.Model):
@@ -188,3 +221,23 @@ class TransactionSplit(models.Model):
     class Meta:
         verbose_name = "Rateio de Lançamento"
         verbose_name_plural = "Rateios de Lançamento"
+
+
+class TransactionChange(models.Model):
+    """Edição de um lançamento, com os valores de antes e depois."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    transaction = models.ForeignKey(
+        Transaction,
+        on_delete=models.CASCADE,
+        related_name="changes",
+    )
+    # Só o identificador: o nome continua no cadastro e some com a anonimização.
+    member_id = models.UUIDField()
+    items = models.JSONField(help_text='Lista de {"field", "old", "new"}.')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Alteração de Lançamento"
+        verbose_name_plural = "Alterações de Lançamento"
+        ordering = ["-created_at", "id"]

@@ -52,8 +52,10 @@ from apps.ledger.models import CreditCardStatement, Transaction
 from apps.ledger.money import format_brl, to_cents
 from apps.ledger.services import (
     PAID_STATEMENT_MESSAGE,
+    EditConflictError,
     SplitInput,
     delete_transaction,
+    get_editable_values,
     get_settled_entries_sum,
     list_open_statements,
     pay_credit_card_statement,
@@ -61,6 +63,7 @@ from apps.ledger.services import (
     record_income_or_expense,
     search_transactions,
     sum_by_type,
+    update_transaction,
 )
 from apps.planning.services import get_budget_vs_actual
 from apps.wealth.models import FinancialGoal
@@ -71,6 +74,7 @@ from .forms import (
     CategoryForm,
     GroupForm,
     StatementPaymentForm,
+    TransactionEditForm,
     TransactionFilterForm,
     TransactionForm,
     UserRegisterForm,
@@ -910,13 +914,199 @@ def _removal_view(request, *, list_url, load, describe, remove):
     )
 
 
+CHANGE_LABELS = {
+    "tx_type": "Tipo",
+    "account_id": "Conta",
+    "category_id": "Categoria",
+    "amount": "Valor",
+    "description": "Descrição",
+    "competence_date": "Data",
+}
+
+
+def _transaction_history(family, tx) -> list[dict]:
+    """Alterações do lançamento, da mais nova à mais antiga, prontas para exibir."""
+    changes = list(tx.changes.all())
+    if not changes:
+        return []
+    names = {
+        "member": FamilyMember.objects.filter(family=family).values_list(
+            "id", "display_name"
+        ),
+        "account_id": Account.objects.filter(family_id=family.id).values_list(
+            "id", "name"
+        ),
+        "category_id": Category.objects.filter(
+            group__family_id=family.id
+        ).values_list("id", "name"),
+    }
+    names = {
+        kind: {str(key): name for key, name in rows} for kind, rows in names.items()
+    }
+
+    def show(field, value):
+        if field in names:
+            return names[field].get(value, "—")
+        if field == "tx_type":
+            return Transaction.Type(value).label
+        if field == "amount":
+            return format_brl(Decimal(value))
+        if field == "competence_date":
+            return f"{date.fromisoformat(value):%d/%m/%Y}"
+        return value
+
+    return [
+        {
+            "created_at": change.created_at,
+            "author": names["member"].get(
+                str(change.member_id), "Pessoa que saiu da família"
+            ),
+            "items": [
+                {
+                    "label": CHANGE_LABELS[item["field"]],
+                    "old": show(item["field"], item["old"]),
+                    "new": show(item["field"], item["new"]),
+                }
+                for item in change.items
+            ],
+        }
+        for change in changes
+    ]
+
+
+def _edit_note(tx, fields) -> str:
+    """Explica por que alguns campos não aparecem."""
+    if tx.type == Transaction.Type.TRANSFER:
+        return "Em transferências e pagamentos de fatura, só a descrição pode mudar."
+    if not tx.can_be_deleted:
+        return "Esta compra está em uma fatura paga: só a descrição pode mudar."
+    if "category_id" not in fields:
+        return (
+            "Este lançamento está dividido entre categorias: valor e categoria não "
+            "podem ser alterados aqui."
+        )
+    if tx.is_installment:
+        return (
+            "A mudança vale só para esta parcela. Valor e data são da compra inteira: "
+            "para mudá-los, exclua as parcelas e registre a compra de novo."
+        )
+    if tx.statement_id is not None:
+        return (
+            "Se a data mudar, a compra vai para a fatura certa. Para trocar o cartão, "
+            "exclua e registre de novo."
+        )
+    return ""
+
+
+def _edit_form(family, tx, data=None):
+    """Formulário com os campos permitidos e as opções atuais, mesmo removidas."""
+    current = get_editable_values(tx)
+    own_accounts = Account.objects.filter(family_id=family.id)
+    own_categories = Category.objects.filter(group__family_id=family.id)
+    if "tx_type" not in current:
+        own_categories = own_categories.filter(group__dimension=tx.type)
+    return TransactionEditForm(
+        data,
+        current=current,
+        accounts=own_accounts.filter(
+            Q(is_active=True) | Q(id=current.get("account_id"))
+        ).select_related("credit_card_config"),
+        categories=own_categories.filter(
+            Q(is_active=True) | Q(id=current.get("category_id"))
+        ).select_related("group"),
+    )
+
+
+def _fixed_details(family, tx, fields) -> list[tuple[str, str]]:
+    """Dados do lançamento que não podem ser alterados, só para conferência."""
+    [row] = _transactions_page(
+        family, Transaction.objects.filter(id=tx.id).order_by("id"), 1
+    )
+    details = {
+        "tx_type": ("Tipo", tx.get_type_display()),
+        "account_id": ("Conta", row.account_label),
+        "category_id": ("Categoria", row.category_label),
+        "amount": ("Valor", format_brl(tx.total_amount)),
+        "competence_date": ("Data", f"{tx.competence_date:%d/%m/%Y}"),
+    }
+    return [
+        detail for name, detail in details.items() if name not in fields and detail[1]
+    ]
+
+
+@login_required(login_url="/app/login/")
+def edit_transaction_view(request, tx_id):
+    """Edita um lançamento, dentro do que cada tipo permite."""
+    family = get_current_family(request.user)
+    if not family:
+        return redirect("web:app_family")
+    back_url = _back_url(request, "web:app_transactions")
+    if request.method == "POST" and _is_stale_form(request, family):
+        messages.error(request, STALE_FORM)
+        return redirect(back_url)
+    member = require_writer(request.user, family.id)
+    own_transactions = Transaction.objects.filter(family_id=family.id)
+
+    error = None
+    form = None
+    try:
+        tx = own_transactions.get(id=tx_id)
+        if request.method == "POST":
+            if request.POST.get("version") != str(tx.version):
+                raise EditConflictError()
+            form = _edit_form(family, tx, request.POST)
+            if form.is_valid():
+                changed = update_transaction(
+                    family_id=family.id,
+                    transaction_id=tx.id,
+                    version=tx.version,
+                    member_id=member.id,
+                    values=form.values,
+                )
+                messages.success(
+                    request, "Lançamento alterado." if changed else "Nada foi alterado."
+                )
+                return redirect(back_url)
+    except Transaction.DoesNotExist:
+        context = {"back_url": back_url}
+        return render(request, "web/lancamento_ausente.html", context, status=404)
+    except EditConflictError as exc:
+        error = exc.messages[0]
+        form = None
+        tx = get_object_or_404(own_transactions, id=tx_id)
+    except ValidationError as exc:
+        form.add_error(None, exc)
+        tx = get_object_or_404(own_transactions, id=tx_id)
+
+    if form is None:
+        form = _edit_form(family, tx)
+    elif form.errors:
+        form.focus_first_error()
+        error = form.summary
+    fields = form.current.keys()
+    return render(
+        request,
+        "web/lancamento_editar.html",
+        {
+            "family": family,
+            "tx": tx,
+            "form": form,
+            "error": error,
+            "note": _edit_note(tx, fields),
+            "fixed": _fixed_details(family, tx, fields),
+            "history": _transaction_history(family, tx),
+            "back_url": back_url,
+        },
+    )
+
+
 def _describe_transaction(tx) -> dict:
     if not tx.can_be_deleted:
         raise ValidationError(PAID_STATEMENT_MESSAGE)
     account_ids = tx.entries.values("account_id")
     names = Account.objects.filter(id__in=account_ids).values_list("name", flat=True)
     consequence = "O lançamento será apagado e não poderá ser recuperado."
-    if tx.installment_plan and tx.installment_plan.total_installments > 1:
+    if tx.is_installment:
         consequence += " Só esta parcela será excluída; as outras continuam."
     return {
         "title": "Excluir lançamento",

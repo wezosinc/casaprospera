@@ -8,6 +8,6 @@
     <strong class="{% if tx.type == 'INCOME' %}text-pos{% elif tx.type == 'EXPENSE' %}text-neg{% endif %}">
       {{ tx.total_amount|brl }}
     </strong>
-    {% if can_write and tx.can_be_deleted %}<a href="{% url 'web:app_delete_transaction' tx.id %}?next={{ request.get_full_path|urlencode:'' }}" class="c-danger-link" aria-label="Excluir {{ tx.description }}">Excluir</a>{% endif %}
+    {% if can_write %}<a href="{% url 'web:app_edit_transaction' tx.id %}?next={{ request.get_full_path|urlencode:'' }}" class="c-edit-link" aria-label="Editar {{ tx.description }}">Editar</a>{% endif %}
   </span>
 </li>

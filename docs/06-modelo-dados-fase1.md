@@ -76,7 +76,16 @@ Registra os fatos financeiros garantindo consistência matemática entre **Caixa
   - `payment_method` (`PIX` | `DEBIT` | `CREDIT` | `CASH` | `BOLETO` | `TRANSFER`)
   - `installment_plan` (FK → `InstallmentPlan`, nullable)
   - `statement` (FK → `CreditCardStatement`, nullable)
+  - `import_key` (str) — *Identifica a linha do extrato, mesmo depois de uma edição.*
+  - `version` (int) — *Aumenta a cada mudança; evita que uma edição desfaça outra.*
   - `created_by_member_id` (UUID)
+
+- **`TransactionChange`** *(Histórico de edições)*
+  - `id` (UUID)
+  - `transaction` (FK → `Transaction`)
+  - `member_id` (UUID) — *Só o identificador, sem nome.*
+  - `items` (JSON) — *Campo, valor anterior e valor novo.*
+  - `created_at` (datetime)
 
 - **`TransactionEntry`** *(Partidas dobradas invisíveis)*
   - `id` (UUID)

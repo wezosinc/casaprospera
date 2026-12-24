@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from uuid import UUID
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -8,7 +9,7 @@ from apps.accounts.services import parse_day
 from apps.catalog.models import CategoryGroup
 from apps.governance.registration import ensure_email_available
 from apps.ledger.models import Transaction
-from apps.ledger.money import parse_amount
+from apps.ledger.money import format_amount, parse_amount
 
 
 class UserRegisterForm(forms.Form):
@@ -454,10 +455,45 @@ class TransactionForm(FinanceForm):
             and account.type == Account.AccountType.CREDIT_CARD
             and tx_type == Transaction.Type.EXPENSE
         )
-        if cleaned["is_card_purchase"] and not hasattr(account, "credit_card_config"):
+        if cleaned["is_card_purchase"]:
+            self.check_card_purchase(account)
+        return cleaned
+
+    def check_card_purchase(self, account) -> None:
+        if not hasattr(account, "credit_card_config"):
             self.add_error(
                 "account_id",
                 f"O cartão '{account.name}' ainda não tem os dias de fechamento e "
                 "vencimento. Informe-os na página Contas e lance a compra de novo.",
             )
-        return cleaned
+
+
+class TransactionEditForm(TransactionForm):
+    """Os mesmos campos do lançamento, só com os que podem mudar neste caso."""
+
+    def __init__(self, *args, current: dict, **kwargs):
+        initial = {**current, **kwargs.pop("initial", {})}
+        if "amount" in current:
+            initial["amount"] = format_amount(current["amount"])
+        super().__init__(*args, initial=initial, **kwargs)
+        self.current = current
+        for name in self.fields.keys() - current.keys():
+            del self.fields[name]
+
+    def check_card_purchase(self, account) -> None:
+        was_purchase = self.current.get("tx_type") == Transaction.Type.EXPENSE
+        if not (was_purchase and account.id == self.current.get("account_id")):
+            self.add_error(
+                "account_id",
+                "Para passar uma despesa para o cartão, exclua este lançamento e "
+                "registre a compra de novo.",
+            )
+
+    @property
+    def values(self) -> dict:
+        """Valores validados, com os tipos usados pelo serviço."""
+        return {
+            name: UUID(value) if name in ("account_id", "category_id") else value
+            for name, value in self.cleaned_data.items()
+            if name in self.fields
+        }

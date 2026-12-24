@@ -492,6 +492,38 @@ body.l-dashboard {
   outline-offset: 2px;
 }
 
+.c-edit-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  color: #34d399;
+  font-size: 0.85rem;
+}
+
+.c-edit-link:focus-visible {
+  outline: 2px solid var(--accent-1);
+  outline-offset: 2px;
+}
+
+.c-panel__title {
+  margin-bottom: 0.75rem;
+  font-size: 1.15rem;
+}
+
+.c-note {
+  margin: 0.75rem 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.c-history li {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
 .c-fieldset {
   display: flex;
   flex-direction: column;

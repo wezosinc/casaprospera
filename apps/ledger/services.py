@@ -9,7 +9,7 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q, QuerySet, Sum
+from django.db.models import F, Q, QuerySet, Sum
 
 from apps.accounts.services import get_credit_card_cycle
 from apps.catalog.services import get_category_defaults
@@ -18,6 +18,7 @@ from .models import (
     CreditCardStatement,
     InstallmentPlan,
     Transaction,
+    TransactionChange,
     TransactionEntry,
     TransactionSplit,
 )
@@ -231,21 +232,140 @@ PAID_STATEMENT_MESSAGE = (
 )
 
 
-@transaction.atomic
-def delete_transaction(*, family_id: UUID, transaction_id: UUID) -> None:
-    """Exclui um lançamento, exceto os que já fazem parte de uma fatura paga."""
+class EditConflictError(ValidationError):
+    """O lançamento mudou depois que a pessoa abriu o formulário."""
+
+    def __init__(self):
+        super().__init__(
+            "Este lançamento mudou depois que você abriu a página. Nada foi salvo. "
+            "Confira os valores atuais e edite de novo."
+        )
+
+
+def _lock_transaction(family_id: UUID, transaction_id: UUID) -> Transaction:
+    """Trava o lançamento e, antes dele, a fatura: a mesma ordem do pagamento."""
     family_transactions = Transaction.objects.filter(family_id=family_id)
     statement_id = family_transactions.values_list("statement_id", flat=True).get(
         id=transaction_id
     )
     if statement_id is not None:
-        # Mesma ordem de travas do pagamento, para não excluir uma compra
-        # enquanto a fatura dela está sendo paga.
         CreditCardStatement.objects.select_for_update().get(id=statement_id)
     tx = family_transactions.select_for_update().get(id=transaction_id)
+    if tx.statement_id != statement_id:
+        # Mudou de fatura entre a leitura e a trava.
+        raise EditConflictError()
+    return tx
+
+
+@transaction.atomic
+def delete_transaction(*, family_id: UUID, transaction_id: UUID) -> None:
+    """Exclui um lançamento, exceto os que já fazem parte de uma fatura paga."""
+    tx = _lock_transaction(family_id, transaction_id)
     if not tx.can_be_deleted:
         raise ValidationError(PAID_STATEMENT_MESSAGE)
     tx.delete()
+
+
+def get_editable_values(tx: Transaction) -> dict:
+    """Valores atuais dos campos que podem ser editados neste lançamento."""
+    values = {
+        "tx_type": tx.type,
+        "description": tx.description,
+        "competence_date": tx.competence_date,
+        "amount": tx.total_amount,
+    }
+    fields = tx.editable_fields
+    if "account_id" in fields:
+        values["account_id"] = tx.entries.get().account_id
+    if "category_id" in fields:
+        values["category_id"] = tx.splits.get().category_id
+    return {name: value for name, value in values.items() if name in fields}
+
+
+@transaction.atomic
+def update_transaction(
+    *,
+    family_id: UUID,
+    transaction_id: UUID,
+    version: int,
+    member_id: UUID,
+    values: dict,
+) -> bool:
+    """Edita um lançamento e guarda o que mudou. Retorna False se nada mudou.
+
+    `values` usa os nomes de `Transaction.editable_fields`. A `version` é a que a
+    pessoa viu: se o lançamento mudou desde então, nada é salvo.
+    """
+    tx = _lock_transaction(family_id, transaction_id)
+    if tx.version != version:
+        raise EditConflictError()
+    current = get_editable_values(tx)
+    if not values.keys() <= current.keys():
+        raise ValidationError("Este campo não pode ser alterado neste lançamento.")
+    changed = {name: new for name, new in values.items() if new != current[name]}
+    if not changed:
+        return False
+
+    if "amount" in changed:
+        _validate_positive_amount(changed["amount"])
+    if changed.get("tx_type", tx.type) not in (
+        Transaction.Type.INCOME,
+        Transaction.Type.EXPENSE,
+        tx.type,
+    ):
+        raise ValidationError("Tipo inválido para esta operação.")
+
+    tx.description = changed.get("description", tx.description)
+    tx.type = changed.get("tx_type", tx.type)
+    tx.total_amount = changed.get("amount", tx.total_amount)
+    if "competence_date" in changed:
+        _change_date(tx, changed["competence_date"])
+    tx.version += 1
+    tx.save()
+
+    if changed.keys() & {"tx_type", "amount", "account_id"}:
+        entry = tx.entries.get()
+        income = tx.type == Transaction.Type.INCOME
+        entry.amount = tx.total_amount if income else -tx.total_amount
+        entry.account_id = changed.get("account_id", entry.account_id)
+        entry.save(update_fields=["amount", "account_id"])
+    if changed.keys() & {"category_id", "amount"}:
+        split = tx.splits.get()
+        split.amount = tx.total_amount
+        if "category_id" in changed:
+            defaults = get_category_defaults(changed["category_id"])
+            split.category_id = changed["category_id"]
+            split.nature = defaults.nature
+            split.priority = defaults.priority
+        split.save()
+    if "amount" in changed and tx.installment_plan is not None:
+        tx.installment_plan.total_amount = tx.total_amount
+        tx.installment_plan.save(update_fields=["total_amount"])
+
+    TransactionChange.objects.create(
+        transaction=tx,
+        member_id=member_id,
+        items=[
+            {"field": name, "old": str(current[name]), "new": str(new)}
+            for name, new in changed.items()
+        ],
+    )
+    return True
+
+
+def _change_date(tx: Transaction, day: date) -> None:
+    """Muda a data e o que depende dela: o caixa ou a fatura da compra."""
+    if tx.cash_date == tx.competence_date:
+        tx.cash_date = day
+    tx.competence_date = day
+    if tx.statement_id is None:
+        return
+    statement = get_or_create_statement_for_date(
+        account_id=tx.statement.account_id, purchase_date=day
+    )
+    if statement.id != tx.statement_id:
+        _reopen_if_paid(statement)
+        tx.statement = statement
 
 
 def _plain(text: str) -> str:
@@ -515,6 +635,7 @@ def pay_credit_card_statement(
     unpaid.update(
         status=Transaction.Status.SETTLED,
         cash_date=payment_date,
+        version=F("version") + 1,
     )
 
     return transfer_tx

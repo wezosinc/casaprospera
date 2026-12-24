@@ -138,7 +138,7 @@ class RemovalTests(UxTestCase):
     def test_nothing_is_removed_before_confirming(self):
         for list_url, url, texts in (
             (
-                TRANSACTIONS,
+                f"{TRANSACTIONS}{self.tx.id}/editar/",
                 self.tx_url,
                 ("Mercado", "R$\u00a01.234,50", "02/01/2026", "Corrente",
                  "não poderá ser recuperado"),
@@ -160,8 +160,9 @@ class RemovalTests(UxTestCase):
                 for text in (*texts, "Cancelar"):
                     self.assertContains(page, text)
                 self.assertContains(self.client.get(list_url), f'href="{url}')
-                self.assertRedirects(self.client.post(url), list_url)
-                self.assertNotContains(self.client.get(list_url), f'href="{url}')
+                back = TRANSACTIONS if url == self.tx_url else list_url
+                self.assertRedirects(self.client.post(url), back)
+                self.assertNotIn(f'href="{url}', self.client.get(list_url).text)
         self.assertFalse(Transaction.objects.exists())
         self.account.refresh_from_db()
         self.expense.refresh_from_db()
@@ -730,7 +731,10 @@ class SearchTests(UxTestCase):
         listing = f"{TRANSACTIONS}?q=agua&pagina=1"
         tx = Transaction.objects.get(description="Água e luz")
         url = f"{TRANSACTIONS}{tx.id}/excluir/"
-        self.assertContains(self.client.get(listing), f"{url}?next=%2Fapp%2Flancamentos")
+        edit = f"{TRANSACTIONS}{tx.id}/editar/"
+        encoded = "?next=%2Fapp%2Flancamentos%2F%3Fq%3Dagua%26pagina%3D1"
+        self.assertContains(self.client.get(listing), edit + encoded)
+        self.assertContains(self.client.get(edit, {"next": listing}), url + encoded)
         page = self.client.get(url, {"next": listing})
         self.assertContains(page, 'href="/app/lancamentos/?q=agua&amp;pagina=1"')
         for bad in ("https://mau.example/", "//mau.example/app/lancamentos/", "/admin/"):

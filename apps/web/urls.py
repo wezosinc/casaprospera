@@ -11,6 +11,7 @@ from .views import (
     delete_account_view,
     delete_category_view,
     delete_transaction_view,
+    edit_transaction_view,
     familia_view,
     gestor_dashboard,
     plataforma_dashboard,
@@ -47,6 +48,11 @@ urlpatterns = [
     path("app/contas/", accounts_view, name="app_accounts"),
     path("app/categorias/", categories_view, name="app_categories"),
     path("app/lancamentos/", transactions_view, name="app_transactions"),
+    path(
+        "app/lancamentos/<uuid:tx_id>/editar/",
+        edit_transaction_view,
+        name="app_edit_transaction",
+    ),
     path(
         "app/lancamentos/<uuid:tx_id>/excluir/",
         delete_transaction_view,

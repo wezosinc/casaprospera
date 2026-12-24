@@ -6,6 +6,8 @@
 - `env.homolog.wefinanceiro` — Ambiente de homologação (`192.168.0.59`).
 - `env.prod.wefinanceiro` — Ambiente de produção.
 
+Esses arquivos contêm senhas e **não entram no Git**. O repositório guarda apenas os modelos `env.<ambiente>.wefinanceiro.example`. Tokens e senhas de servidor ficam somente no `.env` local, também ignorado.
+
 ## Docker e PostgreSQL
 
 O projeto utiliza `Dockerfile` + `docker-compose.yml` com:

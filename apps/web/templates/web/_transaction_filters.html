@@ -1,0 +1,27 @@
+<section class="c-panel">
+  <form method="get" action="{% url 'web:app_transactions' %}" class="c-form" role="search">
+    <div class="c-search">
+      {% include "web/_field.html" with field=filters.q %}
+      {% include "web/_field.html" with field=filters.periodo %}
+      <button type="submit" class="c-button is-secondary is-inline">Buscar</button>
+    </div>
+    <details{% if filters.has_details %} open{% endif %}>
+      <summary>Mais filtros</summary>
+      <div class="c-grid-2">
+        {% include "web/_field.html" with field=filters.tipo %}
+        {% include "web/_field.html" with field=filters.situacao %}
+        {% include "web/_field.html" with field=filters.conta %}
+        {% include "web/_field.html" with field=filters.categoria %}
+        {% include "web/_field.html" with field=filters.de %}
+        {% include "web/_field.html" with field=filters.ate %}
+      </div>
+      <button type="submit" class="c-button is-secondary is-inline">Aplicar filtros</button>
+    </details>
+    {% if filters.is_active %}
+      <p class="c-active-filters">
+        {% for label in filters.active_labels %}<span class="c-badge">{{ label }}</span>{% endfor %}
+        <a href="{% url 'web:app_transactions' %}" class="c-clear-link">Limpar filtros</a>
+      </p>
+    {% endif %}
+  </form>
+</section>

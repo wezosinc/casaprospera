@@ -421,6 +421,77 @@ body.l-dashboard {
   margin-top: 1rem;
 }
 
+.c-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.c-search .c-form-group {
+  flex: 1 1 220px;
+}
+
+.c-search .c-button {
+  min-height: 2.8rem;
+}
+
+.c-form summary {
+  min-height: 1.75rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.c-form details[open] summary {
+  margin-bottom: 0.75rem;
+}
+
+.c-form details .c-button {
+  margin-top: 1rem;
+}
+
+.c-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.c-active-filters .c-badge {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.c-totals {
+  margin-bottom: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.c-clear-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  color: #34d399;
+  font-size: 0.9rem;
+}
+
+.c-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 1rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.c-form summary:focus-visible,
+.c-clear-link:focus-visible {
+  outline: 2px solid var(--accent-1);
+  outline-offset: 2px;
+}
+
 .c-fieldset {
   display: flex;
   flex-direction: column;

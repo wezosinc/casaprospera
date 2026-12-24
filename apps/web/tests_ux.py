@@ -3,7 +3,9 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from apps.accounts.models import Account
@@ -118,13 +120,13 @@ class UpcomingTests(UxTestCase):
             lists,
             {"transactions": ["Dia 0", "Dia -1"], "upcoming": ["Dia 1", "Dia 30"]},
         )
-        self.assertNotContains(page, "Mostrando")
+        self.assertNotContains(page, "c-pagination")
 
     def test_upcoming_limit_shows_total(self):
         self.assertNotContains(self.client.get(TRANSACTIONS), "Próximos")
         for days in range(1, 33):
             self.transaction("Parcela", timezone.localdate() + timedelta(days=days))
-        self.assertContains(self.client.get(TRANSACTIONS), "Mostrando 30 de 32")
+        self.assertContains(self.client.get(TRANSACTIONS), "1 a 30 de 32")
 
 
 class RemovalTests(UxTestCase):
@@ -153,13 +155,13 @@ class RemovalTests(UxTestCase):
             ),
         ):
             with self.subTest(url=url):
-                self.assertContains(self.client.get(list_url), f'href="{url}"')
+                self.assertContains(self.client.get(list_url), f'href="{url}')
                 page = self.client.get(url)
                 for text in (*texts, "Cancelar"):
                     self.assertContains(page, text)
-                self.assertContains(self.client.get(list_url), f'href="{url}"')
+                self.assertContains(self.client.get(list_url), f'href="{url}')
                 self.assertRedirects(self.client.post(url), list_url)
-                self.assertNotContains(self.client.get(list_url), f'href="{url}"')
+                self.assertNotContains(self.client.get(list_url), f'href="{url}')
         self.assertFalse(Transaction.objects.exists())
         self.account.refresh_from_db()
         self.expense.refresh_from_db()
@@ -604,3 +606,134 @@ class NoFamilyAndReadOnlyTests(TestCase):
             self.assertContains(self.client.get(path), "Somente leitura")
         self.client.force_login(self.owner)
         self.assertNotContains(self.client.get("/app/"), "Somente leitura")
+
+
+class SearchTests(UxTestCase):
+    def setUp(self):
+        super().setUp()
+        self.savings = Account.objects.create(
+            family_id=self.family.id, name="Reserva", type="SAVINGS", is_active=False
+        )
+        self.add("Farmácia São João", "2026-01-10", "120.50", self.expense)
+        self.add("Água e luz", "2026-02-10", "1200.00", self.expense, self.savings)
+        self.add("Bônus", "2026-03-10", "300.00", self.income, tx_type="INCOME")
+
+    def add(self, name, day, amount, category, account=None, tx_type="EXPENSE"):
+        tx = self.transaction(name, day, amount, tx_type)
+        tx.splits.create(category_id=category.id, amount=amount)
+        if account:
+            tx.entries.update(account_id=account.id)
+
+    def found(self, **params):
+        page = self.client.get(TRANSACTIONS, params)
+        return [tx.description for tx in page.context["transactions"]]
+
+    def test_each_filter(self):
+        pharmacy, water, bonus = "Farmácia São João", "Água e luz", "Bônus"
+        for params, expected in (
+            ({}, [bonus, water, pharmacy]),
+            ({"q": "FARMACIA sao"}, [pharmacy]),
+            ({"q": "agua"}, [water]),
+            ({"q": "120,50"}, [pharmacy]),
+            ({"q": "R$ 1.200,00"}, [water]),
+            ({"q": "%"}, []),
+            ({"tipo": "INCOME"}, [bonus]),
+            ({"conta": self.savings.id}, [water]),
+            ({"categoria": self.expense.id}, [water, pharmacy]),
+            ({"de": "2026-02-10"}, [bonus, water]),
+            ({"ate": "2026-02-10"}, [water, pharmacy]),
+            ({"q": "a", "tipo": "EXPENSE", "de": "2026-02-01"}, [water]),
+        ):
+            with self.subTest(params=params):
+                self.assertEqual(self.found(**params), expected)
+
+    def test_invalid_filters_show_the_error_and_no_list(self):
+        for params in (
+            {"conta": uuid.uuid4()},
+            {"categoria": "x"},
+            {"de": "ontem"},
+            {"de": "2026-02-01", "ate": "2026-01-01"},
+            {"periodo": "este-mes", "de": "2026-01-01"},
+            {"situacao": "x"},
+        ):
+            with self.subTest(params=params):
+                page = self.client.get(TRANSACTIONS, params)
+                self.assertContains(page, 'class="c-field-error"')
+                self.assertFalse(page.context["transactions"])
+
+    def test_periods_follow_the_calendar(self):
+        first = timezone.localdate().replace(day=1)
+        previous = (first - timedelta(days=1)).replace(day=1)
+        for name, day in (
+            ("Atual", first),
+            ("Anterior", previous),
+            ("Fim anterior", first - timedelta(days=1)),
+            ("Antigo", first - timedelta(days=100)),
+        ):
+            self.transaction(name, day)
+        names = {"Atual", "Anterior", "Fim anterior", "Antigo"}
+        for period, expected in (
+            ("este-mes", {"Atual"}),
+            ("mes-passado", {"Anterior", "Fim anterior"}),
+            ("3-meses", {"Atual", "Anterior", "Fim anterior"}),
+        ):
+            with self.subTest(period=period):
+                self.assertEqual(names & set(self.found(periodo=period)), expected)
+
+    def test_status_and_totals_cover_the_whole_result(self):
+        Transaction.objects.filter(description="Água e luz").update(status="PENDING")
+        self.assertEqual(self.found(situacao="aberta"), ["Água e luz"])
+        self.assertEqual(len(self.found(situacao="paga")), 2)
+        for number in range(31):
+            self.transaction("Bônus gasto", "2026-01-05", "10.00")
+        self.transaction("Bônus movido", "2026-01-05", "999.00", "TRANSFER")
+        future = timezone.localdate() + timedelta(days=5)
+        self.transaction("Bônus futuro", future, "1.00")
+        page = self.client.get(TRANSACTIONS, {"q": "bonus"})
+        self.assertContains(page, "34 no total")
+        self.assertContains(page, "Receitas R$\u00a0300,00 · Despesas R$\u00a0311,00")
+        self.assertEqual(page.context["transactions"][0].description, "Bônus futuro")
+        self.assertNotContains(page, 'id="proximos"')
+
+    def test_removed_items_can_be_filtered_and_active_filters_are_shown(self):
+        Category.objects.filter(id=self.expense.id).update(is_active=False)
+        page = self.client.get(TRANSACTIONS, {"categoria": self.expense.id, "q": "<b>"})
+        self.assertContains(page, "Reserva (removida)")
+        self.assertContains(page, "Categoria: Moradia &gt; Aluguel (removida)")
+        self.assertContains(page, "&lt;b&gt;")
+        self.assertNotContains(page, "<b>")
+        self.assertContains(page, "Limpar filtros", count=2)
+
+    def test_rows_show_category_and_account_without_extra_queries(self):
+        self.assertContains(self.client.get(TRANSACTIONS), "Aluguel · Reserva")
+        with CaptureQueriesContext(connection) as few:
+            self.client.get(TRANSACTIONS)
+        for number in range(20):
+            self.add(f"Mais {number}", "2026-01-05", "1.00", self.expense)
+        with self.assertNumQueries(len(few)):
+            self.client.get(TRANSACTIONS)
+
+    def test_other_family_is_never_found(self):
+        Transaction.objects.filter(description="Bônus").update(family_id=uuid.uuid4())
+        self.assertEqual(self.found(q="bonus"), [])
+
+    def test_pages_keep_the_filters(self):
+        for number in range(35):
+            self.transaction(f"Pão {number}", "2026-01-05")
+        page = self.client.get(TRANSACTIONS, {"q": "pao", "pagina": 2})
+        self.assertContains(page, "31 a 35 de 35")
+        self.assertContains(page, "?q=pao&amp;pagina=1#ultimos")
+        self.assertEqual(len(self.found(q="pao", pagina="99")), 5)
+        self.assertEqual(len(self.found(q="pao", pagina="x")), 30)
+
+    def test_deleting_returns_to_the_filtered_list(self):
+        listing = f"{TRANSACTIONS}?q=agua&pagina=1"
+        tx = Transaction.objects.get(description="Água e luz")
+        url = f"{TRANSACTIONS}{tx.id}/excluir/"
+        self.assertContains(self.client.get(listing), f"{url}?next=%2Fapp%2Flancamentos")
+        page = self.client.get(url, {"next": listing})
+        self.assertContains(page, 'href="/app/lancamentos/?q=agua&amp;pagina=1"')
+        for bad in ("https://mau.example/", "//mau.example/app/lancamentos/", "/admin/"):
+            page = self.client.get(url, {"next": bad})
+            self.assertEqual(page.context["back_url"], TRANSACTIONS)
+        self.assertRedirects(self.client.post(url, {"next": listing}), listing)

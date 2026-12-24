@@ -1,0 +1,7 @@
+{% if page.has_other_pages %}
+<nav class="c-pagination" aria-label="{{ label }}">
+  {% if page.has_previous %}<a href="{{ previous }}#{{ anchor }}" rel="prev" class="c-button is-secondary is-inline">Anteriores</a>{% endif %}
+  <span>{{ page.start_index }} a {{ page.end_index }} de {{ page.paginator.count }}</span>
+  {% if page.has_next %}<a href="{{ next }}#{{ anchor }}" rel="next" class="c-button is-secondary is-inline">Seguintes</a>{% endif %}
+</nav>
+{% endif %}

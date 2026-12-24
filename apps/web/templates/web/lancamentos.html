@@ -1,5 +1,5 @@
 {% extends "web/base_dark.html" %}
-{% load static %}
+{% load money static %}
 
 {% block title %}Lançamentos — CasaPróspera{% endblock %}
 {% block body_class %}l-dashboard{% endblock %}
@@ -19,57 +19,46 @@
     <div class="c-alert" role="alert">{{ error }}</div>
   {% endif %}
 
-  {% if can_write %}
-  <section class="c-panel">
-    <h3>Novo Lançamento</h3>
-    {% if accounts and categories %}
-      <form method="post" class="c-form">
-        {% csrf_token %}
-        <input type="hidden" name="family_id" value="{{ family.id }}" />
-        <input type="hidden" name="action" value="create_tx" />
-        <div class="c-grid-2">
-          {% for field in form %}
-            {% include "web/_field.html" %}
-          {% endfor %}
-        </div>
-        <button type="submit" class="c-button is-block is-gradient">Registrar Lançamento</button>
-      </form>
-    {% else %}
-      <div class="c-suggestion">
-        {% if not accounts %}
-          <p>Para lançar, adicione primeiro uma conta.</p>
-          <a href="{% url 'web:app_accounts' %}" class="c-button is-gradient">Adicionar conta</a>
-        {% else %}
-          <p>Para lançar, escolha primeiro as categorias.</p>
-          {% include "web/_suggested_categories.html" %}
-          <a href="{% url 'web:app_categories' %}" class="c-button is-secondary">Criar as minhas</a>
-        {% endif %}
-      </div>
-    {% endif %}
-  </section>
+  {% if not browsing %}
+    {% include "web/_new_transaction.html" %}
   {% endif %}
 
-  <section class="c-panel">
-    <h3>Últimos Lançamentos</h3>
+  {% include "web/_transaction_filters.html" %}
+
+  <section class="c-panel" id="ultimos">
+    <h3>{% if filters.is_active %}Lançamentos encontrados{% else %}Últimos Lançamentos{% endif %}</h3>
+    {% if totals %}
+      <p class="c-totals"><strong>{{ transactions.paginator.count }} no total</strong> · Receitas {{ totals.income|brl }} · Despesas {{ totals.expense|brl }}</p>
+    {% endif %}
     <ul class="c-list">
       {% for tx in transactions %}
         {% include "web/_transaction_item.html" %}
       {% empty %}
-        <li class="text-muted">Nenhum lançamento registrado.</li>
+        <li class="text-muted">{% if filters.is_active %}Nenhum lançamento encontrado. <a href="{% url 'web:app_transactions' %}" class="c-clear-link">Limpar filtros</a>{% else %}Nenhum lançamento registrado.{% endif %}</li>
       {% endfor %}
     </ul>
+    {% querystring pagina=transactions.number|add:-1 as previous %}
+    {% querystring pagina=transactions.number|add:1 as next %}
+    {% include "web/_pagination.html" with page=transactions anchor="ultimos" label="Páginas dos últimos lançamentos" %}
   </section>
 
   {% if upcoming %}
-  <section class="c-panel">
+  <section class="c-panel" id="proximos">
     <h3>Próximos</h3>
-    <p class="text-muted">Parcelas e lançamentos com data futura, do mais próximo ao mais distante.{% if upcoming_count > upcoming|length %} Mostrando {{ upcoming|length }} de {{ upcoming_count }}.{% endif %}</p>
+    <p class="text-muted">Parcelas e lançamentos com data futura, do mais próximo ao mais distante.</p>
     <ul class="c-list">
       {% for tx in upcoming %}
         {% include "web/_transaction_item.html" %}
       {% endfor %}
     </ul>
+    {% querystring proximos=upcoming.number|add:-1 as previous %}
+    {% querystring proximos=upcoming.number|add:1 as next %}
+    {% include "web/_pagination.html" with page=upcoming anchor="proximos" label="Páginas dos próximos lançamentos" %}
   </section>
+  {% endif %}
+
+  {% if browsing %}
+    {% include "web/_new_transaction.html" %}
   {% endif %}
 </main>
 <script src="{% static 'web/js/lancamentos.js' %}" defer></script>

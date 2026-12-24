@@ -1,0 +1,29 @@
+{% if can_write %}
+<section class="c-panel">
+  <h3>Novo Lançamento</h3>
+  {% if accounts and categories %}
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="create_tx" />
+      <div class="c-grid-2">
+        {% for field in form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <button type="submit" class="c-button is-block is-gradient">Registrar Lançamento</button>
+    </form>
+  {% else %}
+    <div class="c-suggestion">
+      {% if not accounts %}
+        <p>Para lançar, adicione primeiro uma conta.</p>
+        <a href="{% url 'web:app_accounts' %}" class="c-button is-gradient">Adicionar conta</a>
+      {% else %}
+        <p>Para lançar, escolha primeiro as categorias.</p>
+        {% include "web/_suggested_categories.html" %}
+        <a href="{% url 'web:app_categories' %}" class="c-button is-secondary">Criar as minhas</a>
+      {% endif %}
+    </div>
+  {% endif %}
+</section>
+{% endif %}

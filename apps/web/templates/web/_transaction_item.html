@@ -2,12 +2,12 @@
 <li>
   <span>
     <strong>{{ tx.description }}</strong>
-    <span class="text-muted">({{ tx.competence_date|date:"d/m/Y" }} · {{ tx.get_type_display }}{% if tx.status != 'SETTLED' %} · {{ tx.get_status_display }}{% endif %})</span>
+    <span class="text-muted">({{ tx.competence_date|date:"d/m/Y" }} · {{ tx.get_type_display }}{% if tx.status != 'SETTLED' %} · {{ tx.get_status_display }}{% endif %}{% if tx.category_label %} · {{ tx.category_label }}{% endif %}{% if tx.account_label %} · {{ tx.account_label }}{% endif %})</span>
   </span>
   <span style="display:flex; gap:0.75rem; align-items:center;">
-    <strong class="{% if tx.type == 'INCOME' %}text-pos{% else %}text-neg{% endif %}">
+    <strong class="{% if tx.type == 'INCOME' %}text-pos{% elif tx.type == 'EXPENSE' %}text-neg{% endif %}">
       {{ tx.total_amount|brl }}
     </strong>
-    {% if can_write and tx.can_be_deleted %}<a href="{% url 'web:app_delete_transaction' tx.id %}" class="c-danger-link" aria-label="Excluir {{ tx.description }}">Excluir</a>{% endif %}
+    {% if can_write and tx.can_be_deleted %}<a href="{% url 'web:app_delete_transaction' tx.id %}?next={{ request.get_full_path|urlencode:'' }}" class="c-danger-link" aria-label="Excluir {{ tx.description }}">Excluir</a>{% endif %}
   </span>
 </li>

@@ -170,7 +170,7 @@ class FamilySwitcherTests(TestCase):
                 html = self.client.get(path).text.split("<main", 1)[1]
                 self.assertGreater(html.count("<form"), 0)
                 self.assertEqual(
-                    html.count("<form"),
+                    html.count('<form method="post"'),
                     html.count(f'name="family_id" value="{self.own.id}"'),
                 )
 

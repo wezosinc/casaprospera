@@ -1,4 +1,5 @@
 import calendar
+import unicodedata
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, ROUND_DOWN
@@ -7,11 +8,11 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Q, QuerySet, Sum
 
 from apps.accounts.services import get_credit_card_cycle
 from apps.catalog.services import get_category_defaults
-from .money import to_cents
+from .money import parse_amount, to_cents
 from .models import (
     CreditCardStatement,
     InstallmentPlan,
@@ -211,6 +212,69 @@ def delete_transaction(*, family_id: UUID, transaction_id: UUID) -> None:
     if not tx.can_be_deleted:
         raise ValidationError(PAID_STATEMENT_MESSAGE)
     tx.delete()
+
+
+def _plain(text: str) -> str:
+    """Texto sem acentos nem diferença de maiúsculas, para comparar na busca."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def _as_amount(text: str) -> Decimal | None:
+    try:
+        return parse_amount(text)
+    except ValidationError:
+        return None
+
+
+def search_transactions(
+    *,
+    family_id: UUID,
+    text: str = "",
+    tx_type: str = "",
+    is_open: bool | None = None,
+    account_id: UUID | str = "",
+    category_id: UUID | str = "",
+    start: date | None = None,
+    end: date | None = None,
+) -> QuerySet[Transaction]:
+    """Lançamentos da família que atendem a todos os filtros informados.
+
+    O texto é procurado na descrição, sem exigir acentos, ou no valor exato.
+    """
+    found = Transaction.objects.filter(family_id=family_id)
+    if tx_type:
+        found = found.filter(type=tx_type)
+    if is_open is not None:
+        settled = Q(status=Transaction.Status.SETTLED)
+        found = found.filter(~settled if is_open else settled)
+    if account_id:
+        entries = TransactionEntry.objects.filter(account_id=account_id)
+        found = found.filter(id__in=entries.values("transaction_id"))
+    if category_id:
+        splits = TransactionSplit.objects.filter(category_id=category_id)
+        found = found.filter(id__in=splits.values("transaction_id"))
+    if start:
+        found = found.filter(competence_date__gte=start)
+    if end:
+        found = found.filter(competence_date__lte=end)
+    if text:
+        # A comparação sem acentos é feita aqui para valer igual nos dois bancos.
+        wanted = _plain(text)
+        descriptions = found.order_by().values_list("description", flat=True).distinct()
+        matches = Q(description__in=[d for d in descriptions if wanted in _plain(d)])
+        amount = _as_amount(text)
+        if amount is not None:
+            matches |= Q(total_amount=amount)
+        found = found.filter(matches)
+    return found
+
+
+def sum_by_type(transactions: QuerySet[Transaction], tx_type: str) -> Decimal:
+    """Soma, em centavos exatos, os lançamentos de um tipo."""
+    return to_cents(
+        transactions.filter(type=tx_type).aggregate(total=Sum("total_amount"))["total"]
+    )
 
 
 def _add_months(base_date: date, months: int) -> date:

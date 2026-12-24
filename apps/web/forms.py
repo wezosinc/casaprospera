@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 from django import forms
 from django.core.exceptions import ValidationError
 
@@ -229,6 +231,156 @@ class CategoryForm(FinanceForm):
         ]
 
 
+def _month_start(day: date, offset: int) -> date:
+    """Primeiro dia do mês, `offset` meses depois (ou antes) de `day`."""
+    months = day.year * 12 + day.month - 1 + offset
+    return date(months // 12, months % 12 + 1, 1)
+
+
+def _choice_label(choices, value: str) -> str:
+    """Texto da opção escolhida, mesmo dentro de um grupo."""
+    for key, label in choices:
+        if isinstance(label, (list, tuple)):
+            found = _choice_label(label, value)
+            if found:
+                return found
+        elif key == value:
+            return label
+    return ""
+
+
+def _category_groups(categories, *, mark_removed: bool = False) -> list:
+    """Categorias separadas por tipo, para usar em um campo de escolha."""
+    # Os nomes dos grupos também são usados em static/web/js/lancamentos.js.
+    return [
+        (
+            label,
+            [
+                (
+                    str(c.id),
+                    f"{c.group.name} > {c.name}"
+                    + (" (removida)" if mark_removed and not c.is_active else ""),
+                )
+                for c in categories
+                if c.group.dimension == dimension
+            ],
+        )
+        for label, dimension in (
+            ("Despesas", CategoryGroup.Dimension.EXPENSE),
+            ("Receitas", CategoryGroup.Dimension.INCOME),
+        )
+    ]
+
+
+class TransactionFilterForm(FinanceForm):
+    """Busca da lista de lançamentos; todos os campos são opcionais."""
+
+    q = forms.CharField(
+        label="Buscar por descrição ou valor",
+        required=False,
+        max_length=255,
+        error_messages=ERRORS,
+        widget=forms.TextInput(
+            attrs={"type": "search", "placeholder": "Ex.: farmácia ou 120,50"}
+        ),
+    )
+    periodo = forms.ChoiceField(
+        label="Período",
+        required=False,
+        choices=[
+            ("", "Todo o período"),
+            ("este-mes", "Este mês"),
+            ("mes-passado", "Mês passado"),
+            ("3-meses", "Últimos 3 meses"),
+            ("datas", "Entre datas"),
+        ],
+        error_messages={"invalid_choice": "Período inválido."},
+    )
+    tipo = forms.ChoiceField(
+        label="Tipo",
+        required=False,
+        choices=[("", "Todos"), *Transaction.Type.choices],
+        error_messages={"invalid_choice": "Tipo inválido."},
+    )
+    situacao = forms.ChoiceField(
+        label="Situação",
+        required=False,
+        choices=[("", "Todas"), ("paga", "Pago"), ("aberta", "Em aberto")],
+        error_messages={"invalid_choice": "Situação inválida."},
+    )
+    conta = forms.ChoiceField(
+        label="Conta",
+        required=False,
+        error_messages={"invalid_choice": "Conta não encontrada nesta família."},
+    )
+    categoria = forms.ChoiceField(
+        label="Categoria",
+        required=False,
+        error_messages={"invalid_choice": "Categoria não encontrada nesta família."},
+    )
+    de = DayField(label="De", required=False)
+    ate = DayField(label="Até", required=False)
+
+    def __init__(self, *args, accounts, categories, today, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.today = today
+        self.fields["conta"].choices = [
+            ("", "Todas"),
+            *(
+                (str(a.id), a.name if a.is_active else f"{a.name} (removida)")
+                for a in accounts
+            ),
+        ]
+        self.fields["categoria"].choices = [("", "Todas"), *_category_groups(categories, mark_removed=True)]
+
+    def clean(self):
+        cleaned = super().clean()
+        start, end = cleaned.get("de"), cleaned.get("ate")
+        period = cleaned.get("periodo")
+        if period and period != "datas":
+            if start or end:
+                self.add_error(
+                    "periodo", 'Para usar as datas, escolha o período "Entre datas".'
+                )
+            first, last = {
+                "este-mes": (0, 0),
+                "mes-passado": (-1, -1),
+                "3-meses": (-2, 0),
+            }[period]
+            cleaned["de"] = _month_start(self.today, first)
+            cleaned["ate"] = _month_start(self.today, last + 1) - timedelta(days=1)
+        elif start and end and start > end:
+            self.add_error("ate", "A data final deve ser igual ou depois da inicial.")
+        return cleaned
+
+    @property
+    def is_active(self) -> bool:
+        return any(self.data.get(name) for name in self.fields)
+
+    @property
+    def has_details(self) -> bool:
+        """Algum filtro fora da barra principal: a área extra já abre aberta."""
+        main = ("q", "periodo")
+        return any(self.data.get(name) for name in self.fields if name not in main)
+
+    @property
+    def active_labels(self) -> list[str]:
+        """Filtros em uso, como a pessoa os escolheu."""
+        labels = []
+        for name, field in self.fields.items():
+            value = self.data.get(name)
+            if not value or name in self.errors:
+                continue
+            if name == "q":
+                text = f'"{value}"'
+            elif isinstance(field, forms.DateField):
+                text = f"{field.clean(value):%d/%m/%Y}"
+            else:
+                text = _choice_label(field.choices, value)
+            labels.append(f"{field.label}: {text}" if name != "q" else text)
+        return labels
+
+
 class TransactionForm(FinanceForm):
     tx_type = forms.ChoiceField(
         label="Tipo",
@@ -270,19 +422,9 @@ class TransactionForm(FinanceForm):
         self.accounts = {str(a.id): a for a in accounts}
         self.fields["account_id"].choices = [(k, a.name) for k, a in self.accounts.items()]
         self.categories = {str(c.id): c for c in categories}
-        by_dimension = {
-            dimension: [
-                (key, f"{c.group.name} > {c.name}")
-                for key, c in self.categories.items()
-                if c.group.dimension == dimension
-            ]
-            for dimension in CategoryGroup.Dimension.values
-        }
-        # Os nomes dos grupos também são usados em static/web/js/lancamentos.js.
         self.fields["category_id"].choices = [
             ("", "Escolha uma categoria"),
-            ("Despesas", by_dimension[CategoryGroup.Dimension.EXPENSE]),
-            ("Receitas", by_dimension[CategoryGroup.Dimension.INCOME]),
+            *_category_groups(categories),
         ]
 
     def clean_amount(self):

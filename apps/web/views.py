@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q, Sum
 from django.http import Http404
@@ -58,6 +59,8 @@ from apps.ledger.services import (
     pay_credit_card_statement,
     record_credit_card_installment_purchase,
     record_income_or_expense,
+    search_transactions,
+    sum_by_type,
 )
 from apps.planning.services import get_budget_vs_actual
 from apps.wealth.models import FinancialGoal
@@ -68,6 +71,7 @@ from .forms import (
     CategoryForm,
     GroupForm,
     StatementPaymentForm,
+    TransactionFilterForm,
     TransactionForm,
     UserRegisterForm,
 )
@@ -735,6 +739,34 @@ def _create_transaction(family, member, data) -> str:
     return "Lançamento registrado."
 
 
+def _transactions_page(family, transactions, number):
+    """Página da lista, com os nomes da conta e da categoria de cada lançamento."""
+    page = Paginator(
+        transactions.prefetch_related("entries", "splits"), LIST_LIMIT
+    ).get_page(number)
+    page.object_list = rows = list(page.object_list)
+    account_ids = {entry.account_id for tx in rows for entry in tx.entries.all()}
+    category_ids = {split.category_id for tx in rows for split in tx.splits.all()}
+    accounts = dict(
+        Account.objects.filter(family_id=family.id, id__in=account_ids).values_list(
+            "id", "name"
+        )
+    )
+    categories = dict(
+        Category.objects.filter(
+            group__family_id=family.id, id__in=category_ids
+        ).values_list("id", "name")
+    )
+    for tx in rows:
+        # Em transferências, a conta de saída vem antes da de entrada.
+        entries = sorted(tx.entries.all(), key=lambda entry: entry.amount)
+        names = [accounts.get(entry.account_id) for entry in entries]
+        tx.account_label = " → ".join(filter(None, names))
+        names = [categories.get(split.category_id) for split in tx.splits.all()]
+        tx.category_label = ", ".join(filter(None, names))
+    return page
+
+
 @login_required(login_url="/app/login/")
 def transactions_view(request):
     """CRUD de Lançamentos (Receitas e Despesas) no /app/."""
@@ -777,8 +809,46 @@ def transactions_view(request):
                 return redirect("web:app_transactions")
             error = form.summary
 
-    family_transactions = Transaction.objects.filter(family_id=family.id)
-    upcoming = family_transactions.filter(competence_date__gt=today)
+    filters = TransactionFilterForm(
+        request.GET,
+        accounts=Account.objects.filter(family_id=family.id).order_by("name"),
+        categories=Category.objects.filter(group__family_id=family.id)
+        .select_related("group")
+        .order_by("group__name", "name"),
+        today=today,
+        auto_id="filtro_%s",
+    )
+    # Filtro inválido mostra o erro no campo e uma lista vazia, nunca a lista inteira.
+    found = Transaction.objects.none()
+    if filters.is_valid():
+        chosen = filters.cleaned_data
+        found = search_transactions(
+            family_id=family.id,
+            text=chosen["q"],
+            tx_type=chosen["tipo"],
+            is_open={"paga": False, "aberta": True}.get(chosen["situacao"]),
+            account_id=chosen["conta"],
+            category_id=chosen["categoria"],
+            start=chosen["de"],
+            end=chosen["ate"],
+        )
+    totals = None
+    newest_first = ("-competence_date", "-created_at", "id")
+    if filters.is_active:
+        # Uma lista só, com os totais do resultado inteiro, e não só da página.
+        listed = found.order_by(*newest_first)
+        future = found.none()
+        totals = {
+            "income": sum_by_type(found, Transaction.Type.INCOME),
+            "expense": sum_by_type(found, Transaction.Type.EXPENSE),
+        }
+    else:
+        listed = found.filter(competence_date__lte=today).order_by(*newest_first)
+        future = found.filter(competence_date__gt=today).order_by(
+            "competence_date", "created_at", "id"
+        )
+    recent = _transactions_page(family, listed, request.GET.get("pagina"))
+    upcoming = _transactions_page(family, future, request.GET.get("proximos"))
 
     return render(
         request,
@@ -788,15 +858,26 @@ def transactions_view(request):
             "form": form,
             "accounts": accounts,
             "categories": categories,
-            "transactions": family_transactions.filter(
-                competence_date__lte=today
-            ).order_by("-competence_date", "-created_at")[:LIST_LIMIT],
-            "upcoming": upcoming.order_by("competence_date", "created_at")[:LIST_LIMIT],
-            "upcoming_count": upcoming.count(),
+            "transactions": recent,
+            "upcoming": upcoming,
+            "filters": filters,
+            "totals": totals,
+            # Quem está procurando vê a lista antes do formulário.
+            "browsing": not form.errors
+            and not stale
+            and (filters.is_active or recent.number > 1 or upcoming.number > 1),
             "can_write": can_write(member),
             "error": error,
         },
     )
+
+
+def _back_url(request, list_url) -> str:
+    """Volta à lista como a pessoa a deixou; só aceita endereços da própria lista."""
+    default = reverse(list_url)
+    target = request.POST.get("next") or request.GET.get("next") or ""
+    path, _, _ = target.partition("?")
+    return target if path == default else default
 
 
 def _removal_view(request, *, list_url, load, describe, remove):
@@ -808,23 +889,24 @@ def _removal_view(request, *, list_url, load, describe, remove):
     family = get_current_family(request.user)
     if not family:
         return redirect("web:app_family")
+    back_url = _back_url(request, list_url)
     if request.method == "POST" and _is_stale_form(request, family):
         messages.error(request, STALE_FORM)
-        return redirect(list_url)
+        return redirect(back_url)
     require_writer(request.user, family.id)
     item = load(family)
     try:
         if request.method == "POST":
             messages.success(request, remove(family, item))
-            return redirect(list_url)
+            return redirect(back_url)
         context = describe(item)
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
-        return redirect(list_url)
+        return redirect(back_url)
     return render(
         request,
         "web/confirmar_exclusao.html",
-        {"family": family, "list_url": list_url, **context},
+        {"family": family, "back_url": back_url, **context},
     )
 
 

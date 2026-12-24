@@ -10,7 +10,12 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 
-from .models import AnonymizationLog, FamilyInvitation, FamilyMember
+from .models import (
+    AnonymizationLog,
+    FamilyInvitation,
+    FamilyMember,
+    PendingRegistration,
+)
 
 ANONYMIZED_EMAIL = "anonimizado@invalid.example"
 
@@ -130,6 +135,8 @@ def anonymize_user(
     received = FamilyInvitation.objects.filter(addressed_to_user)
     received.filter(accepted_at__isnull=True).delete()
     received.update(email=ANONYMIZED_EMAIL)
+
+    PendingRegistration.objects.filter(user_id=user_id).delete()
 
     return AnonymizationLog.objects.create(
         target_user_id=user_id,

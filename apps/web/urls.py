@@ -6,11 +6,13 @@ from .views import (
     accept_invite_view,
     accounts_view,
     categories_view,
+    confirm_view,
     dashboard,
     familia_view,
     gestor_dashboard,
     plataforma_dashboard,
     register_view,
+    resend_confirmation_view,
     suite_hub,
     transactions_view,
 )
@@ -31,6 +33,12 @@ urlpatterns = [
         name="app_login",
     ),
     path("app/criar-conta/", register_view, name="app_register"),
+    path(
+        "app/confirmar/<str:uidb64>/<str:token>/", confirm_view, name="app_confirm"
+    ),
+    path(
+        "app/reenviar-confirmacao/", resend_confirmation_view, name="app_resend"
+    ),
     path("app/contas/", accounts_view, name="app_accounts"),
     path("app/categorias/", categories_view, name="app_categories"),
     path("app/lancamentos/", transactions_view, name="app_transactions"),

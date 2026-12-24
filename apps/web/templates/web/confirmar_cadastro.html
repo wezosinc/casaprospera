@@ -1,0 +1,37 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Confirmar cadastro — CasaPróspera{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>Confirmar cadastro</h1>
+    <p class="c-home-card__tagline">Ative sua conta no CasaPróspera</p>
+  </header>
+
+  {% if error %}
+    <div class="c-alert">{{ error }}</div>
+  {% endif %}
+
+  {% if invalid_link %}
+    <p class="text-muted">Peça um novo link ou, se já confirmou o cadastro, entre normalmente.</p>
+  <nav class="l-home-nav">
+    <a href="{% url 'web:app_resend' %}" class="c-button is-block is-secondary">
+      Reenviar confirmação
+    </a>
+    <a href="{% url 'web:app_login' %}" class="c-button is-block is-ghost-muted">
+      Ir para o login
+    </a>
+  </nav>
+  {% else %}
+  <form method="post" class="c-form">
+    {% csrf_token %}
+    <div class="c-form-group">
+      <label for="id_password">Senha escolhida no cadastro</label>
+      <input type="password" name="password" id="id_password" class="c-input" autocomplete="current-password" required autofocus />
+    </div>
+    <button type="submit" class="c-button is-block is-gradient">Ativar conta</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

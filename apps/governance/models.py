@@ -87,6 +87,31 @@ class FamilyInvitation(models.Model):
         return f"Convite {self.email} -> {self.family.name}"
 
 
+class PendingRegistration(models.Model):
+    """Cadastro cujo e-mail nunca foi confirmado.
+
+    É o que diferencia um cadastro novo de uma conta desativada ou anonimizada,
+    que não pode ser reativada pelo link de confirmação.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name="pending_registration",
+    )
+    family_name = models.CharField(max_length=120)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Cadastro Pendente"
+        verbose_name_plural = "Cadastros Pendentes"
+
+    def __str__(self) -> str:
+        return f"Cadastro pendente user={self.user_id}"
+
+
 class AnonymizationLog(models.Model):
     """Registro de auditoria de anonimização irreversível (LGPD), sem PII."""
 

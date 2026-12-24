@@ -1,8 +1,7 @@
 from django import forms
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 
-User = get_user_model()
+from apps.governance.registration import ensure_email_available
 
 
 class UserRegisterForm(forms.Form):
@@ -22,8 +21,7 @@ class UserRegisterForm(forms.Form):
 
     def clean_email(self) -> str:
         email = self.cleaned_data["email"].strip().lower()
-        if User.objects.filter(username=email).exists():
-            raise ValidationError("Já existe uma conta cadastrada com este e-mail.")
+        ensure_email_available(email)
         return email
 
     def clean(self):

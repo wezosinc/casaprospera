@@ -17,6 +17,12 @@ Esses arquivos contêm senhas e **não entram no Git**. O repositório guarda ap
 | `ALLOWED_HOSTS` | Endereços aceitos, separados por vírgula. |
 | `CSRF_TRUSTED_ORIGINS` | Origens HTTPS aceitas, por exemplo `https://seu-dominio.com.br`. |
 | `HTTPS` | `1` somente atrás de um proxy HTTPS que define `X-Forwarded-Proto`. |
+| `EMAIL_HOST` | Servidor SMTP. **Sem ele, nenhum e-mail é enviado:** o link de confirmação de cadastro aparece só no log do container. |
+| `EMAIL_PORT` | Porta SMTP. Padrão: `587`. |
+| `EMAIL_HOST_USER` e `EMAIL_HOST_PASSWORD` | Usuário e senha do SMTP. |
+| `EMAIL_USE_TLS` | STARTTLS, ligado por padrão. Use `0` para desligar. |
+| `EMAIL_USE_SSL` | `1` para SSL direto, em geral na porta `465`. Desliga o TLS. |
+| `DEFAULT_FROM_EMAIL` | Remetente das mensagens, por exemplo `CasaPróspera <nao-responda@seu-dominio.com.br>`. |
 
 O `docker compose` lê essas variáveis do `.env` na pasta do projeto no servidor. Sem `SECRET_KEY`, o deploy para com um aviso e os containers em execução não são trocados.
 

@@ -7,13 +7,23 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Sum
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 
 from apps.accounts.models import Account
 from apps.accounts.services import ensure_accounts_in_family
 from apps.catalog.models import Category, CategoryGroup
 from apps.catalog.services import ensure_categories_in_family
 from apps.governance.models import Family, FamilyInvitation, FamilyMember
+from apps.governance.registration import (
+    InvalidLinkError,
+    confirm_registration,
+    get_user_for_link,
+    register_pending_user,
+    resend_confirmation,
+    send_confirmation,
+)
 from apps.governance.services import (
     can_write,
     ensure_invitation_for,
@@ -40,36 +50,80 @@ def suite_hub(request):
     return render(request, "web/suite.html")
 
 
+def _confirmation_link_builder(request):
+    """Monta o endereço absoluto da página de confirmação."""
+
+    def build(uidb64, token):
+        return request.build_absolute_uri(
+            reverse("web:app_confirm", args=[uidb64, token])
+        )
+
+    return build
+
+
 def register_view(request):
-    """Cadastro público de novo usuário já criando seu núcleo financeiro."""
+    """Cadastro público: cria a conta inativa e envia o link de confirmação."""
     if request.user.is_authenticated:
         return redirect("web:app_dashboard")
 
     form = UserRegisterForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        User = get_user_model()
-        with transaction.atomic():
-            user = User.objects.create_user(
-                username=form.cleaned_data["email"],
-                email=form.cleaned_data["email"],
-                password=form.cleaned_data["password"],
-                first_name=form.cleaned_data["first_name"],
-                last_name=form.cleaned_data["last_name"],
+        data = form.cleaned_data
+        try:
+            user = register_pending_user(
+                email=data["email"],
+                password=data["password"],
+                first_name=data["first_name"],
+                last_name=data["last_name"],
+                family_name=data.get("family_name") or "",
             )
-            family_name = (
-                form.cleaned_data.get("family_name") or "Minhas Finanças"
+        except ValidationError as exc:
+            form.add_error("email", exc)
+        else:
+            sent = send_confirmation(user, _confirmation_link_builder(request))
+            return render(
+                request, "web/confirme_email.html", {"email": user.email, "sent": sent}
             )
-            family = Family.objects.create(name=family_name)
-            FamilyMember.objects.create(
-                family=family,
-                user=user,
-                role=FamilyMember.Role.ADMIN,
-                display_name=form.cleaned_data["first_name"],
-            )
-        login(request, user)
-        return redirect("web:app_dashboard")
 
     return render(request, "web/register.html", {"form": form})
+
+
+@never_cache
+def confirm_view(request, uidb64, token):
+    """Confirma o e-mail. Abrir o link não altera nada; a ativação exige a senha."""
+    error = None
+    try:
+        if request.method == "POST":
+            with transaction.atomic():
+                user = confirm_registration(
+                    uidb64=uidb64,
+                    token=token,
+                    password=request.POST.get("password") or "",
+                )
+                login(request, user)
+            return redirect("web:app_dashboard")
+        get_user_for_link(uidb64, token)
+    except InvalidLinkError as exc:
+        return render(
+            request,
+            "web/confirmar_cadastro.html",
+            {"error": exc.messages[0], "invalid_link": True},
+            status=400,
+        )
+    except ValidationError as exc:
+        error = exc.messages[0]
+    return render(request, "web/confirmar_cadastro.html", {"error": error})
+
+
+def resend_confirmation_view(request):
+    """Reenvia a confirmação sem revelar se o e-mail está cadastrado."""
+    done = request.method == "POST"
+    if done:
+        resend_confirmation(
+            (request.POST.get("email") or "").strip().lower(),
+            _confirmation_link_builder(request),
+        )
+    return render(request, "web/reenviar_confirmacao.html", {"done": done})
 
 
 @login_required(login_url="/app/login/")

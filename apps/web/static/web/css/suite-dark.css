@@ -785,6 +785,27 @@ body.l-dashboard {
   overflow-wrap: anywhere;
 }
 
+.c-months {
+  justify-content: space-between;
+  margin: 0 0 1rem;
+}
+
+.c-list + h3 {
+  margin-top: 1.25rem;
+}
+
+.c-row-actions strong {
+  text-align: right;
+}
+
+.c-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem 0.75rem;
+}
+
 .c-totals {
   margin-bottom: 0.5rem;
   font-size: 0.9rem;

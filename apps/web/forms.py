@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from decimal import Decimal
 from uuid import UUID
 
 from django import forms
@@ -258,6 +259,67 @@ class CategoryForm(FinanceForm):
         self.fields["group_id"].choices = [
             (str(g.id), f"{g.name} ({g.get_dimension_display()})") for g in groups
         ]
+
+
+def _parse_positive(raw) -> Decimal:
+    amount = parse_amount(raw)
+    if amount <= 0:
+        raise ValidationError("O valor deve ser maior que zero.")
+    return amount
+
+
+def _parse_not_negative(raw) -> Decimal:
+    amount = _parse_optional_amount(raw)
+    if amount < 0:
+        raise ValidationError("O valor não pode ser negativo.")
+    return amount
+
+
+class BudgetForm(FinanceForm):
+    """Quanto a família pretende gastar em uma categoria no mês."""
+
+    category_id = forms.ChoiceField(
+        label="Categoria",
+        error_messages={
+            **ERRORS,
+            "invalid_choice": "Categoria de despesa não encontrada nesta família.",
+        },
+    )
+    planned_amount = ParsedField(
+        label="Valor do mês (R$)",
+        parser=_parse_positive,
+        widget=forms.TextInput(attrs=MONEY_ATTRS),
+    )
+
+    def __init__(self, *args, categories, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["category_id"].choices = [
+            ("", "Escolha uma categoria"),
+            *((str(c.id), f"{c.group.name} > {c.name}") for c in categories),
+        ]
+
+
+class GoalForm(FinanceForm):
+    """Objetivo da família. O valor guardado é informado à mão."""
+
+    name = forms.CharField(
+        label="Nome",
+        max_length=120,
+        error_messages=ERRORS,
+        widget=forms.TextInput(attrs={"placeholder": "Ex.: Reserva de emergência"}),
+    )
+    target_amount = ParsedField(
+        label="Quanto quer juntar (R$)",
+        parser=_parse_positive,
+        widget=forms.TextInput(attrs=MONEY_ATTRS),
+    )
+    current_amount = ParsedField(
+        label="Quanto já tem (R$)",
+        parser=_parse_not_negative,
+        required=False,
+        widget=forms.TextInput(attrs={**MONEY_ATTRS, "placeholder": "0,00"}),
+    )
+    target_date = DayField(label="Até quando (opcional)", required=False)
 
 
 def _month_start(day: date, offset: int) -> date:

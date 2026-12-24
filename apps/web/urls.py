@@ -13,8 +13,11 @@ from .views import (
     confirm_view,
     dashboard,
     delete_account_view,
+    delete_budget_view,
     delete_category_view,
+    delete_goal_view,
     delete_transaction_view,
+    edit_goal_view,
     edit_transaction_view,
     familia_view,
     gestor_dashboard,
@@ -65,6 +68,21 @@ urlpatterns = [
     path("app/contas/", accounts_view, name="app_accounts"),
     path("app/categorias/", categories_view, name="app_categories"),
     path("app/planejamento/", planning_view, name="app_planning"),
+    path(
+        "app/planejamento/orcamento/<uuid:budget_id>/remover/",
+        delete_budget_view,
+        name="app_delete_budget",
+    ),
+    path(
+        "app/planejamento/meta/<uuid:goal_id>/editar/",
+        edit_goal_view,
+        name="app_edit_goal",
+    ),
+    path(
+        "app/planejamento/meta/<uuid:goal_id>/excluir/",
+        delete_goal_view,
+        name="app_delete_goal",
+    ),
     path("app/lancamentos/", transactions_view, name="app_transactions"),
     path(
         "app/lancamentos/<uuid:tx_id>/editar/",

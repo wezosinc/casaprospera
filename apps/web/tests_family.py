@@ -165,7 +165,12 @@ class FamilySwitcherTests(TestCase):
         self.assertEqual(snapshot(), before)
 
     def test_every_family_form_carries_the_family_id(self):
-        for path in ("/app/contas/", "/app/categorias/", "/app/lancamentos/"):
+        for path in (
+            "/app/contas/",
+            "/app/categorias/",
+            "/app/lancamentos/",
+            "/app/planejamento/",
+        ):
             with self.subTest(path=path):
                 html = self.client.get(path).text.split("<main", 1)[1]
                 self.assertGreater(html.count("<form"), 0)

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from functools import partial
 
@@ -52,7 +52,7 @@ from apps.governance.services import (
     select_family,
 )
 from apps.ledger.models import CreditCardStatement, Transaction
-from apps.ledger.money import format_brl, to_cents
+from apps.ledger.money import format_amount, format_brl, to_cents
 from apps.ledger.services import (
     PAID_STATEMENT_MESSAGE,
     EditConflictError,
@@ -68,13 +68,26 @@ from apps.ledger.services import (
     sum_by_type,
     update_transaction,
 )
-from apps.planning.services import get_budget_vs_actual
+from apps.planning.models import Budget
+from apps.planning.services import (
+    can_copy_budgets,
+    copy_previous_budgets,
+    get_budget_vs_actual,
+    get_expenses_by_category,
+    upsert_budget,
+)
 from apps.wealth.models import FinancialGoal
-from apps.wealth.services import get_net_worth_summary
+from apps.wealth.services import (
+    get_goal_progress,
+    get_net_worth_summary,
+    save_goal,
+)
 from .forms import (
     AccountForm,
+    BudgetForm,
     CardConfigForm,
     CategoryForm,
+    GoalForm,
     GroupForm,
     StatementPaymentForm,
     TransactionEditForm,
@@ -380,34 +393,257 @@ def plataforma_dashboard(request):
     )
 
 
+def _requested_month(request, today: date) -> date:
+    """Primeiro dia do mês pedido em `?mes=AAAA-MM`; sem ele, o mês atual."""
+    try:
+        month = date.fromisoformat(f"{request.GET.get('mes', '')}-01")
+    except ValueError:
+        return today.replace(day=1)
+    return month if 2000 <= month.year < 2100 else today.replace(day=1)
+
+
+def _planning_url(month: date) -> str:
+    return f"{reverse('web:app_planning')}?mes={month:%Y-%m}"
+
+
+def _set_budget(family, month, data) -> str:
+    budget = upsert_budget(
+        family_id=family.id,
+        reference_month=month,
+        category_id=data["category_id"],
+        planned_amount=data["planned_amount"],
+    )
+    category = Category.objects.get(id=data["category_id"])
+    amount = format_brl(budget.planned_amount)
+    return f"Orçamento de '{category.name}' em {month:%m/%Y}: {amount}."
+
+
+def _create_goal(family, data) -> str:
+    goal = save_goal(FinancialGoal(family_id=family.id, **data))
+    return f"Meta '{goal.name}' criada."
+
+
+def _update_goal(goal, data) -> str:
+    for name, value in data.items():
+        setattr(goal, name, value)
+    save_goal(goal)
+    return f"Meta '{goal.name}' alterada."
+
+
+def _budget_initial(request, items) -> dict:
+    """Preenche o formulário com a categoria escolhida na lista."""
+    chosen = request.GET.get("categoria")
+    if not chosen:
+        return {}
+    for item in items:
+        if str(item.category_id) == chosen:
+            amount = format_amount(item.planned_amount)
+            return {"category_id": chosen, "planned_amount": amount}
+    return {"category_id": chosen}
+
+
 @login_required(login_url="/app/login/")
 def planning_view(request):
-    """Orçamento do mês e metas da família, só para consulta."""
+    """Orçamento do mês e metas da família."""
     family = get_current_family(request.user)
     if not family:
         return redirect("web:app_family")
+    member = require_member(request.user, family.id)
     today = timezone.localdate()
-    names = dict(
-        Category.objects.filter(group__family_id=family.id).values_list("id", "name")
+    month = _requested_month(request, today)
+    items = get_budget_vs_actual(family_id=family.id, reference_month=month)
+    budgeted = {item.category_id for item in items}
+
+    stale = request.method == "POST" and _is_stale_form(request, family)
+    budget_form = _build_form(
+        request,
+        BudgetForm,
+        "set_budget",
+        stale=stale,
+        auto_id="id_budget_%s",
+        initial=_budget_initial(request, items),
+        # Uma categoria removida continua disponível enquanto tiver orçamento no mês.
+        categories=Category.objects.filter(
+            Q(is_active=True) | Q(id__in=budgeted),
+            group__family_id=family.id,
+            group__dimension=CategoryGroup.Dimension.EXPENSE,
+        )
+        .select_related("group")
+        .order_by("group__name", "name"),
     )
+    goal_form = _build_form(
+        request, GoalForm, "create_goal", stale=stale, auto_id="id_goal_%s"
+    )
+    error = STALE_FORM if stale else None
+    if request.method == "POST" and not stale:
+        require_writer(request.user, family.id)
+        if request.POST.get("action") == "copy_budgets":
+            count = copy_previous_budgets(family_id=family.id, reference_month=month)
+            messages.success(request, f"Orçamentos copiados do mês anterior: {count}.")
+            return redirect(_planning_url(month))
+        for form, save in (
+            (budget_form, partial(_set_budget, family, month)),
+            (goal_form, partial(_create_goal, family)),
+        ):
+            if form.is_bound:
+                if _save_form(request, form, save):
+                    return redirect(_planning_url(month))
+                error = form.summary
+
+    categories = {
+        c.id: c for c in Category.objects.filter(group__family_id=family.id)
+    }
+
+    def label(category_id) -> str:
+        category = categories.get(category_id)
+        if category is None:
+            return "Categoria removida"
+        return category.name if category.is_active else f"{category.name} (removida)"
+
+    unbudgeted = [
+        {
+            "id": category_id,
+            "category": label(category_id),
+            "amount": amount,
+            "is_active": category_id in categories
+            and categories[category_id].is_active,
+        }
+        for category_id, amount in get_expenses_by_category(family.id, month).items()
+        if category_id not in budgeted
+    ]
     budgets = [
         {
-            "category": names.get(item.category_id, "Categoria removida"),
-            "planned_amount": item.planned_amount,
-            "actual_amount": item.actual_amount,
-            "remaining_amount": item.remaining_amount,
-            "exceeded_amount": -item.remaining_amount,
+            "item": item,
+            "category": label(item.category_id),
+            "exceeded": max(-item.remaining_amount, Decimal("0.00")),
         }
-        for item in get_budget_vs_actual(family_id=family.id, reference_month=today)
+        for item in items
     ]
+    goals = FinancialGoal.objects.filter(family_id=family.id).order_by("name", "id")
+    writer = can_write(member)
     return render(
         request,
         "web/planejamento.html",
         {
-            "today": today,
-            "budgets": sorted(budgets, key=lambda item: item["category"].lower()),
-            "goals": FinancialGoal.objects.filter(family_id=family.id).order_by("name"),
+            "family": family,
+            "error": error,
+            "can_write": writer,
+            "month": month,
+            "previous_month": (month - timedelta(days=1)).replace(day=1),
+            "next_month": (month + timedelta(days=31)).replace(day=1),
+            "budgets": sorted(budgets, key=lambda row: row["category"].lower()),
+            "planned_total": sum((i.planned_amount for i in items), Decimal("0.00")),
+            "actual_total": sum((i.actual_amount for i in items), Decimal("0.00")),
+            "unbudgeted": sorted(unbudgeted, key=lambda row: row["category"].lower()),
+            "unbudgeted_total": sum(
+                (row["amount"] for row in unbudgeted), Decimal("0.00")
+            ),
+            "can_copy": writer
+            and can_copy_budgets(family_id=family.id, reference_month=month),
+            "budget_form": budget_form,
+            "goal_form": goal_form,
+            "goals": [get_goal_progress(goal, today) for goal in goals],
         },
+    )
+
+
+@login_required(login_url="/app/login/")
+def edit_goal_view(request, goal_id):
+    """Altera uma meta, inclusive o valor já guardado."""
+    family = get_current_family(request.user)
+    if not family:
+        return redirect("web:app_family")
+    back_url = _back_url(request, "web:app_planning")
+    if request.method == "POST" and _is_stale_form(request, family):
+        messages.error(request, STALE_FORM)
+        return redirect(back_url)
+    require_writer(request.user, family.id)
+    goal = get_object_or_404(FinancialGoal, id=goal_id, family_id=family.id)
+    form = GoalForm(
+        request.POST if request.method == "POST" else None,
+        initial={
+            "name": goal.name,
+            "target_amount": format_amount(goal.target_amount),
+            "current_amount": format_amount(goal.current_amount),
+            "target_date": goal.target_date,
+        },
+    )
+    error = None
+    if form.is_bound:
+        if _save_form(request, form, partial(_update_goal, goal)):
+            return redirect(back_url)
+        error = form.summary
+    return render(
+        request,
+        "web/meta_editar.html",
+        {
+            "family": family,
+            "goal_id": goal_id,
+            "form": form,
+            "error": error,
+            "back_url": back_url,
+        },
+    )
+
+
+@login_required(login_url="/app/login/")
+def delete_goal_view(request, goal_id):
+    """Confirma e exclui uma meta."""
+
+    def remove(family, goal):
+        goal.delete()
+        return f"Meta '{goal.name}' excluída."
+
+    return _removal_view(
+        request,
+        list_url="web:app_planning",
+        load=lambda family: get_object_or_404(
+            FinancialGoal, id=goal_id, family_id=family.id
+        ),
+        describe=lambda goal: {
+            "title": "Excluir meta",
+            "details": [
+                ("Nome", goal.name),
+                ("Quanto quer juntar", format_brl(goal.target_amount)),
+                ("Quanto já tem", format_brl(goal.current_amount)),
+            ],
+            "consequence": "A meta não poderá ser recuperada. Suas contas e "
+            "lançamentos não mudam.",
+            "submit_label": "Excluir meta",
+        },
+        remove=remove,
+    )
+
+
+@login_required(login_url="/app/login/")
+def delete_budget_view(request, budget_id):
+    """Confirma e remove o orçamento de uma categoria em um mês."""
+
+    def category_name(budget):
+        category = Category.objects.filter(id=budget.category_id).first()
+        return category.name if category else "Categoria removida"
+
+    def remove(family, budget):
+        budget.delete()
+        return f"Orçamento de '{category_name(budget)}' removido."
+
+    return _removal_view(
+        request,
+        list_url="web:app_planning",
+        load=lambda family: get_object_or_404(
+            Budget, id=budget_id, family_id=family.id
+        ),
+        describe=lambda budget: {
+            "title": "Remover orçamento",
+            "details": [
+                ("Categoria", category_name(budget)),
+                ("Mês", f"{budget.reference_month:%m/%Y}"),
+                ("Valor", format_brl(budget.planned_amount)),
+            ],
+            "consequence": "Os outros meses, a categoria e os lançamentos não mudam.",
+            "submit_label": "Remover orçamento",
+        },
+        remove=remove,
     )
 
 

@@ -15,38 +15,126 @@
 
 <main class="l-dashboard-main">
   {% include "web/_messages.html" %}
+  {% if error %}
+    <div class="c-alert" role="alert">{{ error }}</div>
+  {% endif %}
   {% include "web/_planning_tabs.html" with tab="planning" %}
 
   <section class="c-panel">
-    <h2 class="c-panel__title">Orçamento de {{ today|date:"m/Y" }}</h2>
+    <h2 class="c-panel__title">Orçamento de {{ month|date:"m/Y" }}</h2>
+    <nav class="c-pagination c-months" aria-label="Mês do orçamento">
+      <a href="?mes={{ previous_month|date:'Y-m' }}" class="c-button is-secondary is-inline" rel="prev">← {{ previous_month|date:"m/Y" }}</a>
+      <a href="?mes={{ next_month|date:'Y-m' }}" class="c-button is-secondary is-inline" rel="next">{{ next_month|date:"m/Y" }} →</a>
+    </nav>
+    {% if budgets or unbudgeted %}
+      <p class="c-totals"><strong>Previsto {{ planned_total|brl }}</strong> · Gasto {{ actual_total|brl }}{% if unbudgeted %} · Gasto sem orçamento {{ unbudgeted_total|brl }}{% endif %}</p>
+    {% endif %}
+    <p class="c-note">Entram as despesas com data neste mês, pagas ou não. No cartão, vale a data da compra ou de cada parcela, e não o mês da fatura.</p>
     <ul class="c-list">
-      {% for item in budgets %}
+      {% for row in budgets %}
         <li>
-          <span><strong>{{ item.category }}</strong> <span class="text-muted">(gasto {{ item.actual_amount|brl }} de {{ item.planned_amount|brl }})</span></span>
-          {% if item.remaining_amount < 0 %}
-            <strong class="text-neg">Passou {{ item.exceeded_amount|brl }}</strong>
-          {% else %}
-            <strong class="text-pos">Restam {{ item.remaining_amount|brl }}</strong>
-          {% endif %}
+          <span><strong>{{ row.category }}</strong> <span class="text-muted">(gasto {{ row.item.actual_amount|brl }} de {{ row.item.planned_amount|brl }})</span></span>
+          <span class="c-row-actions">
+            {% if row.exceeded %}
+              <strong class="text-neg">Passou {{ row.exceeded|brl }}</strong>
+            {% else %}
+              <strong class="text-pos">Restam {{ row.item.remaining_amount|brl }}</strong>
+            {% endif %}
+            {% if can_write %}
+              <a href="?mes={{ month|date:'Y-m' }}&amp;categoria={{ row.item.category_id }}#orcamento" class="c-edit-link" aria-label="Alterar orçamento de {{ row.category }}">Alterar</a>
+              <a href="{% url 'web:app_delete_budget' row.item.budget_id %}?next={{ request.path|urlencode:'' }}%3Fmes%3D{{ month|date:'Y-m' }}" class="c-danger-link" aria-label="Remover orçamento de {{ row.category }}">Remover</a>
+            {% endif %}
+          </span>
         </li>
       {% empty %}
         <li class="text-muted">Nenhum orçamento definido para este mês.</li>
       {% endfor %}
     </ul>
+    {% if unbudgeted %}
+      <h3>Gastos sem orçamento</h3>
+      <ul class="c-list">
+        {% for row in unbudgeted %}
+          <li>
+            <span><strong>{{ row.category }}</strong></span>
+            <span class="c-row-actions">
+              <strong>{{ row.amount|brl }}</strong>
+              {% if can_write and row.is_active %}<a href="?mes={{ month|date:'Y-m' }}&amp;categoria={{ row.id }}#orcamento" class="c-edit-link" aria-label="Definir orçamento de {{ row.category }}">Definir</a>{% endif %}
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if can_copy %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="family_id" value="{{ family.id }}" />
+        <input type="hidden" name="action" value="copy_budgets" />
+        <button type="submit" class="c-button is-secondary is-inline">Copiar o que falta de {{ previous_month|date:"m/Y" }}</button>
+      </form>
+    {% endif %}
   </section>
 
-  <section class="c-panel">
-    <h2 class="c-panel__title">Objetivos e Metas</h2>
+  {% if can_write %}
+  <section class="c-panel" id="orcamento">
+    <h2 class="c-panel__title">Definir orçamento de {{ month|date:"m/Y" }}</h2>
+    {% if budget_form.fields.category_id.choices|length > 1 %}
+      <p class="c-note">Se a categoria já tiver um orçamento neste mês, o valor novo substitui o anterior.</p>
+      <form method="post" class="c-form">
+        {% csrf_token %}
+        <input type="hidden" name="family_id" value="{{ family.id }}" />
+        <input type="hidden" name="action" value="set_budget" />
+        <div class="c-grid-2">
+          {% for field in budget_form %}
+            {% include "web/_field.html" %}
+          {% endfor %}
+        </div>
+        <button type="submit" class="c-button is-block is-gradient">Salvar orçamento</button>
+      </form>
+    {% else %}
+      <p>Para definir um orçamento, crie primeiro uma categoria de despesa.</p>
+      <a href="{% url 'web:app_categories' %}" class="c-button is-secondary is-inline">Ir para Categorias</a>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section class="c-panel" id="metas">
+    <h2 class="c-panel__title">Metas</h2>
     <ul class="c-list">
-      {% for goal in goals %}
+      {% for row in goals %}
         <li>
-          <span><strong>{{ goal.name }}</strong>{% if goal.target_date %} <span class="text-muted">(até {{ goal.target_date|date:"d/m/Y" }})</span>{% endif %}</span>
-          <strong>{{ goal.current_amount|brl }} / {{ goal.target_amount|brl }}</strong>
+          <span><strong>{{ row.goal.name }}</strong>
+            <span class="text-muted">{% if row.goal.target_date %}(até {{ row.goal.target_date|date:"d/m/Y" }}){% endif %}
+            {% if not row.remaining %}Meta alcançada{% elif row.is_late %}O prazo passou: faltam {{ row.remaining|brl }}{% elif row.monthly_amount %}Faltam {{ row.remaining|brl }}: {{ row.monthly_amount|brl }} por mês{% else %}Faltam {{ row.remaining|brl }}{% endif %}</span></span>
+          <span class="c-row-actions">
+            <strong>{{ row.goal.current_amount|brl }} / {{ row.goal.target_amount|brl }} · {{ row.percent }}%</strong>
+            {% if can_write %}
+              <a href="{% url 'web:app_edit_goal' row.goal.id %}?next={{ request.path|urlencode:'' }}%3Fmes%3D{{ month|date:'Y-m' }}" class="c-edit-link" aria-label="Alterar meta {{ row.goal.name }}">Alterar</a>
+              <a href="{% url 'web:app_delete_goal' row.goal.id %}?next={{ request.path|urlencode:'' }}%3Fmes%3D{{ month|date:'Y-m' }}" class="c-danger-link" aria-label="Excluir meta {{ row.goal.name }}">Excluir</a>
+            {% endif %}
+          </span>
         </li>
       {% empty %}
-        <li class="text-muted">Nenhum objetivo cadastrado.</li>
+        <li class="text-muted">Nenhuma meta cadastrada.</li>
       {% endfor %}
     </ul>
   </section>
+
+  {% if can_write %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Nova meta</h2>
+    <p class="c-note">O valor que você já tem é informado aqui e atualizado por você. Ele não movimenta suas contas.</p>
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="create_goal" />
+      <div class="c-grid-2">
+        {% for field in goal_form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <button type="submit" class="c-button is-block is-gradient">Criar meta</button>
+    </form>
+  </section>
+  {% endif %}
 </main>
 {% endblock %}

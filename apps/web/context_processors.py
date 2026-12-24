@@ -39,7 +39,14 @@ SECTIONS = (
         "app_planning",
         "Planejamento",
         "M5 20V11M12 20V4M19 20v-6",
-        ("app_planning", "app_categories", "app_delete_category"),
+        (
+            "app_planning",
+            "app_delete_budget",
+            "app_edit_goal",
+            "app_delete_goal",
+            "app_categories",
+            "app_delete_category",
+        ),
     ),
 )
 

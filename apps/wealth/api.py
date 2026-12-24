@@ -6,7 +6,7 @@ from ninja import Router, Schema
 
 from apps.governance.services import require_member, require_writer
 from .models import Asset, FinancialGoal, InsurancePolicy, Liability
-from .services import get_net_worth_summary
+from .services import get_net_worth_summary, save_goal
 
 router = Router(tags=["Wealth"])
 
@@ -100,7 +100,7 @@ def create_liability(request, payload: LiabilityIn):
 @router.post("/goals", response={201: GoalOut})
 def create_goal(request, payload: GoalIn):
     require_writer(request.user, payload.family_id)
-    return 201, FinancialGoal.objects.create(**payload.dict())
+    return 201, save_goal(FinancialGoal(**payload.dict()))
 
 
 @router.post("/policies", response={201: PolicyOut})

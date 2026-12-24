@@ -1,13 +1,15 @@
 from dataclasses import dataclass
-from decimal import Decimal
+from datetime import date
+from decimal import ROUND_UP, Decimal
 from uuid import UUID
 
+from django.core.exceptions import ValidationError
 from django.db.models import Sum
 
 from apps.accounts.models import Account
 from apps.ledger.money import to_cents
 from apps.ledger.services import get_settled_entries_sum, get_unsettled_entries_sum
-from .models import Asset, Liability
+from .models import Asset, FinancialGoal, Liability
 
 
 @dataclass(frozen=True)
@@ -53,3 +55,40 @@ def get_net_worth_summary(*, family_id: UUID) -> NetWorthSummary:
         total_liabilities=total_liabilities,
         net_worth=total_assets - total_liabilities,
     )
+
+
+def save_goal(goal: FinancialGoal) -> FinancialGoal:
+    """Valida e grava uma meta. O valor guardado é informado, não movimenta contas."""
+    if goal.target_amount <= 0:
+        raise ValidationError("O valor da meta deve ser maior que zero.")
+    if goal.current_amount < 0:
+        raise ValidationError("O valor já guardado não pode ser negativo.")
+    goal.save()
+    return goal
+
+
+@dataclass(frozen=True)
+class GoalProgress:
+    goal: FinancialGoal
+    percent: int
+    remaining: Decimal
+    is_late: bool
+    # Quanto falta por mês até a data; None sem data, vencida ou já alcançada.
+    monthly_amount: Decimal | None
+
+
+def get_goal_progress(goal: FinancialGoal, today: date) -> GoalProgress:
+    remaining = max(goal.target_amount - goal.current_amount, Decimal("0.00"))
+    is_late = bool(remaining and goal.target_date and goal.target_date < today)
+    monthly_amount = None
+    if remaining and goal.target_date and not is_late:
+        months = (goal.target_date.year - today.year) * 12
+        months += goal.target_date.month - today.month
+        # Para cima, para a soma dos meses chegar à meta.
+        monthly_amount = (remaining / max(months, 1)).quantize(
+            Decimal("0.01"), rounding=ROUND_UP
+        )
+    percent = 100
+    if remaining:
+        percent = int(goal.current_amount * 100 / goal.target_amount)
+    return GoalProgress(goal, percent, remaining, is_late, monthly_amount)

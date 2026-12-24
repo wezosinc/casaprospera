@@ -6,18 +6,23 @@ on:
   pull_request:
     branches: [homolog, main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     env:
       DEBUG: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          # Mantém o .env do servidor, que fica na pasta do projeto.
           clean: false
+          persist-credentials: false
 
       - name: Instalar uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
 
       - name: Instalar dependências
         run: uv sync --frozen
@@ -29,12 +34,21 @@ jobs:
 
   deploy-homolog:
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/homolog'
+    if: >-
+      github.repository == 'wezosinc/casaprospera' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/homolog'
     runs-on: [self-hosted, wefinanceiro]
+    environment: homolog
+    concurrency:
+      group: deploy-homolog
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          # Mantém o .env do servidor, que fica na pasta do projeto.
           clean: false
+          persist-credentials: false
 
       - name: Subir containers Docker (Django + PostgreSQL)
         run: docker compose up -d --build

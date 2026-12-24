@@ -50,3 +50,7 @@ O projeto utiliza `Dockerfile` + `docker-compose.yml` com:
 Definida em `.github/workflows/ci-cd.yml`:
 1. **`test`:** executa `manage.py check` e `manage.py test` em todo `push` ou `pull_request` para `homolog` e `main`.
 2. **`deploy-homolog`:** em `push` para `homolog`, roda no runner self-hosted `actions-runner-wefinanceiro` (`192.168.0.59`) executando `docker compose up -d --build`.
+
+### Segurança do runner
+
+O workflow usa permissão só de leitura, actions fixadas por commit e um deploy por vez. **Isso não impede que um pull request de fora altere o próprio workflow** e tente rodar comandos no runner self-hosted. Por isso, o repositório precisa ser privado ou, no mínimo, exigir aprovação para todos os colaboradores externos em *Settings → Actions → General*.

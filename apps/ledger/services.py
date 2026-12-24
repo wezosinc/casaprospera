@@ -166,6 +166,30 @@ def get_settled_entries_sum(account_id: UUID) -> Decimal:
     return agg["total"] or Decimal("0.00")
 
 
+def get_unsettled_entries_sum(account_id: UUID) -> Decimal:
+    """Retorna a soma das partidas já assumidas e ainda não liquidadas de uma conta."""
+    agg = TransactionEntry.objects.filter(
+        account_id=account_id,
+        transaction__status__in=[
+            Transaction.Status.PENDING,
+            Transaction.Status.OVERDUE,
+        ],
+    ).aggregate(total=Sum("amount"))
+    return agg["total"] or Decimal("0.00")
+
+
+def count_matching_entries(
+    *, account_id: UUID, competence_date: date, description: str, amount: Decimal
+) -> int:
+    """Conta lançamentos iguais já registrados na conta (valor com sinal)."""
+    return TransactionEntry.objects.filter(
+        account_id=account_id,
+        amount=amount,
+        transaction__competence_date=competence_date,
+        transaction__description=description,
+    ).count()
+
+
 def _add_months(base_date: date, months: int) -> date:
     month = base_date.month - 1 + months
     year = base_date.year + month // 12
@@ -207,6 +231,15 @@ def get_or_create_statement_for_date(
         },
     )
     return statement
+
+
+def _reopen_if_paid(statement: CreditCardStatement) -> None:
+    """Reabre para pagamento uma fatura paga que recebeu uma compra esquecida."""
+    # A trava evita que um pagamento simultâneo deixe a nova compra de fora.
+    locked = CreditCardStatement.objects.select_for_update().get(id=statement.id)
+    if locked.status == CreditCardStatement.Status.PAID:
+        locked.status = CreditCardStatement.Status.CLOSED
+        locked.save(update_fields=["status"])
 
 
 @transaction.atomic
@@ -253,6 +286,7 @@ def record_credit_card_installment_purchase(
             account_id=card_account_id,
             purchase_date=inst_date,
         )
+        _reopen_if_paid(statement)
 
         tx = Transaction.objects.create(
             family_id=family_id,
@@ -316,15 +350,13 @@ def pay_credit_card_statement(
     payment_date: date,
     created_by_member_id: UUID,
 ) -> Transaction:
-    """Paga uma fatura de cartão via transferência (sem duplicar despesa)."""
+    """Paga o valor em aberto da fatura via transferência (sem duplicar despesa)."""
     statement = CreditCardStatement.objects.select_for_update().get(id=statement_id)
-    if statement.status == CreditCardStatement.Status.PAID:
-        raise ValidationError("Esta fatura já foi paga.")
-
-    total = statement.transactions.aggregate(total=Sum("total_amount"))[
-        "total"
-    ] or Decimal("0.00")
+    unpaid = statement.transactions.exclude(status=Transaction.Status.SETTLED)
+    total = unpaid.aggregate(total=Sum("total_amount"))["total"] or Decimal("0.00")
     if total <= Decimal("0.00"):
+        if statement.status == CreditCardStatement.Status.PAID:
+            raise ValidationError("Esta fatura já foi paga.")
         raise ValidationError("Fatura sem valor a pagar.")
 
     transfer_tx = record_transfer(
@@ -340,7 +372,7 @@ def pay_credit_card_statement(
 
     statement.status = CreditCardStatement.Status.PAID
     statement.save(update_fields=["status"])
-    statement.transactions.update(
+    unpaid.update(
         status=Transaction.Status.SETTLED,
         cash_date=payment_date,
     )

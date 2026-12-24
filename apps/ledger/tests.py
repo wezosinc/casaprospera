@@ -3,11 +3,12 @@ from decimal import Decimal
 import uuid
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from apps.accounts.models import Account, CreditCardConfig
 from apps.catalog.models import Category, CategoryGroup, Nature, Priority
 from apps.ledger.models import CreditCardStatement, Transaction
+from apps.ledger.money import parse_amount
 from apps.ledger.services import (
     SplitInput,
     get_settled_entries_sum,
@@ -198,3 +199,61 @@ class LedgerServicesTests(TestCase):
         )
         # No cartão: -33.34 (despesa liquidada) + 33.34 (transferência) = 0.00
         self.assertEqual(get_settled_entries_sum(card.id), Decimal("0.00"))
+
+    def test_forgotten_purchase_reopens_paid_statement(self):
+        card = Account.objects.create(
+            family_id=self.family_id, name="Cartão", type="CREDIT_CARD"
+        )
+        CreditCardConfig.objects.create(account=card, closing_day=10, due_day=17)
+
+        def buy(amount):
+            plan = record_credit_card_installment_purchase(
+                family_id=self.family_id,
+                card_account_id=card.id,
+                description="Compra",
+                total_amount=Decimal(amount),
+                total_installments=1,
+                purchase_date=date(2026, 12, 5),
+                created_by_member_id=self.member_a,
+                splits=[SplitInput(self.cat_energy.id, Decimal(amount))],
+            )
+            return plan.transactions.get().statement
+
+        def pay(statement):
+            return pay_credit_card_statement(
+                family_id=self.family_id,
+                statement_id=statement.id,
+                from_account_id=self.account_checking,
+                payment_date=date(2026, 12, 17),
+                created_by_member_id=self.member_a,
+            )
+
+        self.assertEqual(pay(buy("100.00")).total_amount, Decimal("100.00"))
+        statement = buy("30.00")
+        statement.refresh_from_db()
+        self.assertEqual(statement.status, CreditCardStatement.Status.CLOSED)
+
+        self.assertEqual(pay(statement).total_amount, Decimal("30.00"))
+        self.assertEqual(get_settled_entries_sum(card.id), Decimal("0.00"))
+        with self.assertRaisesMessage(ValidationError, "já foi paga"):
+            pay(statement)
+
+
+class ParseAmountTests(SimpleTestCase):
+    def test_accepted_formats(self):
+        for raw, expected in {
+            "1.234,56": "1234.56",
+            "1234,5": "1234.50",
+            "1234.56": "1234.56",
+            "1,234.56": "1234.56",
+            "1.234.567": "1234567",
+            "R$ 10": "10",
+            "-420.50": "-420.50",
+        }.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(parse_amount(raw), Decimal(expected))
+
+    def test_rejected_values(self):
+        for raw in (None, "", "abc", "1.234", "1,234", "1,2,3", "NaN", "1e5", "9" * 14):
+            with self.subTest(raw=raw), self.assertRaises(ValidationError):
+                parse_amount(raw)

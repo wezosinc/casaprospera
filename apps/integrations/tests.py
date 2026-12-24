@@ -1,6 +1,7 @@
 from decimal import Decimal
 import uuid
 
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from apps.catalog.models import Category, CategoryGroup
@@ -51,3 +52,52 @@ class IntegrationsTests(TestCase):
         )
         expense_tx = Transaction.objects.get(description="Compra Carrefour")
         self.assertEqual(expense_tx.splits.first().category_id, cat_market.id)
+
+
+class CsvDuplicatesTests(TestCase):
+    def setUp(self):
+        self.family_id = uuid.uuid4()
+        self.account_id = uuid.uuid4()
+        group = CategoryGroup.objects.create(
+            family_id=self.family_id, name="Geral", dimension="EXPENSE"
+        )
+        self.category = Category.objects.create(group=group, name="Outros")
+
+    def run_import(self, *rows, header="date,description,amount"):
+        return import_csv_statement(
+            family_id=self.family_id,
+            account_id=self.account_id,
+            created_by_member_id=uuid.uuid4(),
+            fallback_category_id=self.category.id,
+            filename="extrato.csv",
+            csv_content="\n".join([header, *rows]),
+        )
+
+    def test_reimport_skips_existing_but_keeps_equal_rows_of_same_file(self):
+        coffee = "2026-12-01,Café,-5.00"
+        first = self.run_import(coffee, coffee)
+        self.assertEqual((first.rows_count, first.skipped_count), (2, 0))
+
+        again = self.run_import(coffee, coffee)
+        self.assertEqual((again.rows_count, again.skipped_count), (0, 2))
+
+        # Extrato mais novo que se sobrepõe ao anterior
+        newer = self.run_import(coffee, coffee, coffee, "2026-12-02,Pão,-3.00")
+        self.assertEqual((newer.rows_count, newer.skipped_count), (2, 2))
+        self.assertEqual(get_settled_entries_sum(self.account_id), Decimal("-18.00"))
+
+    def test_brazilian_amount(self):
+        self.run_import('2026-12-01,Aluguel,"-1.234,56"')
+        self.assertEqual(
+            get_settled_entries_sum(self.account_id), Decimal("-1234.56")
+        )
+
+    def test_invalid_file_imports_nothing(self):
+        good = "2026-12-01,Café,-5.00"
+        with self.assertRaisesMessage(ValidationError, "Linha 3"):
+            self.run_import(good, "2026-12-01,x,abc")
+        with self.assertRaisesMessage(ValidationError, "data inválida"):
+            self.run_import(good, "01/12/2026,x,-1.00")
+        with self.assertRaisesMessage(ValidationError, "amount"):
+            self.run_import(good, header="date,description,valor")
+        self.assertFalse(Transaction.objects.exists())

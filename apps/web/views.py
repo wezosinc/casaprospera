@@ -23,6 +23,7 @@ from apps.governance.services import (
     validate_role,
 )
 from apps.ledger.models import Transaction
+from apps.ledger.money import parse_amount
 from apps.ledger.services import (
     SplitInput,
     get_settled_entries_sum,
@@ -253,14 +254,19 @@ def accounts_view(request):
     member = require_member(request.user, family.id)
 
     message = None
+    error = None
     if request.method == "POST":
         require_writer(request.user, family.id)
         action = request.POST.get("action")
         if action == "create_account":
             name = (request.POST.get("name") or "").strip()
             acc_type = request.POST.get("type", Account.AccountType.CHECKING)
-            initial = Decimal(request.POST.get("initial_balance") or "0.00")
-            if name:
+            initial = Decimal("0.00")
+            try:
+                initial = parse_amount(request.POST.get("initial_balance") or "0,00")
+            except ValidationError as exc:
+                error = exc.messages[0]
+            if name and not error:
                 Account.objects.create(
                     family_id=family.id,
                     name=name,
@@ -284,7 +290,12 @@ def accounts_view(request):
     return render(
         request,
         "web/contas.html",
-        {"accounts": accounts, "message": message, "can_write": can_write(member)},
+        {
+            "accounts": accounts,
+            "message": message,
+            "error": error,
+            "can_write": can_write(member),
+        },
     )
 
 
@@ -356,7 +367,7 @@ def transactions_view(request):
         action = request.POST.get("action")
         if action == "create_tx":
             try:
-                amount = Decimal(request.POST.get("amount") or "0.00")
+                amount = parse_amount(request.POST.get("amount"))
                 ensure_accounts_in_family(family.id, [request.POST.get("account_id")])
                 ensure_categories_in_family(
                     family.id, [request.POST.get("category_id")]
@@ -380,7 +391,7 @@ def transactions_view(request):
                 )
                 message = "Lançamento registrado."
             except (ValidationError, ValueError) as exc:
-                error = str(exc)
+                error = " ".join(getattr(exc, "messages", [str(exc)]))
         elif action == "delete_tx":
             tx = get_object_or_404(
                 Transaction, id=request.POST.get("tx_id"), family_id=family.id

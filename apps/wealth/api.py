@@ -80,6 +80,7 @@ class NetWorthOut(Schema):
     cash_balance: Decimal
     assets_total: Decimal
     total_assets: Decimal
+    credit_card_debt: Decimal
     total_liabilities: Decimal
     net_worth: Decimal
 

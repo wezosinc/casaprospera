@@ -117,3 +117,40 @@ class WebRegisterTests(TestCase):
                 family_id=fam.id, description="Conta de Luz"
             ).exists()
         )
+
+    def test_brazilian_and_invalid_amounts_in_forms(self):
+        from apps.accounts.models import Account
+        from apps.catalog.models import Category, CategoryGroup
+        from apps.ledger.models import Transaction
+
+        user = get_user_model().objects.create_user(username="br@example.com")
+        fam = Family.objects.create(name="BR")
+        FamilyMember.objects.create(
+            family=fam, user=user, role=FamilyMember.Role.ADMIN, display_name="BR"
+        )
+        self.client.force_login(user)
+
+        account = {"action": "create_account", "name": "Conta", "type": "CHECKING"}
+        res = self.client.post("/app/contas/", {**account, "initial_balance": "abc"})
+        self.assertContains(res, "Valor inválido")
+        self.assertFalse(Account.objects.exists())
+        self.client.post("/app/contas/", {**account, "initial_balance": "1.234,56"})
+        acc = Account.objects.get()
+        self.assertEqual(str(acc.initial_balance), "1234.56")
+
+        group = CategoryGroup.objects.create(
+            family_id=fam.id, name="G", dimension="EXPENSE"
+        )
+        tx = {
+            "action": "create_tx",
+            "tx_type": "EXPENSE",
+            "account_id": str(acc.id),
+            "category_id": str(Category.objects.create(group=group, name="C").id),
+            "description": "Compra",
+            "competence_date": "2026-12-23",
+        }
+        res = self.client.post("/app/lancamentos/", {**tx, "amount": "abc"})
+        self.assertContains(res, "Valor inválido")
+        self.assertFalse(Transaction.objects.exists())
+        self.client.post("/app/lancamentos/", {**tx, "amount": "1.234,56"})
+        self.assertEqual(str(Transaction.objects.get().total_amount), "1234.56")

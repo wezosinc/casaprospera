@@ -38,6 +38,7 @@ class CsvImportOut(Schema):
     id: UUID
     filename: str
     rows_count: int
+    skipped_count: int
 
 
 @router.post("/rules", response={201: ImportRuleOut})

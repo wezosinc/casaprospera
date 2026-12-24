@@ -4,10 +4,17 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 
+from apps.accounts.models import Account
 from apps.ledger.models import Transaction
-from apps.ledger.services import SplitInput, record_income_or_expense
+from apps.ledger.money import parse_amount
+from apps.ledger.services import (
+    SplitInput,
+    count_matching_entries,
+    record_income_or_expense,
+)
 from .models import BankStatementImport, ImportRule
 
 
@@ -32,16 +39,49 @@ def import_csv_statement(
     filename: str,
     csv_content: str,
 ) -> BankStatementImport:
-    """Importa extrato CSV (colunas: date,description,amount) aplicando regras."""
+    """Importa extrato CSV (colunas: date,description,amount) aplicando regras.
+
+    Linhas já registradas na conta são ignoradas. Linhas iguais dentro do mesmo
+    arquivo são compras distintas e só entram as que ainda faltam.
+    """
+    # Trava a conta para que duas importações simultâneas não se dupliquem.
+    Account.objects.select_for_update().filter(id=account_id).first()
+
     reader = csv.DictReader(io.StringIO(csv_content.strip()))
+    missing = {"date", "description", "amount"} - set(reader.fieldnames or [])
+    if missing:
+        raise ValidationError(f"Colunas ausentes no CSV: {', '.join(sorted(missing))}.")
+
     rows_count = 0
+    skipped_count = 0
+    already_recorded: dict[tuple, int] = {}
 
     for row in reader:
-        tx_date = date.fromisoformat(row["date"].strip())
-        description = row["description"].strip()
-        raw_amount = Decimal(row["amount"].strip())
+        try:
+            tx_date = date.fromisoformat((row["date"] or "").strip())
+            raw_amount = parse_amount(row["amount"])
+        except ValidationError as exc:
+            raise ValidationError(f"Linha {reader.line_num}: {exc.messages[0]}") from exc
+        except ValueError as exc:
+            raise ValidationError(
+                f"Linha {reader.line_num}: data inválida, use AAAA-MM-DD."
+            ) from exc
+        description = (row["description"] or "").strip()
 
         if raw_amount == Decimal("0.00"):
+            continue
+
+        key = (tx_date, description, raw_amount)
+        if key not in already_recorded:
+            already_recorded[key] = count_matching_entries(
+                account_id=account_id,
+                competence_date=tx_date,
+                description=description,
+                amount=raw_amount,
+            )
+        if already_recorded[key] > 0:
+            already_recorded[key] -= 1
+            skipped_count += 1
             continue
 
         tx_type = (
@@ -69,10 +109,13 @@ def import_csv_statement(
         )
         rows_count += 1
 
-    return BankStatementImport.objects.create(
+    record = BankStatementImport.objects.create(
         family_id=family_id,
         account_id=account_id,
         source_type=BankStatementImport.SourceType.CSV,
         filename=filename,
         rows_count=rows_count,
     )
+    # Informado apenas na resposta; não é gravado.
+    record.skipped_count = skipped_count
+    return record

@@ -1,10 +1,12 @@
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
-from django.views.generic import RedirectView
+from django.views.generic import RedirectView, TemplateView
 
 from apps.governance.forms import LoginForm
 
 from .views import (
+    ResetConfirmView,
+    ResetRequestView,
     accept_invite_view,
     accounts_view,
     categories_view,
@@ -47,6 +49,17 @@ urlpatterns = [
     ),
     path(
         "app/reenviar-confirmacao/", resend_confirmation_view, name="app_resend"
+    ),
+    path("app/esqueci-senha/", ResetRequestView.as_view(), name="app_password_reset"),
+    path(
+        "app/esqueci-senha/enviado/",
+        TemplateView.as_view(template_name="web/senha_enviada.html"),
+        name="app_password_reset_sent",
+    ),
+    path(
+        "app/senha-nova/<str:uidb64>/<str:token>/",
+        ResetConfirmView.as_view(),
+        name="app_password_reset_confirm",
     ),
     path("app/contas/", accounts_view, name="app_accounts"),
     path("app/categorias/", categories_view, name="app_categories"),

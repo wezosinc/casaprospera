@@ -39,4 +39,4 @@ No **CasaPróspera**, dados financeiros têm **integridade contábil** (apagar t
 5. **Auditoria sem PII:**
    - Registra `AnonymizationLog` contendo apenas `target_user_id`, `executed_at` e `reason` (`USER_REQUEST` | `RETENTION_POLICY`).
 6. **Tentativas de login (`governance.LoginAttempt`):**
-   - Guarda a contagem de senhas erradas por 15 minutos, com um HMAC no lugar do usuário e do IP. Os registros vencidos são apagados nas tentativas seguintes.
+   - Guarda por 15 minutos a contagem de senhas erradas e por 1 hora a de pedidos de senha nova, com um HMAC no lugar do usuário e do IP. Os registros vencidos são apagados nas tentativas seguintes.

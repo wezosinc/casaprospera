@@ -174,7 +174,7 @@ class SimultaneousAttemptsTests(TransactionTestCase):
 
         def attempt():
             try:
-                PasswordAttempt(username="ana", address="10.0.0.1")
+                PasswordAttempt(None, "ana")
                 results.append("conferida")
             except TooManyAttemptsError:
                 results.append("recusada")

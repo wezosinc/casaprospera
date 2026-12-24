@@ -131,7 +131,7 @@ class PendingRegistration(models.Model):
 
 
 class LoginAttempt(models.Model):
-    """Contagem de senhas erradas, sem guardar o usuário nem o IP."""
+    """Contagem de senhas erradas e de pedidos de senha nova, sem usuário nem IP."""
 
     key = models.CharField(max_length=64, unique=True)
     failures = models.PositiveIntegerField(default=0)

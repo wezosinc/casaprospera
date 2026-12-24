@@ -5,14 +5,15 @@ from functools import partial
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required, user_passes_test
+from django.contrib.auth.views import PasswordResetConfirmView, PasswordResetView
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
-from django.utils import timezone
+from django.urls import reverse, reverse_lazy
+from django.utils import timezone, translation
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
@@ -25,7 +26,8 @@ from apps.accounts.services import (
 from apps.catalog.models import Category, CategoryGroup
 from apps.catalog.services import create_suggested_categories
 from apps.governance.models import Family, FamilyInvitation, FamilyMember
-from apps.governance.login_limit import start_attempt
+from apps.governance.login_limit import PasswordAttempt, clear_pause
+from apps.governance.password_reset import ResetRequestForm, reset_token
 from apps.governance.registration import (
     InvalidLinkError,
     confirm_registration,
@@ -137,7 +139,7 @@ def confirm_view(request, uidb64, token):
         user = get_user_for_link(uidb64, token)
         if request.method == "POST":
             # Fora da transação abaixo, para o erro continuar contado.
-            attempt = start_attempt(request, user.get_username())
+            attempt = PasswordAttempt(request, user.get_username())
             with transaction.atomic():
                 user = confirm_registration(
                     uidb64=uidb64,
@@ -173,6 +175,43 @@ def resend_confirmation_view(request):
             _confirmation_link_builder(request),
         )
     return render(request, "web/reenviar_confirmacao.html", {"done": done})
+
+
+class ResetRequestView(PasswordResetView):
+    """Pede o link de senha nova; a resposta é igual para qualquer e-mail."""
+
+    form_class = ResetRequestForm
+    template_name = "web/senha_pedir.html"
+    subject_template_name = "web/email_senha_assunto.txt"
+    email_template_name = "web/email_senha.txt"
+    success_url = reverse_lazy("web:app_password_reset_sent")
+    token_generator = reset_token
+
+
+class ResetConfirmView(PasswordResetConfirmView):
+    """Troca a senha pelo link do e-mail.
+
+    O Django guarda o código na sessão e o tira do endereço antes de abrir a página.
+    A troca encerra as outras sessões da pessoa.
+    """
+
+    template_name = "web/senha_nova.html"
+    success_url = reverse_lazy("web:app_login")
+    token_generator = reset_token
+
+    def dispatch(self, *args, **kwargs):
+        # As regras e os erros de senha são textos do próprio Django.
+        with translation.override("pt-br"):
+            response = super().dispatch(*args, **kwargs)
+            if hasattr(response, "render"):
+                response.render()
+            return response
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        clear_pause(self.request, self.user.get_username())
+        messages.success(self.request, "Senha trocada. Entre com a senha nova.")
+        return response
 
 
 def _has_transactions(family) -> bool:

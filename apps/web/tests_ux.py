@@ -8,7 +8,9 @@ from django.utils import timezone
 
 from apps.accounts.models import Account
 from apps.catalog.models import Category, CategoryGroup
+from apps.catalog.services import SUGGESTED_CATEGORIES
 from apps.governance.models import Family, FamilyMember
+from apps.governance.services import create_family
 from apps.ledger.models import (
     CreditCardStatement,
     InstallmentPlan,
@@ -381,3 +383,90 @@ class CategoryChoiceTests(TransactionFormTestCase):
         self.assertNotContains(page, 'value="10,00"')
         page = self.client.get(TRANSACTIONS)
         self.assertNotIn("account_id", page.context["form"].initial)
+
+
+class SuggestedCategoriesTests(TestCase):
+    client_class = FamilyFormClient
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("nova@example.com")
+        self.client.force_login(self.user)
+        self.family = create_family(user=self.user, name="Nova", display_name="Ana")
+
+    def names(self, family):
+        return set(
+            Category.objects.filter(
+                group__family_id=family.id, is_active=True
+            ).values_list("group__dimension", "group__name", "name")
+        )
+
+    def use(self, **extra):
+        return self.client.post(CATEGORIES, {"action": "create_suggested", **extra})
+
+    def test_new_families_start_with_the_same_categories(self):
+        expected = {
+            (dimension, group, name)
+            for (dimension, group), items in SUGGESTED_CATEGORIES.items()
+            for name, _, _ in items
+        }
+        self.assertEqual(self.names(self.family), expected)
+        rent = Category.objects.get(name="Aluguel ou financiamento")
+        self.assertEqual(
+            (rent.default_nature, rent.default_priority), ("FIXED", "ESSENTIAL")
+        )
+        self.client.post(
+            "/app/familia/", {"action": "create_family", "family_name": "Praia"}
+        )
+        self.client.post(
+            "/api/governance/families",
+            {"name": "API", "owner_display_name": "Ana"},
+            content_type="application/json",
+        )
+        for name in ("Praia", "API"):
+            self.assertEqual(self.names(Family.objects.get(name=name)), expected)
+
+    def test_button_only_without_active_categories(self):
+        self.assertNotContains(self.client.get(CATEGORIES), "create_suggested")
+        self.assertContains(self.use(), "já tem categorias")
+        total = Category.objects.count()
+
+        # O pedido explícito traz de volta as removidas, sem mudar o que foi ajustado.
+        Category.objects.update(is_active=False, default_priority="SUPERFLUOUS")
+        self.assertContains(self.client.get(CATEGORIES), "create_suggested")
+        self.assertContains(self.use(), f"{total} categorias adicionadas")
+        self.assertEqual(Category.objects.filter(is_active=True).count(), total)
+        self.assertFalse(Category.objects.exclude(default_priority="SUPERFLUOUS"))
+
+    def test_other_families_are_untouched(self):
+        other = Family.objects.create(name="Outra")
+        Category.objects.update(is_active=False)
+        self.use()
+        self.assertEqual(self.names(other), set())
+
+    def test_viewer_and_stale_form_create_nothing(self):
+        Category.objects.all().delete()
+        self.assertContains(self.use(family_id="outra"), "outra aba")
+        FamilyMember.objects.update(role="VIEWER")
+        self.assertNotContains(self.client.get(CATEGORIES), "create_suggested")
+        self.assertEqual(self.use().status_code, 403)
+        self.assertFalse(Category.objects.exists())
+
+    def test_api_accepts_names_that_already_exist(self):
+        def post(path, data):
+            res = self.client.post(
+                f"/api/catalog/{path}", data, content_type="application/json"
+            )
+            self.assertEqual(res.status_code, 201)
+            return res.json()
+
+        total = Category.objects.count()
+        group = post(
+            "groups",
+            {"family_id": self.family.id, "name": "Moradia", "dimension": "EXPENSE"},
+        )
+        data = {"group_id": group["id"], "name": "Condomínio"}
+        self.assertEqual(post("categories", data)["default_nature"], "FIXED")
+        changed = post("categories", {**data, "default_nature": "EVENTUAL"})
+        self.assertEqual(changed["default_nature"], "EVENTUAL")
+        self.assertEqual(changed["default_priority"], "ESSENTIAL")
+        self.assertEqual(Category.objects.count(), total)

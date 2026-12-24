@@ -13,6 +13,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from apps.catalog.services import create_suggested_categories
 from .models import (
     AnonymizationLog,
     Family,
@@ -34,6 +35,20 @@ def can_write(member: FamilyMember) -> bool:
 def can_open_api_docs(user) -> bool:
     """A documentação da API é aberta em desenvolvimento e, fora dele, só da equipe."""
     return settings.DEBUG or (user.is_active and user.is_staff)
+
+
+@transaction.atomic
+def create_family(*, user, name: str, display_name: str) -> Family:
+    """Cria a família com o usuário como administrador e as categorias prontas."""
+    family = Family.objects.create(name=name)
+    FamilyMember.objects.create(
+        family=family,
+        user=user,
+        role=FamilyMember.Role.ADMIN,
+        display_name=display_name,
+    )
+    create_suggested_categories(family.id)
+    return family
 
 
 def list_memberships(user) -> list[FamilyMember]:

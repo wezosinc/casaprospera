@@ -1,0 +1,6 @@
+<form method="post" action="{% url 'web:app_categories' %}">
+  {% csrf_token %}
+  <input type="hidden" name="family_id" value="{{ family.id }}" />
+  <input type="hidden" name="action" value="create_suggested" />
+  <button type="submit" class="c-button is-gradient">Usar categorias sugeridas</button>
+</form>

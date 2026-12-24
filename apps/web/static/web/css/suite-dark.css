@@ -385,6 +385,14 @@ body.l-dashboard {
   outline-offset: 2px;
 }
 
+.c-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 .c-confirm {
   width: 100%;
   max-width: 560px;

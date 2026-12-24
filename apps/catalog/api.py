@@ -42,7 +42,8 @@ class CategoryOut(Schema):
 @router.post("/groups", response={201: CategoryGroupOut})
 def create_group(request, payload: CategoryGroupIn):
     require_writer(request.user, payload.family_id)
-    group = CategoryGroup.objects.create(
+    # Famílias novas já nascem com grupos: repetir o nome devolve o existente.
+    group, _ = CategoryGroup.objects.get_or_create(
         family_id=payload.family_id,
         name=payload.name,
         dimension=payload.dimension,
@@ -60,11 +61,13 @@ def list_groups(request, family_id: UUID):
 def create_category(request, payload: CategoryIn):
     group = get_object_or_404(CategoryGroup, id=payload.group_id)
     require_writer(request.user, group.family_id)
-    category = Category.objects.create(
+    # Em categoria que já existe, só muda o que foi informado no pedido.
+    informed = payload.dict(exclude_unset=True, exclude={"group_id", "name"})
+    category, _ = Category.objects.update_or_create(
         group=group,
         name=payload.name,
-        default_nature=payload.default_nature,
-        default_priority=payload.default_priority,
+        defaults={**informed, "is_active": True},
+        create_defaults=payload.dict(include={"default_nature", "default_priority"}),
     )
     return 201, category
 

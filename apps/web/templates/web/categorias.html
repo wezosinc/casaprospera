@@ -18,6 +18,16 @@
     <div class="c-alert" role="alert">{{ error }}</div>
   {% endif %}
 
+  {% if can_write and not categories %}
+  <section class="c-panel c-suggestion">
+    <div>
+      <h3>Comece com uma lista pronta</h3>
+      <p class="text-muted">São as categorias mais comuns de uma casa. Você pode remover ou criar outras depois.</p>
+    </div>
+    {% include "web/_suggested_categories.html" %}
+  </section>
+  {% endif %}
+
   <div class="c-grid-2">
     {% if can_write %}
     <section class="c-panel">

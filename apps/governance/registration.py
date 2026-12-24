@@ -13,7 +13,8 @@ from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 
-from .models import Family, FamilyMember, PendingRegistration
+from .models import PendingRegistration
+from .services import create_family
 
 logger = logging.getLogger(__name__)
 
@@ -165,13 +166,7 @@ def confirm_registration(*, uidb64: str, token: str, password: str):
         raise ValidationError("Senha incorreta. Use a senha escolhida no cadastro.")
 
     pending = user.pending_registration
-    family = Family.objects.create(name=pending.family_name)
-    FamilyMember.objects.create(
-        family=family,
-        user=user,
-        role=FamilyMember.Role.ADMIN,
-        display_name=user.first_name,
-    )
+    create_family(user=user, name=pending.family_name, display_name=user.first_name)
     pending.delete()
     user.is_active = True
     user.save(update_fields=["is_active"])

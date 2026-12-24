@@ -5,7 +5,12 @@ from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
 from .models import Family, FamilyMember
-from .services import anonymize_user, create_invitation, require_admin
+from .services import (
+    anonymize_user,
+    create_family as create_family_service,
+    create_invitation,
+    require_admin,
+)
 
 router = Router(tags=["Governance"])
 
@@ -43,14 +48,10 @@ class MemberOut(Schema):
 
 @router.post("/families", response={201: FamilyOut})
 def create_family(request, payload: FamilyIn):
-    family = Family.objects.create(name=payload.name)
-    FamilyMember.objects.create(
-        family=family,
-        user=request.user,
-        role=FamilyMember.Role.ADMIN,
-        display_name=payload.owner_display_name,
+    """Cria a família já com as categorias prontas."""
+    return 201, create_family_service(
+        user=request.user, name=payload.name, display_name=payload.owner_display_name
     )
-    return 201, family
 
 
 @router.get("/families", response=list[FamilyOut])

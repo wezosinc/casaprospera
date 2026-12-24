@@ -22,6 +22,7 @@ from apps.accounts.services import (
     ensure_payment_account,
 )
 from apps.catalog.models import Category, CategoryGroup
+from apps.catalog.services import create_suggested_categories
 from apps.governance.models import Family, FamilyInvitation, FamilyMember
 from apps.governance.registration import (
     InvalidLinkError,
@@ -36,6 +37,7 @@ from apps.governance.services import (
     can_open_api_docs,
     can_write,
     cancel_invitation,
+    create_family,
     create_invitation,
     ensure_invitation_for,
     get_current_family,
@@ -263,14 +265,11 @@ def familia_view(request):
         if action == "create_family":
             name = (request.POST.get("family_name") or "").strip()
             if name:
-                with transaction.atomic():
-                    fam = Family.objects.create(name=name)
-                    FamilyMember.objects.create(
-                        family=fam,
-                        user=request.user,
-                        role=FamilyMember.Role.ADMIN,
-                        display_name=request.user.first_name or request.user.username,
-                    )
+                fam = create_family(
+                    user=request.user,
+                    name=name,
+                    display_name=request.user.first_name or request.user.username,
+                )
                 message = (
                     f"Núcleo '{fam.name}' criado com sucesso. "
                     "Para usá-lo, escolha-o no menu e clique em Trocar."
@@ -577,6 +576,13 @@ def categories_view(request):
     error = STALE_FORM if stale else None
     if request.method == "POST" and not stale:
         require_writer(request.user, family.id)
+        if request.POST.get("action") == "create_suggested":
+            try:
+                count = create_suggested_categories(family.id)
+                messages.success(request, f"{count} categorias adicionadas.")
+            except ValidationError as exc:
+                messages.error(request, " ".join(exc.messages))
+            return redirect("web:app_categories")
         for form, save in (
             (group_form, partial(_create_group, family)),
             (category_form, _create_category),

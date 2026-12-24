@@ -12,6 +12,7 @@
   <nav class="c-topbar__nav">
     <a href="{% url 'web:suite' %}">Suite</a>
     <a href="/admin/">Django Admin</a>
+    {% include "web/_help_link.html" %}
     <form method="post" action="{% url 'web:app_logout' %}">
       {% csrf_token %}
       <button type="submit">Sair</button>

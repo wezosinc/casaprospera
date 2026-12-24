@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -155,3 +156,14 @@ class WebAppTests(TestCase):
             self.client.force_login(user)
             res = self.client.get("/app/lancamentos/")
         self.assertContains(res, 'value="2026-12-24"')
+
+    def test_help_link_on_public_and_logged_in_pages(self):
+        link = f'href="{settings.DISCUSSIONS_URL}" target="_blank" rel="noopener noreferrer"'
+        user = get_user_model().objects.create_user(username="ajuda@example.com")
+        for path in ("/suite/", "/app/login/"):
+            with self.subTest(path=path):
+                self.assertContains(self.client.get(path), link)
+        self.client.force_login(user)
+        for path in ("/app/", "/gestor/"):
+            with self.subTest(path=path):
+                self.assertContains(self.client.get(path), link)

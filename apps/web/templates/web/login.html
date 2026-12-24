@@ -51,6 +51,8 @@
     <a href="{% url 'web:suite' %}" class="c-button is-block is-ghost-muted">
       Voltar para Suite
     </a>
+
+    {% include "web/_help_link.html" with css_class="c-button is-block is-ghost-muted" %}
   </form>
 </section>
 {% endblock %}

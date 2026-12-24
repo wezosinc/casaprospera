@@ -96,6 +96,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "apps.web.context_processors.discussions",
             ],
         },
     },
@@ -163,6 +164,10 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+
+# Página pública para dúvidas, erros, pedidos e melhorias.
+DISCUSSIONS_URL = "https://github.com/wezosinc/casaprospera/discussions"
 
 
 # Erros vão para a saída do container também com DEBUG desligado.

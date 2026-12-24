@@ -14,3 +14,9 @@ O **weFinanceiro** nasce com o objetivo de ir além de uma planilha de receitas 
 6. [Modelo de Dados — Fase 1](docs/06-modelo-dados-fase1.md) — Entidades e relacionamentos de `governance`, `catalog`, `accounts` e `ledger`.
 7. [Infraestrutura e Deploy](docs/07-infraestrutura-e-deploy.md) — Docker, PostgreSQL, porta `8050`, ambientes e esteira CI/CD.
 8. [Privacidade e LGPD](docs/08-privacidade-lgpd.md) — Plano de Pseudonimização (reversível) e Anonimização (irreversível).
+
+## Ajuda e sugestões
+
+Dúvidas, erros, pedidos e melhorias: [github.com/wezosinc/casaprospera/discussions](https://github.com/wezosinc/casaprospera/discussions).
+
+Não publique senhas nem dados financeiros.

@@ -9,6 +9,8 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      DEBUG: "1"
     steps:
       - uses: actions/checkout@v4
         with:

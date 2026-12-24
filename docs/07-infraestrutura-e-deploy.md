@@ -8,7 +8,26 @@
 
 Esses arquivos contêm senhas e **não entram no Git**. O repositório guarda apenas os modelos `env.<ambiente>.wefinanceiro.example`. Tokens e senhas de servidor ficam somente no `.env` local, também ignorado.
 
+### Variáveis da aplicação
+
+| Variável | Uso |
+| :--- | :--- |
+| `SECRET_KEY` | **Obrigatória** com `DEBUG` desligado. Gere com `python -c "import secrets; print(secrets.token_urlsafe(50))"`. |
+| `DEBUG` | Desligado por padrão. Use `DEBUG=1` só em desenvolvimento. |
+| `ALLOWED_HOSTS` | Endereços aceitos, separados por vírgula. |
+| `CSRF_TRUSTED_ORIGINS` | Origens HTTPS aceitas, por exemplo `https://seu-dominio.com.br`. |
+| `HTTPS` | `1` somente atrás de um proxy HTTPS que define `X-Forwarded-Proto`. |
+
+O `docker compose` lê essas variáveis do `.env` na pasta do projeto no servidor. Sem `SECRET_KEY`, o deploy para com um aviso e os containers em execução não são trocados.
+
+**Desenvolvimento local:** `DEBUG=1 uv run python manage.py runserver`
+
+**Testes:** `DEBUG=1 uv run python manage.py test`
+
 ## Docker e PostgreSQL
+
+Em container, a aplicação roda com Gunicorn, e o WhiteNoise serve os arquivos estáticos.
+
 
 O projeto utiliza `Dockerfile` + `docker-compose.yml` com:
 - **Porta externa da aplicação:** **`8050`** (mapeada para a porta interna `8000` do container Django).

@@ -1,7 +1,8 @@
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
 
@@ -12,6 +13,9 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY . .
 
+# DEBUG=1 vale só para este comando: a SECRET_KEY não existe durante o build.
+RUN DEBUG=1 python manage.py collectstatic --noinput
+
 EXPOSE 8000
 
-CMD ["sh", "-c", "uv run python manage.py migrate --noinput && uv run python manage.py runserver 0.0.0.0:8000 --insecure"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --access-logfile -"]

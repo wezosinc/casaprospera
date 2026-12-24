@@ -6,3 +6,4 @@ db.sqlite3
 postgres_data/
 .DS_Store
 env.*.wefinanceiro
+staticfiles/

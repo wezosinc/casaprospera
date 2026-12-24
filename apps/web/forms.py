@@ -170,7 +170,7 @@ class AccountForm(CardConfigForm):
         error_messages={**ERRORS, "invalid_choice": "Tipo de conta inválido."},
     )
     initial_balance = ParsedField(
-        label="Saldo Inicial (R$)",
+        label="Quanto há nela hoje? (R$)",
         required=False,
         initial="0,00",
         parser=_parse_optional_amount,

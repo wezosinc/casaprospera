@@ -157,6 +157,59 @@ def resend_confirmation_view(request):
     return render(request, "web/reenviar_confirmacao.html", {"done": done})
 
 
+def _has_transactions(family) -> bool:
+    return Transaction.objects.filter(family_id=family.id).exists()
+
+
+def _active_accounts(family):
+    return Account.objects.filter(family_id=family.id, is_active=True)
+
+
+def _active_categories(family):
+    return Category.objects.filter(
+        group__family_id=family.id, is_active=True
+    ).select_related("group")
+
+
+def _first_steps(family, *, has_account: bool, has_transaction: bool) -> dict | None:
+    """Passos até o painel ter dados; None quando já há conta e lançamento."""
+    if has_account and has_transaction:
+        return None
+    steps = [
+        {"title": "Crie sua família", "done": True},
+        {
+            "title": "Adicione sua primeira conta",
+            "help": "Banco, dinheiro ou cartão, com o valor que há nela hoje.",
+            "url": "web:app_accounts",
+            "action": "Adicionar conta",
+            "done": has_account,
+        },
+        {
+            "title": "Registre seu primeiro lançamento",
+            "help": "Uma compra ou um recebimento, mesmo pequeno.",
+            "url": "web:app_transactions",
+            "action": "Lançar agora",
+            "done": has_transaction,
+        },
+    ]
+    if not has_transaction and not _active_categories(family).exists():
+        steps.insert(
+            2,
+            {
+                "key": "categories",
+                "title": "Escolha as categorias",
+                "help": "Use a lista pronta, que você pode mudar depois, ou crie as suas.",
+                "done": False,
+            },
+        )
+    current = next(step for step in steps if not step["done"])
+    for step in steps:
+        step["state"] = (
+            "done" if step["done"] else "current" if step is current else "pending"
+        )
+    return {"items": steps, "done": sum(step["done"] for step in steps)}
+
+
 @login_required(login_url="/app/login/")
 def dashboard(request):
     """Dashboard principal com as 6 visões gerenciais do weFinanceiro."""
@@ -216,8 +269,19 @@ def dashboard(request):
         # 6. Visão Estratégica (Metas)
         goals = FinancialGoal.objects.filter(family_id=selected_family.id)
 
+        member = require_member(request.user, selected_family.id)
+        has_transaction = _has_transactions(selected_family)
+        first_steps = None
+        if can_write(member):
+            first_steps = _first_steps(
+                selected_family,
+                has_account=bool(accounts_data),
+                has_transaction=has_transaction,
+            )
         context.update(
             {
+                "first_steps": first_steps,
+                "has_data": bool(accounts_data) or has_transaction,
                 "accounts_data": accounts_data,
                 "cash_total": cash_total,
                 "month_income": income,
@@ -494,7 +558,12 @@ def accounts_view(request):
             sent_form = payment_form(statement)
             save = partial(_pay_statement, family, member, statement)
         if sent_form:
+            first_account = action == "create_account" and not active_accounts.exists()
             if _save_form(request, sent_form, save):
+                if first_account and not _has_transactions(family):
+                    account = active_accounts.get()
+                    _remember_choices(request, family, account_id=str(account.id))
+                    return redirect("web:app_transactions")
                 return redirect("web:app_accounts")
             error = sent_form.summary
 
@@ -582,6 +651,8 @@ def categories_view(request):
                 messages.success(request, f"{count} categorias adicionadas.")
             except ValidationError as exc:
                 messages.error(request, " ".join(exc.messages))
+            if _active_accounts(family).exists() and not _has_transactions(family):
+                return redirect("web:app_transactions")
             return redirect("web:app_categories")
         for form, save in (
             (group_form, partial(_create_group, family)),
@@ -592,9 +663,7 @@ def categories_view(request):
                     return redirect("web:app_categories")
                 error = form.summary
 
-    categories = Category.objects.filter(
-        group__family_id=family.id, is_active=True
-    ).select_related("group")
+    categories = _active_categories(family)
     return render(
         request,
         "web/categorias.html",
@@ -613,18 +682,13 @@ def categories_view(request):
 LIST_LIMIT = 30
 
 
-def _remember_choices(request, family, data) -> None:
-    """Guarda tipo, conta e data para lançar vários itens em seguida."""
-    request.session["last_transaction"] = {
-        "family_id": str(family.id),
-        "tx_type": data["tx_type"],
-        "account_id": data["account_id"],
-        "competence_date": data["competence_date"].isoformat(),
-    }
+def _remember_choices(request, family, **choices) -> None:
+    """Guarda escolhas para a próxima abertura do formulário de lançamento."""
+    request.session["last_transaction"] = {"family_id": str(family.id), **choices}
 
 
 def _pop_last_choices(request, family) -> dict:
-    """Escolhas do lançamento recém-salvo; valem só para a próxima abertura."""
+    """Escolhas guardadas; valem só para a próxima abertura."""
     choices = request.session.pop("last_transaction", None) or {}
     return choices if choices.pop("family_id", None) == str(family.id) else {}
 
@@ -665,12 +729,8 @@ def transactions_view(request):
     member = require_member(request.user, family.id)
 
     today = timezone.localdate()
-    accounts = Account.objects.filter(
-        family_id=family.id, is_active=True
-    ).select_related("credit_card_config")
-    categories = Category.objects.filter(
-        group__family_id=family.id, is_active=True
-    ).select_related("group")
+    accounts = _active_accounts(family).select_related("credit_card_config")
+    categories = _active_categories(family)
 
     stale = request.method == "POST" and _is_stale_form(request, family)
     form = _build_form(
@@ -686,8 +746,19 @@ def transactions_view(request):
     if request.method == "POST" and not stale:
         require_writer(request.user, family.id)
         if form.is_bound:
+            is_first = not _has_transactions(family)
             if _save_form(request, form, partial(_create_transaction, family, member)):
-                _remember_choices(request, family, form.cleaned_data)
+                if is_first:
+                    return redirect("web:app_dashboard")
+                # Facilita lançar vários itens em seguida.
+                data = form.cleaned_data
+                _remember_choices(
+                    request,
+                    family,
+                    tx_type=data["tx_type"],
+                    account_id=data["account_id"],
+                    competence_date=data["competence_date"].isoformat(),
+                )
                 return redirect("web:app_transactions")
             error = form.summary
 

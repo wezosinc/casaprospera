@@ -35,7 +35,16 @@
         <button type="submit" class="c-button is-block is-gradient">Registrar Lançamento</button>
       </form>
     {% else %}
-      <p class="text-muted">Cadastre ao menos uma conta e uma categoria antes de lançar.</p>
+      <div class="c-suggestion">
+        {% if not accounts %}
+          <p>Para lançar, adicione primeiro uma conta.</p>
+          <a href="{% url 'web:app_accounts' %}" class="c-button is-gradient">Adicionar conta</a>
+        {% else %}
+          <p>Para lançar, escolha primeiro as categorias.</p>
+          {% include "web/_suggested_categories.html" %}
+          <a href="{% url 'web:app_categories' %}" class="c-button is-secondary">Criar as minhas</a>
+        {% endif %}
+      </div>
     {% endif %}
   </section>
   {% endif %}

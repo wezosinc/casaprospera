@@ -100,7 +100,7 @@ class MenuTests(UxTestCase):
         for path in ("/app/", ACCOUNTS, CATEGORIES, TRANSACTIONS, "/app/familia/"):
             with self.subTest(path=path):
                 page = self.client.get(path)
-                self.assertContains(page, "aria-current", count=1)
+                self.assertContains(page, 'aria-current="page"', count=1)
                 self.assertContains(page, f'<a href="{path}" aria-current="page">')
 
 
@@ -304,11 +304,12 @@ class FormErrorTests(TransactionFormTestCase):
         self.assertContains(page, 'aria-invalid="true"', count=1)
 
     def test_success_redirects_so_reload_does_not_repeat(self):
+        self.transaction("Anterior", "2026-01-01")
         res = self.client.post(TRANSACTIONS, self.tx_data(), follow=False)
         self.assertRedirects(res, TRANSACTIONS, fetch_redirect_response=False)
         self.assertContains(self.client.get(TRANSACTIONS), "Lançamento registrado")
         self.assertNotContains(self.client.get(TRANSACTIONS), "Lançamento registrado")
-        self.assertEqual(Transaction.objects.count(), 1)
+        self.assertEqual(Transaction.objects.count(), 2)
 
     def test_stale_form_keeps_the_text(self):
         page = self.client.post(TRANSACTIONS, self.tx_data(family_id="outra"))
@@ -364,6 +365,7 @@ class CategoryChoiceTests(TransactionFormTestCase):
         self.assertFalse(Transaction.objects.exists())
 
     def test_type_account_and_date_are_kept_for_the_next_one(self):
+        self.transaction("Anterior", "2026-01-01")
         other = Account.objects.create(
             family_id=self.family.id, name="Poupança", type="SAVINGS"
         )
@@ -470,3 +472,82 @@ class SuggestedCategoriesTests(TestCase):
         self.assertEqual(changed["default_nature"], "EVENTUAL")
         self.assertEqual(changed["default_priority"], "ESSENTIAL")
         self.assertEqual(Category.objects.count(), total)
+
+
+class FirstStepsTests(TestCase):
+    client_class = FamilyFormClient
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("nova@example.com")
+        self.client.force_login(self.user)
+        self.family = create_family(user=self.user, name="Nova", display_name="Ana")
+
+    def states(self):
+        steps = self.client.get("/app/").context["first_steps"]
+        return steps and [step["state"] for step in steps["items"]]
+
+    def add_account(self, name="Banco"):
+        return self.client.post(
+            ACCOUNTS,
+            {
+                "action": "create_account",
+                "name": name,
+                "type": "CHECKING",
+                "initial_balance": "100,00",
+            },
+        )
+
+    def spend(self):
+        return self.client.post(
+            TRANSACTIONS,
+            {
+                "action": "create_tx",
+                "tx_type": "EXPENSE",
+                "account_id": Account.objects.first().id,
+                "category_id": Category.objects.get(name="Supermercado").id,
+                "amount": "50,00",
+                "description": "Mercado",
+                "competence_date": "2026-01-02",
+            },
+        )
+
+    def test_whole_path_and_redirects(self):
+        page = self.client.get("/app/")
+        self.assertContains(page, "1 de 3 concluídos")
+        self.assertContains(page, "Adicionar conta")
+        self.assertNotContains(page, "c-kpi-card")
+        self.assertEqual(self.states(), ["done", "current", "pending"])
+        self.assertContains(self.client.get(TRANSACTIONS), "adicione primeiro uma conta")
+
+        page = self.add_account()
+        self.assertRedirects(page, TRANSACTIONS)
+        self.assertEqual(
+            page.context["form"].initial["account_id"], str(Account.objects.get().id)
+        )
+        self.assertEqual(self.states(), ["done", "done", "current"])
+        self.assertContains(self.client.get("/app/"), "c-kpi-card")
+        self.assertRedirects(self.add_account("Outra"), ACCOUNTS)
+
+        page = self.spend()
+        self.assertRedirects(page, "/app/")
+        self.assertContains(page, "Lançamento registrado")
+        self.assertNotContains(page, "Primeiros passos")
+
+        self.assertRedirects(self.spend(), TRANSACTIONS)
+        self.assertRedirects(self.add_account("Mais uma"), ACCOUNTS)
+
+    def test_missing_categories_become_a_step(self):
+        Category.objects.update(is_active=False)
+        self.assertEqual(self.states(), ["done", "current", "pending", "pending"])
+        page = self.add_account()
+        self.assertContains(page, "Usar categorias sugeridas")
+        self.assertEqual(self.states(), ["done", "done", "current", "pending"])
+        page = self.client.post(CATEGORIES, {"action": "create_suggested"})
+        self.assertRedirects(page, TRANSACTIONS)
+        self.assertEqual(self.states(), ["done", "done", "current"])
+
+    def test_removing_every_account_brings_the_step_back(self):
+        self.add_account()
+        self.spend()
+        Account.objects.update(is_active=False)
+        self.assertEqual(self.states(), ["done", "current", "done"])

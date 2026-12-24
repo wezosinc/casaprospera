@@ -1,0 +1,25 @@
+<section class="c-panel c-steps" aria-labelledby="first-steps-title">
+  <h2 id="first-steps-title">Primeiros passos</h2>
+  <p class="text-muted">{{ first_steps.done }} de {{ first_steps.items|length }} concluídos.{% if not has_data %} Depois deles, este painel mostra seu saldo, o fluxo do mês, os compromissos e o patrimônio.{% endif %}</p>
+  <ol>
+    {% for step in first_steps.items %}
+      <li class="is-{{ step.state }}"{% if step.state == 'current' %} aria-current="step"{% endif %}>
+        <div>
+          <strong>{{ step.title }}</strong>
+          <span class="c-steps__state">{% if step.state == 'done' %}✓ Feito{% elif step.state == 'current' %}Agora{% else %}Depois{% endif %}</span>
+          {% if step.state != 'done' %}<p>{{ step.help }}</p>{% endif %}
+        </div>
+        {% if step.state == 'current' %}
+          <div class="c-steps__actions">
+            {% if step.key == 'categories' %}
+              {% include "web/_suggested_categories.html" %}
+              <a href="{% url 'web:app_categories' %}" class="c-button is-secondary">Criar as minhas</a>
+            {% else %}
+              <a href="{% url step.url %}" class="c-button is-gradient">{{ step.action }}</a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ol>
+</section>

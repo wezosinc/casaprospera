@@ -32,6 +32,11 @@
       <span>Referência: {{ today|date:"m/Y" }}</span>
     </div>
 
+    {% if first_steps %}
+      {% include "web/_first_steps.html" %}
+    {% endif %}
+
+    {% if has_data %}
     <div class="c-grid-4">
       <div class="c-kpi-card">
         <p class="c-kpi-card__label">Visão de Caixa</p>
@@ -82,6 +87,7 @@
         </ul>
       </section>
     </div>
+    {% endif %}
   {% endif %}
 </main>
 {% endblock %}

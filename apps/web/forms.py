@@ -2,7 +2,13 @@ from datetime import date, timedelta
 from uuid import UUID
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import (
+    password_validators_help_texts,
+    validate_password,
+)
 from django.core.exceptions import ValidationError
+from django.utils import translation
 
 from apps.accounts.models import Account
 from apps.accounts.services import parse_day
@@ -22,7 +28,7 @@ class UserRegisterForm(forms.Form):
         required=False,
         help_text="Opcional. Padrão: Minhas Finanças",
     )
-    password = forms.CharField(label="Senha", widget=forms.PasswordInput, min_length=6)
+    password = forms.CharField(label="Senha", widget=forms.PasswordInput)
     confirm_password = forms.CharField(
         label="Confirmar senha", widget=forms.PasswordInput
     )
@@ -36,9 +42,31 @@ class UserRegisterForm(forms.Form):
         cleaned = super().clean()
         pw = cleaned.get("password")
         cpw = cleaned.get("confirm_password")
+        if pw:
+            self.check_password_rules(pw)
         if pw and cpw and pw != cpw:
             raise ValidationError("As senhas não coincidem.")
         return cleaned
+
+    def check_password_rules(self, password: str) -> None:
+        """As mesmas regras da troca de senha, comparando a senha com os dados da pessoa."""
+        user = get_user_model()(
+            username=self.cleaned_data.get("email", ""),
+            email=self.cleaned_data.get("email", ""),
+            first_name=self.cleaned_data.get("first_name", ""),
+            last_name=self.cleaned_data.get("last_name", ""),
+        )
+        # Os textos das regras são do próprio Django.
+        with translation.override("pt-br"):
+            try:
+                validate_password(password, user)
+            except ValidationError as exc:
+                self.add_error("password", exc.messages)
+
+    @property
+    def password_rules(self) -> list[str]:
+        with translation.override("pt-br"):
+            return [str(text) for text in password_validators_help_texts()]
 
 
 ERRORS = {

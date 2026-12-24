@@ -40,14 +40,17 @@
     </div>
 
     <div class="c-form-group">
-      <label for="id_password">Senha (mín. 6 caracteres)</label>
-      <input type="password" name="password" id="id_password" class="c-input" required />
-      {% if form.password.errors %}<span class="text-neg">{{ form.password.errors.0 }}</span>{% endif %}
+      <label for="id_password">Senha</label>
+      <input type="password" name="password" id="id_password" class="c-input" autocomplete="new-password" aria-describedby="regras-senha" required />
+      {% for error in form.password.errors %}<span class="text-neg">{{ error }}</span>{% endfor %}
+      <div id="regras-senha" class="c-password-rules">
+        <ul>{% for rule in form.password_rules %}<li>{{ rule }}</li>{% endfor %}</ul>
+      </div>
     </div>
 
     <div class="c-form-group">
       <label for="id_confirm_password">Confirmar senha</label>
-      <input type="password" name="confirm_password" id="id_confirm_password" class="c-input" required />
+      <input type="password" name="confirm_password" id="id_confirm_password" class="c-input" autocomplete="new-password" required />
     </div>
 
     <button type="submit" class="c-button is-block is-gradient">

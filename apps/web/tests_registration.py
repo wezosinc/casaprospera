@@ -19,7 +19,7 @@ from apps.governance.models import (
 from apps.governance.services import anonymize_user
 
 EMAIL = "rodrigo@example.com"
-PASSWORD = "secret123"
+PASSWORD = "Girassol-azul-42"
 User = get_user_model()
 
 
@@ -56,6 +56,40 @@ class RegistrationTests(TestCase):
         self.assertFalse(User.objects.filter(is_active=True).exists())
         self.assertFalse(Family.objects.exists())
         self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_password_follows_the_same_rules_as_the_reset(self):
+        self.assertContains(
+            self.client.get("/app/criar-conta/"), "pelo menos 8 caracteres"
+        )
+        for password, text in (
+            ("Az-9x", "muito curta"),
+            ("password", "muito comum"),
+            ("8361940275", "inteiramente numérica"),
+            ("rodrigo@example", "muito parecida"),
+        ):
+            with self.subTest(password=password):
+                res = self.register(password)
+                self.assertContains(res, text)
+                self.assertContains(res, 'value="Rodrigo"')
+        self.assertFalse(User.objects.exists())
+        self.assertEqual(mail.outbox, [])
+
+    def test_older_short_passwords_keep_working(self):
+        self.register()
+        user = User.objects.get()
+        user.set_password("abc123")
+        user.save()
+        self.assertEqual(self.resend().status_code, 200)
+        self.allow_resend()
+        self.resend()
+        self.assertRedirects(
+            self.confirm(self.last_link(), "abc123"),
+            "/app/",
+            fetch_redirect_response=False,
+        )
+        self.client.logout()
+        res = self.client.post("/app/login/", {"username": EMAIL, "password": "abc123"})
+        self.assertRedirects(res, "/app/", fetch_redirect_response=False)
 
     def test_registration_waits_for_confirmation(self):
         res = self.register()

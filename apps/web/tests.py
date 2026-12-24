@@ -167,3 +167,10 @@ class WebAppTests(TestCase):
         for path in ("/app/", "/gestor/"):
             with self.subTest(path=path):
                 self.assertContains(self.client.get(path), link)
+
+    def test_direct_login_opens_the_portal(self):
+        get_user_model().objects.create_user(username="direto", password="123")
+        data = {"username": "direto", "password": "123", "next": ""}
+        for url, target in (("/app/login/", "/app/"), ("/gestor/login/", "/gestor/")):
+            with self.subTest(url=url):
+                self.assertRedirects(self.client.post(url, data), target)

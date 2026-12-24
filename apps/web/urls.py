@@ -28,6 +28,7 @@ urlpatterns = [
         "app/login/",
         LoginView.as_view(
             template_name="web/login.html",
+            next_page="web:app_dashboard",
             extra_context={"portal_subtitle": "Portal Financeiro"},
         ),
         name="app_login",
@@ -51,6 +52,7 @@ urlpatterns = [
         "gestor/login/",
         LoginView.as_view(
             template_name="web/login.html",
+            next_page="web:gestor_dashboard",
             extra_context={"portal_subtitle": "Portal do Gestor"},
         ),
         name="gestor_login",

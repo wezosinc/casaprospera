@@ -42,7 +42,7 @@ O projeto utiliza `Dockerfile` + `docker-compose.yml` com:
 
 ### URLs em Homologação (`192.168.0.59`)
 - **Dashboard:** `http://192.168.0.59:8050/`
-- **API Docs (Swagger):** `http://192.168.0.59:8050/api/docs`
+- **API Docs (Swagger):** `http://192.168.0.59:8050/api/docs` (só para a equipe, com login do Admin)
 - **Admin:** `http://192.168.0.59:8050/admin/`
 
 ## Esteira CI/CD (GitHub Actions)

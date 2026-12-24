@@ -31,6 +31,11 @@ def can_write(member: FamilyMember) -> bool:
     return member.role in WRITE_ROLES
 
 
+def can_open_api_docs(user) -> bool:
+    """A documentação da API é aberta em desenvolvimento e, fora dele, só da equipe."""
+    return settings.DEBUG or (user.is_active and user.is_staff)
+
+
 def get_current_family(user) -> Family | None:
     """Família usada nas páginas: a mais antiga em que o usuário entrou.
 

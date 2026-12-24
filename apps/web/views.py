@@ -31,6 +31,7 @@ from apps.governance.registration import (
 )
 from apps.governance.services import (
     accept_invitation,
+    can_open_api_docs,
     can_write,
     cancel_invitation,
     create_invitation,
@@ -59,7 +60,11 @@ from .forms import UserRegisterForm
 
 def suite_hub(request):
     """Entry Hub público de roteamento por perfil."""
-    return render(request, "web/suite.html")
+    return render(
+        request,
+        "web/suite.html",
+        {"show_api_docs": can_open_api_docs(request.user)},
+    )
 
 
 def _confirmation_link_builder(request):

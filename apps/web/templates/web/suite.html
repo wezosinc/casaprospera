@@ -25,9 +25,11 @@
     <a href="{% url 'web:gestor_dashboard' %}" class="c-button is-block is-secondary">
       Portal do Gestor
     </a>
+    {% if show_api_docs %}
     <a href="/api/docs" class="c-button is-block is-secondary">
       API Docs (Swagger)
     </a>
+    {% endif %}
     <a href="{% url 'web:plataforma_dashboard' %}" class="c-button is-block is-admin">
       Plataforma (Admin)
     </a>

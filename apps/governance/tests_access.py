@@ -144,6 +144,27 @@ class ApiAccessTests(AccessTestCase):
         self.assert_writes(self.stranger, {404})
         self.assertFalse(Transaction.objects.exists())
 
+    def test_docs_are_restricted_to_staff_outside_debug(self):
+        staff = get_user_model().objects.create_user(username="equipe", is_staff=True)
+        for path in ("/api/docs", "/api/openapi.json"):
+            with self.subTest(path=path):
+                self.client.logout()
+                login = f"/admin/login/?next={path}"
+                self.assertRedirects(self.client.get(path), login)
+                self.client.force_login(self.admin)
+                self.assertRedirects(
+                    self.client.get(path), login, fetch_redirect_response=False
+                )
+                self.client.force_login(staff)
+                self.assertEqual(self.client.get(path).status_code, 200)
+                self.client.logout()
+                with self.settings(DEBUG=True):
+                    self.assertEqual(self.client.get(path).status_code, 200)
+
+        self.assertNotContains(self.client.get("/suite/"), "/api/docs")
+        self.client.force_login(staff)
+        self.assertContains(self.client.get("/suite/"), "/api/docs")
+
     def test_viewer_reads_but_cannot_write(self):
         self.assert_reads(self.viewer, 200)
         self.assert_writes(self.viewer, {403})

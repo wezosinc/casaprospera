@@ -73,9 +73,7 @@ class CardTestCase(TestCase):
         )
 
     def delete(self, tx):
-        return self.client.post(
-            TRANSACTIONS, {"action": "delete_tx", "tx_id": str(tx.id)}
-        )
+        return self.client.post(f"{TRANSACTIONS}{tx.id}/excluir/")
 
 
 class CardPurchaseTests(CardTestCase):
@@ -245,7 +243,7 @@ class StatementPaymentTests(CardTestCase):
         self.pay(self.statement)
         payment = Transaction.objects.get(type="TRANSFER")
         self.assertEqual(payment.statement_id, self.statement.id)
-        self.assertNotContains(self.client.get(TRANSACTIONS), "delete_tx")
+        self.assertNotContains(self.client.get(TRANSACTIONS), "/excluir/")
         for tx in (payment, self.purchase):
             with self.subTest(tx=tx.description):
                 self.assertContains(self.delete(tx), "não pode ser excluído")

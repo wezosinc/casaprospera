@@ -191,6 +191,11 @@ def count_matching_entries(
     ).count()
 
 
+PAID_STATEMENT_MESSAGE = (
+    "Este lançamento faz parte de uma fatura paga e não pode ser excluído."
+)
+
+
 @transaction.atomic
 def delete_transaction(*, family_id: UUID, transaction_id: UUID) -> None:
     """Exclui um lançamento, exceto os que já fazem parte de uma fatura paga."""
@@ -204,9 +209,7 @@ def delete_transaction(*, family_id: UUID, transaction_id: UUID) -> None:
         CreditCardStatement.objects.select_for_update().get(id=statement_id)
     tx = family_transactions.select_for_update().get(id=transaction_id)
     if not tx.can_be_deleted:
-        raise ValidationError(
-            "Este lançamento faz parte de uma fatura paga e não pode ser excluído."
-        )
+        raise ValidationError(PAID_STATEMENT_MESSAGE)
     tx.delete()
 
 

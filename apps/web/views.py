@@ -49,6 +49,7 @@ from apps.governance.services import (
 from apps.ledger.models import CreditCardStatement, Transaction
 from apps.ledger.money import format_brl, parse_amount, to_cents
 from apps.ledger.services import (
+    PAID_STATEMENT_MESSAGE,
     SplitInput,
     delete_transaction,
     get_settled_entries_sum,
@@ -449,13 +450,6 @@ def accounts_view(request):
                 message = _configure_card(family, request.POST)
             elif action == "pay_statement":
                 message = _pay_statement(family, member, request.POST)
-            elif action == "delete_account":
-                acc = get_object_or_404(
-                    Account, id=request.POST.get("account_id"), family_id=family.id
-                )
-                acc.is_active = False
-                acc.save(update_fields=["is_active"])
-                message = f"Conta '{acc.name}' removida."
         except ValidationError as exc:
             error = " ".join(exc.messages)
 
@@ -523,13 +517,6 @@ def categories_view(request):
             if name:
                 Category.objects.get_or_create(group=group, name=name)
                 message = f"Categoria '{name}' adicionada."
-        elif action == "delete_category":
-            cat = get_object_or_404(
-                Category, id=request.POST.get("category_id"), group__family_id=family.id
-            )
-            cat.is_active = False
-            cat.save(update_fields=["is_active"])
-            message = f"Categoria '{cat.name}' removida."
 
     groups = CategoryGroup.objects.filter(family_id=family.id)
     categories = Category.objects.filter(
@@ -612,15 +599,6 @@ def transactions_view(request):
                 message = _create_transaction(family, member, request.POST)
             except (ValidationError, ValueError) as exc:
                 error = " ".join(getattr(exc, "messages", [str(exc)]))
-        elif action == "delete_tx":
-            tx = get_object_or_404(
-                Transaction, id=request.POST.get("tx_id"), family_id=family.id
-            )
-            try:
-                delete_transaction(family_id=family.id, transaction_id=tx.id)
-                message = "Lançamento excluído."
-            except ValidationError as exc:
-                error = exc.messages[0]
 
     accounts = Account.objects.filter(family_id=family.id, is_active=True)
     categories = Category.objects.filter(
@@ -647,4 +625,152 @@ def transactions_view(request):
             "message": message,
             "error": error,
         },
+    )
+
+
+def _removal_view(request, *, list_url, load, describe, remove):
+    """Mostra o que será removido e só remove com o POST de confirmação.
+
+    `load(family)` busca o item, `describe(item)` monta a página e
+    `remove(family, item)` conclui e devolve a mensagem.
+    """
+    family = get_current_family(request.user)
+    if not family:
+        return redirect("web:app_family")
+    if request.method == "POST" and _is_stale_form(request, family):
+        messages.error(request, STALE_FORM)
+        return redirect(list_url)
+    require_writer(request.user, family.id)
+    item = load(family)
+    try:
+        if request.method == "POST":
+            messages.success(request, remove(family, item))
+            return redirect(list_url)
+        context = describe(item)
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+        return redirect(list_url)
+    return render(
+        request,
+        "web/confirmar_exclusao.html",
+        {"family": family, "list_url": list_url, **context},
+    )
+
+
+def _describe_transaction(tx) -> dict:
+    if not tx.can_be_deleted:
+        raise ValidationError(PAID_STATEMENT_MESSAGE)
+    account_ids = tx.entries.values("account_id")
+    names = Account.objects.filter(id__in=account_ids).values_list("name", flat=True)
+    consequence = "O lançamento será apagado e não poderá ser recuperado."
+    if tx.installment_plan and tx.installment_plan.total_installments > 1:
+        consequence += " Só esta parcela será excluída; as outras continuam."
+    return {
+        "title": "Excluir lançamento",
+        "submit_label": "Excluir",
+        "details": [
+            ("Descrição", tx.description),
+            ("Valor", format_brl(tx.total_amount)),
+            ("Data", f"{tx.competence_date:%d/%m/%Y}"),
+            ("Conta", ", ".join(names)),
+        ],
+        "consequence": consequence,
+    }
+
+
+@login_required(login_url="/app/login/")
+def delete_transaction_view(request, tx_id):
+    """Confirma e exclui um lançamento."""
+
+    def remove(family, tx):
+        delete_transaction(family_id=family.id, transaction_id=tx.id)
+        return "Lançamento excluído."
+
+    return _removal_view(
+        request,
+        list_url="web:app_transactions",
+        load=lambda family: get_object_or_404(
+            Transaction, id=tx_id, family_id=family.id
+        ),
+        describe=_describe_transaction,
+        remove=remove,
+    )
+
+
+def _deactivate(item) -> None:
+    item.is_active = False
+    item.save(update_fields=["is_active"])
+
+
+def _describe_account(account) -> dict:
+    consequence = (
+        "A conta sai das listas e o saldo dela deixa de contar no painel. "
+        "Os lançamentos já feitos continuam guardados."
+    )
+    if account.type == Account.AccountType.CREDIT_CARD:
+        consequence += " As faturas em aberto continuam em Faturas a pagar."
+    balance = account.initial_balance + get_settled_entries_sum(account.id)
+    return {
+        "title": "Remover conta",
+        "submit_label": "Remover",
+        "details": [
+            ("Nome", account.name),
+            ("Tipo", account.get_type_display()),
+            ("Saldo", format_brl(balance)),
+        ],
+        "consequence": consequence,
+    }
+
+
+@login_required(login_url="/app/login/")
+def delete_account_view(request, account_id):
+    """Confirma e retira uma conta das listas."""
+
+    def remove(family, account):
+        _deactivate(account)
+        return f"Conta '{account.name}' removida."
+
+    return _removal_view(
+        request,
+        list_url="web:app_accounts",
+        load=lambda family: get_object_or_404(
+            Account, id=account_id, family_id=family.id, is_active=True
+        ),
+        describe=_describe_account,
+        remove=remove,
+    )
+
+
+def _describe_category(category) -> dict:
+    return {
+        "title": "Remover categoria",
+        "submit_label": "Remover",
+        "details": [
+            ("Nome", category.name),
+            ("Grupo", category.group.name),
+            ("Tipo", category.group.get_dimension_display()),
+        ],
+        "consequence": (
+            "A categoria sai das listas. Os lançamentos já feitos com ela continuam "
+            "guardados."
+        ),
+    }
+
+
+@login_required(login_url="/app/login/")
+def delete_category_view(request, category_id):
+    """Confirma e retira uma categoria das listas."""
+
+    def remove(family, category):
+        _deactivate(category)
+        return f"Categoria '{category.name}' removida."
+
+    return _removal_view(
+        request,
+        list_url="web:app_categories",
+        load=lambda family: get_object_or_404(
+            Category, id=category_id, group__family_id=family.id, is_active=True
+        ),
+        describe=_describe_category,
+        remove=remove,
     )

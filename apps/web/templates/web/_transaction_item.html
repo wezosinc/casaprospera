@@ -8,12 +8,6 @@
     <strong class="{% if tx.type == 'INCOME' %}text-pos{% else %}text-neg{% endif %}">
       {{ tx.total_amount|brl }}
     </strong>
-    {% if can_write and tx.can_be_deleted %}<form method="post" style="display:inline;">
-      {% csrf_token %}
-      <input type="hidden" name="family_id" value="{{ family.id }}" />
-      <input type="hidden" name="action" value="delete_tx" />
-      <input type="hidden" name="tx_id" value="{{ tx.id }}" />
-      <button type="submit" class="text-neg" style="background:none;border:none;cursor:pointer;font-size:0.8rem;">Excluir</button>
-    </form>{% endif %}
+    {% if can_write and tx.can_be_deleted %}<a href="{% url 'web:app_delete_transaction' tx.id %}" class="c-danger-link" aria-label="Excluir {{ tx.description }}">Excluir</a>{% endif %}
   </span>
 </li>

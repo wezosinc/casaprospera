@@ -13,11 +13,12 @@
 </header>
 
 <main class="l-dashboard-main">
+  {% include "web/_messages.html" %}
   {% if message %}
-    <div class="c-panel" style="border-color: #10b981; color: #a7f3d0;">{{ message }}</div>
+    <div class="c-panel is-success" role="status">{{ message }}</div>
   {% endif %}
   {% if error %}
-    <div class="c-alert">{{ error }}</div>
+    <div class="c-alert" role="alert">{{ error }}</div>
   {% endif %}
 
   <div class="c-grid-2">
@@ -79,13 +80,7 @@
       {% for cat in categories %}
         <li>
           <span>{{ cat.group.name }} &gt; <strong>{{ cat.name }}</strong> <span class="text-muted">({{ cat.group.get_dimension_display }})</span></span>
-          {% if can_write %}<form method="post" style="display:inline;">
-            {% csrf_token %}
-            <input type="hidden" name="family_id" value="{{ family.id }}" />
-            <input type="hidden" name="action" value="delete_category" />
-            <input type="hidden" name="category_id" value="{{ cat.id }}" />
-            <button type="submit" class="text-neg" style="background:none;border:none;cursor:pointer;font-size:0.8rem;">Remover</button>
-          </form>{% endif %}
+          {% if can_write %}<a href="{% url 'web:app_delete_category' cat.id %}" class="c-danger-link" aria-label="Remover {{ cat.name }}">Remover</a>{% endif %}
         </li>
       {% empty %}
         <li class="text-muted">Nenhuma categoria cadastrada.</li>

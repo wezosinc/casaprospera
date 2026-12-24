@@ -7,10 +7,12 @@ FAMILY_FORMS = ("/app/contas/", "/app/categorias/", "/app/lancamentos/")
 
 
 class FamilyFormClient(Client):
-    """Envia o campo oculto `family_id` como o navegador faria ao abrir a página."""
+    """Envia o campo oculto `family_id` e segue o redirecionamento, como o navegador."""
 
     def post(self, path, data=None, *args, **kwargs):
-        if path in FAMILY_FORMS and "family_id" not in (data or {}):
+        if path.startswith(FAMILY_FORMS):
+            kwargs.setdefault("follow", True)
+        if path.startswith(FAMILY_FORMS) and "family_id" not in (data or {}):
             family = get_current_family(get_user(self))
             data = {**(data or {}), "family_id": str(family.id) if family else ""}
         return super().post(path, data, *args, **kwargs)

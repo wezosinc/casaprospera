@@ -142,27 +142,25 @@ class FamilySwitcherTests(TestCase):
         tx = Transaction.objects.get(family_id=own.id)
         forms = [
             ("/app/contas/", {"action": "create_account", "name": "N", "type": "CHECKING"}),
-            ("/app/contas/", {"action": "delete_account", "account_id": own.account.id}),
+            (f"/app/contas/{own.account.id}/remover/", {}),
             ("/app/contas/", {"action": "configure_card", "account_id": own.account.id}),
             ("/app/contas/", {"action": "pay_statement"}),
             ("/app/categorias/", {"action": "create_group", "name": "N"}),
             ("/app/categorias/", {
                 "action": "create_category", "name": "N", "group_id": own.category.group_id,
             }),
-            ("/app/categorias/", {
-                "action": "delete_category", "category_id": own.category.id,
-            }),
+            (f"/app/categorias/{own.category.id}/remover/", {}),
             ("/app/lancamentos/", {
                 "action": "create_tx", "tx_type": "EXPENSE", "amount": "1,00",
                 "account_id": own.account.id, "category_id": own.category.id,
                 "description": "N", "competence_date": "2026-12-01",
             }),
-            ("/app/lancamentos/", {"action": "delete_tx", "tx_id": tx.id}),
+            (f"/app/lancamentos/{tx.id}/excluir/", {}),
         ]
         for path, data in forms:
             for family in ({"family_id": own.id}, {}):
-                with self.subTest(action=data["action"], family=family):
-                    res = self.client.post(path, {**data, **family})
+                with self.subTest(path=path, data=data, family=family):
+                    res = self.client.post(path, {**data, **family}, follow=True)
                     self.assertContains(res, STALE)
         self.assertEqual(snapshot(), before)
 

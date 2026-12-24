@@ -1,3 +1,4 @@
+import uuid
 from datetime import timedelta
 from decimal import Decimal
 
@@ -8,7 +9,12 @@ from django.utils import timezone
 from apps.accounts.models import Account
 from apps.catalog.models import Category, CategoryGroup
 from apps.governance.models import Family, FamilyMember
-from apps.ledger.models import Transaction, TransactionEntry
+from apps.ledger.models import (
+    CreditCardStatement,
+    InstallmentPlan,
+    Transaction,
+    TransactionEntry,
+)
 from apps.ledger.money import format_brl
 from apps.ledger.services import get_settled_entries_sum
 from apps.web.testing import FamilyFormClient
@@ -117,3 +123,78 @@ class UpcomingTests(UxTestCase):
         for days in range(1, 33):
             self.transaction("Parcela", timezone.localdate() + timedelta(days=days))
         self.assertContains(self.client.get(TRANSACTIONS), "Mostrando 30 de 32")
+
+
+class RemovalTests(UxTestCase):
+    def setUp(self):
+        super().setUp()
+        self.tx = self.transaction("Mercado", "2026-01-02", "1234.50")
+        self.tx_url = f"{TRANSACTIONS}{self.tx.id}/excluir/"
+
+    def test_nothing_is_removed_before_confirming(self):
+        for list_url, url, texts in (
+            (
+                TRANSACTIONS,
+                self.tx_url,
+                ("Mercado", "R$\u00a01.234,50", "02/01/2026", "Corrente",
+                 "não poderá ser recuperado"),
+            ),
+            (
+                ACCOUNTS,
+                f"{ACCOUNTS}{self.account.id}/remover/",
+                ("Corrente", "R$\u00a00,00", "continuam guardados"),
+            ),
+            (
+                CATEGORIES,
+                f"{CATEGORIES}{self.expense.id}/remover/",
+                ("Aluguel", "Moradia", "continuam guardados"),
+            ),
+        ):
+            with self.subTest(url=url):
+                self.assertContains(self.client.get(list_url), f'href="{url}"')
+                page = self.client.get(url)
+                for text in (*texts, "Cancelar"):
+                    self.assertContains(page, text)
+                self.assertContains(self.client.get(list_url), f'href="{url}"')
+                self.assertRedirects(self.client.post(url), list_url)
+                self.assertNotContains(self.client.get(list_url), f'href="{url}"')
+        self.assertFalse(Transaction.objects.exists())
+        self.account.refresh_from_db()
+        self.expense.refresh_from_db()
+        self.assertFalse(self.account.is_active or self.expense.is_active)
+
+    def test_lists_no_longer_remove_directly(self):
+        self.client.post(TRANSACTIONS, {"action": "delete_tx", "tx_id": self.tx.id})
+        self.client.post(
+            ACCOUNTS, {"action": "delete_account", "account_id": self.account.id}
+        )
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.is_active)
+        self.assertTrue(Transaction.objects.exists())
+
+    def test_single_installment_and_paid_statement(self):
+        self.tx.installment_plan = InstallmentPlan.objects.create(
+            family_id=self.family.id,
+            description="TV",
+            total_installments=3,
+            total_amount=30,
+        )
+        self.tx.statement = CreditCardStatement.objects.create(
+            account_id=self.account.id,
+            reference_month="2026-01-01",
+            closing_date="2026-01-10",
+            due_date="2026-01-17",
+        )
+        self.tx.status = Transaction.Status.PENDING
+        self.tx.save()
+        self.assertContains(self.client.get(self.tx_url), "Só esta parcela")
+        Transaction.objects.update(status=Transaction.Status.SETTLED)
+        res = self.client.get(self.tx_url, follow=True)
+        self.assertRedirects(res, TRANSACTIONS)
+        self.assertContains(res, "não pode ser excluído")
+
+    def test_foreign_items_are_not_found(self):
+        Transaction.objects.update(family_id=uuid.uuid4())
+        self.assertEqual(self.client.get(self.tx_url).status_code, 404)
+        self.assertEqual(self.client.post(self.tx_url).status_code, 404)
+        self.assertTrue(Transaction.objects.exists())

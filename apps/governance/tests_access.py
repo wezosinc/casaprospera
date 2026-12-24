@@ -263,9 +263,6 @@ class WebAccessTests(AccessTestCase):
         for path, data in (
             ("/app/lancamentos/", self.tx_data()),
             ("/app/contas/", {"action": "create_account", "name": "x"}),
-            ("/app/contas/", {
-                "action": "delete_account", "account_id": str(self.account.id),
-            }),
             ("/app/categorias/", {"action": "create_group", "name": "x"}),
         ):
             with self.subTest(path=path, action=data["action"]):
@@ -274,6 +271,9 @@ class WebAccessTests(AccessTestCase):
                 self.assertNotContains(page, 'name="action"')
                 self.assertEqual(self.client.post(path, data).status_code, 403)
         self.assertFalse(Transaction.objects.exists())
+        remove = f"/app/contas/{self.account.id}/remover/"
+        self.assertEqual(self.client.get(remove).status_code, 403)
+        self.assertEqual(self.client.post(remove).status_code, 403)
         self.account.refresh_from_db()
         self.assertTrue(self.account.is_active)
 

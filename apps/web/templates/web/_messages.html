@@ -1,0 +1,7 @@
+{% for message in messages %}
+  {% if message.level_tag == 'error' %}
+    <div class="c-alert" role="alert">{{ message }}</div>
+  {% else %}
+    <div class="c-panel is-success" role="status">{{ message }}</div>
+  {% endif %}
+{% endfor %}

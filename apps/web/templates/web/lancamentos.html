@@ -13,11 +13,12 @@
 </header>
 
 <main class="l-dashboard-main">
+  {% include "web/_messages.html" %}
   {% if message %}
-    <div class="c-panel" style="border-color: #10b981; color: #a7f3d0;">{{ message }}</div>
+    <div class="c-panel is-success" role="status">{{ message }}</div>
   {% endif %}
   {% if error %}
-    <div class="c-alert">{{ error }}</div>
+    <div class="c-alert" role="alert">{{ error }}</div>
   {% endif %}
 
   {% if can_write %}

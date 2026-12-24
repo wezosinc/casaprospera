@@ -305,6 +305,11 @@ body.l-dashboard {
   margin-top: 0.35rem;
 }
 
+.c-panel.is-success {
+  border-color: var(--accent-1);
+  color: #a7f3d0;
+}
+
 .c-panel h3 {
   font-size: 1rem;
   font-weight: 600;
@@ -326,6 +331,70 @@ body.l-dashboard {
 
 .c-list li:last-child {
   border-bottom: none;
+}
+
+.c-danger-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  color: #fb7185;
+  font-size: 0.8rem;
+}
+
+.c-button.is-danger {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+.c-button:focus-visible,
+.c-topbar__nav a:focus-visible,
+.c-topbar__nav button:focus-visible,
+.c-danger-link:focus-visible {
+  outline: 2px solid var(--accent-1);
+  outline-offset: 2px;
+}
+
+.c-confirm {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.c-confirm h2 {
+  font-size: 1.25rem;
+}
+
+.c-confirm p {
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.c-confirm__actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem;
+}
+
+.c-details div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--card-border);
+  font-size: 0.9rem;
+}
+
+.c-details dt {
+  color: var(--text-muted);
+}
+
+.c-details dd {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: right;
 }
 
 .text-pos { color: #34d399; }

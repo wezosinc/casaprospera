@@ -14,9 +14,6 @@
 
 <main class="l-dashboard-main">
   {% include "web/_messages.html" %}
-  {% if message %}
-    <div class="c-panel is-success" role="status">{{ message }}</div>
-  {% endif %}
   {% if error %}
     <div class="c-alert" role="alert">{{ error }}</div>
   {% endif %}
@@ -29,17 +26,8 @@
         {% csrf_token %}
         <input type="hidden" name="family_id" value="{{ family.id }}" />
         <input type="hidden" name="action" value="create_group" />
-        <div class="c-form-group">
-          <label for="id_group_name">Nome do grupo</label>
-          <input type="text" name="name" id="id_group_name" class="c-input" placeholder="Ex.: Moradia, Salários" required />
-        </div>
-        <div class="c-form-group">
-          <label for="id_dimension">Dimensão</label>
-          <select name="dimension" id="id_dimension" class="c-input">
-            <option value="EXPENSE">Despesa</option>
-            <option value="INCOME">Receita</option>
-          </select>
-        </div>
+        {% include "web/_field.html" with field=group_form.name %}
+        {% include "web/_field.html" with field=group_form.dimension %}
         <button type="submit" class="c-button is-block is-secondary">Criar Grupo</button>
       </form>
     </section>
@@ -53,18 +41,8 @@
           {% csrf_token %}
           <input type="hidden" name="family_id" value="{{ family.id }}" />
           <input type="hidden" name="action" value="create_category" />
-          <div class="c-form-group">
-            <label for="id_group_id">Grupo</label>
-            <select name="group_id" id="id_group_id" class="c-input" required>
-              {% for g in groups %}
-                <option value="{{ g.id }}">{{ g.name }} ({{ g.get_dimension_display }})</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="c-form-group">
-            <label for="id_cat_name">Nome da categoria</label>
-            <input type="text" name="name" id="id_cat_name" class="c-input" placeholder="Ex.: Aluguel, Supermercado" required />
-          </div>
+          {% include "web/_field.html" with field=category_form.group_id %}
+          {% include "web/_field.html" with field=category_form.name %}
           <button type="submit" class="c-button is-block is-gradient">Adicionar Categoria</button>
         </form>
       {% else %}

@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from functools import partial
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
@@ -18,12 +19,9 @@ from django.views.decorators.http import require_POST
 from apps.accounts.models import Account
 from apps.accounts.services import (
     configure_credit_card,
-    ensure_accounts_in_family,
     ensure_payment_account,
-    parse_day,
 )
 from apps.catalog.models import Category, CategoryGroup
-from apps.catalog.services import ensure_categories_in_family
 from apps.governance.models import Family, FamilyInvitation, FamilyMember
 from apps.governance.registration import (
     InvalidLinkError,
@@ -47,7 +45,7 @@ from apps.governance.services import (
     select_family,
 )
 from apps.ledger.models import CreditCardStatement, Transaction
-from apps.ledger.money import format_brl, parse_amount, to_cents
+from apps.ledger.money import format_brl, to_cents
 from apps.ledger.services import (
     PAID_STATEMENT_MESSAGE,
     SplitInput,
@@ -61,7 +59,15 @@ from apps.ledger.services import (
 from apps.planning.services import get_budget_vs_actual
 from apps.wealth.models import FinancialGoal
 from apps.wealth.services import get_net_worth_summary
-from .forms import UserRegisterForm
+from .forms import (
+    AccountForm,
+    CardConfigForm,
+    CategoryForm,
+    GroupForm,
+    StatementPaymentForm,
+    TransactionForm,
+    UserRegisterForm,
+)
 
 
 def suite_hub(request):
@@ -358,71 +364,69 @@ def _is_stale_form(request, family) -> bool:
     return request.POST.get("family_id") != str(family.id)
 
 
-def _parse_date(raw) -> date:
+def _build_form(request, form_class, action, *, stale, **kwargs):
+    """Cria o formulário, preenchido se foi ele que a pessoa enviou.
+
+    Com a família trocada em outra aba, só repõe o texto digitado, sem validar:
+    as opções enviadas eram da outra família.
+    """
+    if request.method != "POST" or request.POST.get("action") != action:
+        return form_class(**kwargs)
+    if stale:
+        return form_class(**{**kwargs, "initial": request.POST.dict()})
+    return form_class(request.POST, **kwargs)
+
+
+def _save_form(request, form, save) -> bool:
+    """Salva o formulário válido; se algo falhar, deixa os erros nele."""
+    if form.is_valid():
+        try:
+            messages.success(request, save(form.cleaned_data))
+            return True
+        except ValidationError as exc:
+            form.add_error(None, exc)
+    form.focus_first_error()
+    return False
+
+
+def _find_or_404(queryset, raw_id):
+    """Busca pelo id enviado no formulário; id malformado também é 404."""
     try:
-        return date.fromisoformat(raw or "")
-    except ValueError as exc:
-        raise ValidationError("Data inválida.") from exc
+        return get_object_or_404(queryset, id=raw_id)
+    except ValidationError as exc:
+        raise Http404("Item não encontrado.") from exc
 
 
-def _parse_installments(raw) -> int:
-    text = (raw or "1").strip()
-    if not text.isdecimal() or not 1 <= int(text) <= 120:
-        raise ValidationError("O número de parcelas deve ser de 1 a 120.")
-    return int(text)
-
-
-def _card_config_from(post) -> dict:
-    """Lê fechamento, vencimento e limite do cartão no formulário."""
-    return {
-        "closing_day": parse_day(post.get("closing_day"), "Dia de fechamento"),
-        "due_day": parse_day(post.get("due_day"), "Dia de vencimento"),
-        "limit_amount": parse_amount(post.get("limit_amount") or "0,00"),
-    }
-
-
-def _create_account(family, post) -> str:
-    name = (post.get("name") or "").strip()
-    acc_type = post.get("type", Account.AccountType.CHECKING)
-    if not name:
-        raise ValidationError("Informe o nome da conta.")
-    if acc_type not in Account.AccountType.values:
-        raise ValidationError("Tipo de conta inválido.")
-    initial = parse_amount(post.get("initial_balance") or "0,00")
-    is_card = acc_type == Account.AccountType.CREDIT_CARD
-    config = _card_config_from(post) if is_card else None
+def _create_account(family, data) -> str:
     with transaction.atomic():
         account = Account.objects.create(
-            family_id=family.id, name=name, type=acc_type, initial_balance=initial
+            family_id=family.id,
+            name=data["name"],
+            type=data["type"],
+            initial_balance=data["initial_balance"],
         )
-        if config:
-            configure_credit_card(account=account, **config)
-    return f"Conta '{name}' adicionada."
+        if account.type == Account.AccountType.CREDIT_CARD:
+            _configure_card(account, data)
+    return f"Conta '{account.name}' adicionada."
 
 
-def _configure_card(family, post) -> str:
-    account = get_object_or_404(
-        Account, id=post.get("account_id"), family_id=family.id, is_active=True
+def _configure_card(account, data) -> str:
+    configure_credit_card(
+        account=account,
+        closing_day=data["closing_day"],
+        due_day=data["due_day"],
+        limit_amount=data["limit_amount"],
     )
-    configure_credit_card(account=account, **_card_config_from(post))
     return f"Cartão '{account.name}' configurado."
 
 
-def _pay_statement(family, member, post) -> str:
-    statement = get_object_or_404(
-        CreditCardStatement,
-        id=post.get("statement_id"),
-        account_id__in=Account.objects.filter(
-            family_id=family.id, type=Account.AccountType.CREDIT_CARD
-        ).values("id"),
-    )
-    from_account_id = post.get("from_account_id")
-    ensure_payment_account(family.id, from_account_id)
+def _pay_statement(family, member, statement, data) -> str:
+    ensure_payment_account(family.id, data["from_account_id"])
     payment = pay_credit_card_statement(
         family_id=family.id,
         statement_id=statement.id,
-        from_account_id=from_account_id,
-        payment_date=_parse_date(post.get("payment_date")),
+        from_account_id=data["from_account_id"],
+        payment_date=data["payment_date"],
         created_by_member_id=member.id,
     )
     return f"Fatura paga: {format_brl(payment.total_amount)}."
@@ -436,54 +440,116 @@ def accounts_view(request):
         return redirect("web:app_family")
     member = require_member(request.user, family.id)
 
-    message = None
-    error = None
-    if request.method == "POST" and _is_stale_form(request, family):
-        error = STALE_FORM
-    elif request.method == "POST":
-        require_writer(request.user, family.id)
-        action = request.POST.get("action")
-        try:
-            if action == "create_account":
-                message = _create_account(family, request.POST)
-            elif action == "configure_card":
-                message = _configure_card(family, request.POST)
-            elif action == "pay_statement":
-                message = _pay_statement(family, member, request.POST)
-        except ValidationError as exc:
-            error = " ".join(exc.messages)
-
     is_card = Q(type=Account.AccountType.CREDIT_CARD)
     family_accounts = Account.objects.filter(family_id=family.id)
     active_accounts = family_accounts.filter(is_active=True)
+    payment_accounts = active_accounts.exclude(is_card)
+    today = timezone.localdate()
+
+    stale = request.method == "POST" and _is_stale_form(request, family)
+    account_form = _build_form(request, AccountForm, "create_account", stale=stale)
+
+    def card_form(card):
+        # Só o formulário do cartão enviado recebe os dados digitados.
+        sent = request.POST.get("account_id") == str(card.id)
+        return _build_form(
+            request,
+            CardConfigForm,
+            "configure_card" if sent else None,
+            stale=stale,
+            auto_id=f"id_%s_{card.id}",
+        )
+
+    def payment_form(statement):
+        sent = request.POST.get("statement_id") == str(statement.id)
+        return _build_form(
+            request,
+            StatementPaymentForm,
+            "pay_statement" if sent else None,
+            stale=stale,
+            accounts=payment_accounts,
+            initial={"payment_date": today},
+            auto_id=f"id_%s_{statement.id}",
+        )
+
+    error = STALE_FORM if stale else None
+    sent_form = None
+    if request.method == "POST" and not stale:
+        require_writer(request.user, family.id)
+        action = request.POST.get("action")
+        save = None
+        if action == "create_account":
+            sent_form = account_form
+            save = partial(_create_account, family)
+        elif action == "configure_card":
+            card = _find_or_404(active_accounts, request.POST.get("account_id"))
+            sent_form = card_form(card)
+            save = partial(_configure_card, card)
+        elif action == "pay_statement":
+            statement = _find_or_404(
+                CreditCardStatement.objects.filter(
+                    account_id__in=family_accounts.filter(is_card).values("id")
+                ),
+                request.POST.get("statement_id"),
+            )
+            sent_form = payment_form(statement)
+            save = partial(_pay_statement, family, member, statement)
+        if sent_form:
+            if _save_form(request, sent_form, save):
+                return redirect("web:app_accounts")
+            error = sent_form.summary
+
+    def form_or_sent(form):
+        same = sent_form is not None and form.auto_id == sent_form.auto_id
+        return sent_form if same else form
+
     accounts = []
     for acc in active_accounts:
         acc.current_balance = acc.initial_balance + get_settled_entries_sum(acc.id)
         accounts.append(acc)
+
+    unconfigured_cards = list(
+        active_accounts.filter(is_card, credit_card_config__isnull=True)
+    )
+    for card in unconfigured_cards:
+        card.form = form_or_sent(card_form(card))
 
     # Inclui cartões removidos: a dívida deles continua existindo.
     card_names = dict(family_accounts.filter(is_card).values_list("id", "name"))
     statements = list_open_statements(card_names)
     for statement in statements:
         statement.card_name = card_names[statement.account_id]
+        statement.form = form_or_sent(payment_form(statement))
 
     return render(
         request,
         "web/contas.html",
         {
             "family": family,
+            "account_form": account_form,
             "accounts": accounts,
-            "unconfigured_cards": active_accounts.filter(
-                is_card, credit_card_config__isnull=True
-            ),
+            "unconfigured_cards": unconfigured_cards,
             "statements": statements,
-            "payment_accounts": active_accounts.exclude(is_card),
-            "today": timezone.localdate(),
-            "message": message,
+            "payment_accounts": payment_accounts,
             "error": error,
             "can_write": can_write(member),
         },
     )
+
+
+def _create_group(family, data) -> str:
+    CategoryGroup.objects.get_or_create(
+        family_id=family.id, dimension=data["dimension"], name=data["name"]
+    )
+    return f"Grupo '{data['name']}' criado."
+
+
+def _create_category(data) -> str:
+    # Uma categoria removida com o mesmo nome volta para as listas.
+    Category.objects.update_or_create(
+        group_id=data["group_id"], name=data["name"], defaults={"is_active": True}
+    )
+    return f"Categoria '{data['name']}' adicionada."
 
 
 @login_required(login_url="/app/login/")
@@ -494,31 +560,32 @@ def categories_view(request):
         return redirect("web:app_family")
     member = require_member(request.user, family.id)
 
-    message = None
-    error = None
-    if request.method == "POST" and _is_stale_form(request, family):
-        error = STALE_FORM
-    elif request.method == "POST":
-        require_writer(request.user, family.id)
-        action = request.POST.get("action")
-        if action == "create_group":
-            name = (request.POST.get("name") or "").strip()
-            dimension = request.POST.get("dimension", CategoryGroup.Dimension.EXPENSE)
-            if name:
-                CategoryGroup.objects.get_or_create(
-                    family_id=family.id, dimension=dimension, name=name
-                )
-                message = f"Grupo '{name}' criado."
-        elif action == "create_category":
-            name = (request.POST.get("name") or "").strip()
-            group = get_object_or_404(
-                CategoryGroup, id=request.POST.get("group_id"), family_id=family.id
-            )
-            if name:
-                Category.objects.get_or_create(group=group, name=name)
-                message = f"Categoria '{name}' adicionada."
-
     groups = CategoryGroup.objects.filter(family_id=family.id)
+    stale = request.method == "POST" and _is_stale_form(request, family)
+    group_form = _build_form(
+        request, GroupForm, "create_group", stale=stale, auto_id="id_group_%s"
+    )
+    category_form = _build_form(
+        request,
+        CategoryForm,
+        "create_category",
+        stale=stale,
+        auto_id="id_cat_%s",
+        groups=groups,
+    )
+
+    error = STALE_FORM if stale else None
+    if request.method == "POST" and not stale:
+        require_writer(request.user, family.id)
+        for form, save in (
+            (group_form, partial(_create_group, family)),
+            (category_form, _create_category),
+        ):
+            if form.is_bound:
+                if _save_form(request, form, save):
+                    return redirect("web:app_categories")
+                error = form.summary
+
     categories = Category.objects.filter(
         group__family_id=family.id, is_active=True
     ).select_related("group")
@@ -527,9 +594,10 @@ def categories_view(request):
         "web/categorias.html",
         {
             "groups": groups,
+            "group_form": group_form,
+            "category_form": category_form,
             "categories": categories,
             "family": family,
-            "message": message,
             "error": error,
             "can_write": can_write(member),
         },
@@ -539,41 +607,29 @@ def categories_view(request):
 LIST_LIMIT = 30
 
 
-def _create_transaction(family, member, post) -> str:
+def _create_transaction(family, member, data) -> str:
     """Registra o lançamento; despesa no cartão fica pendente na fatura."""
-    amount = parse_amount(post.get("amount"))
-    account_id = post.get("account_id")
-    category_id = post.get("category_id")
-    tx_type = post.get("tx_type", Transaction.Type.EXPENSE)
-    ensure_accounts_in_family(family.id, [account_id])
-    ensure_categories_in_family(family.id, [category_id])
     common = {
         "family_id": family.id,
-        "description": (post.get("description") or "").strip(),
-        "total_amount": amount,
+        "description": data["description"],
+        "total_amount": data["amount"],
         "created_by_member_id": member.id,
-        "splits": [SplitInput(category_id=category_id, amount=amount)],
+        "splits": [SplitInput(category_id=data["category_id"], amount=data["amount"])],
     }
-    day = _parse_date(post.get("competence_date"))
-
-    account = Account.objects.get(id=account_id)
-    is_card = account.type == Account.AccountType.CREDIT_CARD
-    if is_card and tx_type == Transaction.Type.EXPENSE:
-        if not hasattr(account, "credit_card_config"):
-            raise ValidationError(
-                f"O cartão '{account.name}' ainda não tem os dias de fechamento e "
-                "vencimento. Informe-os na página Contas e lance a compra de novo."
-            )
+    if data["is_card_purchase"]:
         record_credit_card_installment_purchase(
-            card_account_id=account.id,
-            total_installments=_parse_installments(post.get("installments")),
-            purchase_date=day,
+            card_account_id=data["account_id"],
+            total_installments=data["installments"],
+            purchase_date=data["competence_date"],
             **common,
         )
         return "Compra registrada na fatura do cartão."
 
     record_income_or_expense(
-        tx_type=tx_type, account_id=account.id, competence_date=day, **common
+        tx_type=data["tx_type"],
+        account_id=data["account_id"],
+        competence_date=data["competence_date"],
+        **common,
     )
     return "Lançamento registrado."
 
@@ -586,25 +642,32 @@ def transactions_view(request):
         return redirect("web:app_family")
     member = require_member(request.user, family.id)
 
-    message = None
-    error = None
-
-    if request.method == "POST" and _is_stale_form(request, family):
-        error = STALE_FORM
-    elif request.method == "POST":
-        require_writer(request.user, family.id)
-        action = request.POST.get("action")
-        if action == "create_tx":
-            try:
-                message = _create_transaction(family, member, request.POST)
-            except (ValidationError, ValueError) as exc:
-                error = " ".join(getattr(exc, "messages", [str(exc)]))
-
-    accounts = Account.objects.filter(family_id=family.id, is_active=True)
+    today = timezone.localdate()
+    accounts = Account.objects.filter(
+        family_id=family.id, is_active=True
+    ).select_related("credit_card_config")
     categories = Category.objects.filter(
         group__family_id=family.id, is_active=True
     ).select_related("group")
-    today = timezone.localdate()
+
+    stale = request.method == "POST" and _is_stale_form(request, family)
+    form = _build_form(
+        request,
+        TransactionForm,
+        "create_tx",
+        stale=stale,
+        accounts=accounts,
+        categories=categories,
+        initial={"competence_date": today},
+    )
+    error = STALE_FORM if stale else None
+    if request.method == "POST" and not stale:
+        require_writer(request.user, family.id)
+        if form.is_bound:
+            if _save_form(request, form, partial(_create_transaction, family, member)):
+                return redirect("web:app_transactions")
+            error = form.summary
+
     family_transactions = Transaction.objects.filter(family_id=family.id)
     upcoming = family_transactions.filter(competence_date__gt=today)
 
@@ -613,6 +676,7 @@ def transactions_view(request):
         "web/lancamentos.html",
         {
             "family": family,
+            "form": form,
             "accounts": accounts,
             "categories": categories,
             "transactions": family_transactions.filter(
@@ -620,9 +684,7 @@ def transactions_view(request):
             ).order_by("-competence_date", "-created_at")[:LIST_LIMIT],
             "upcoming": upcoming.order_by("competence_date", "created_at")[:LIST_LIMIT],
             "upcoming_count": upcoming.count(),
-            "today": today,
             "can_write": can_write(member),
-            "message": message,
             "error": error,
         },
     )

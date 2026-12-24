@@ -198,3 +198,136 @@ class RemovalTests(UxTestCase):
         self.assertEqual(self.client.get(self.tx_url).status_code, 404)
         self.assertEqual(self.client.post(self.tx_url).status_code, 404)
         self.assertTrue(Transaction.objects.exists())
+
+
+class FormErrorTests(UxTestCase):
+    def tx_data(self, **changes):
+        return {
+            "action": "create_tx",
+            "tx_type": "EXPENSE",
+            "account_id": str(self.account.id),
+            "category_id": str(self.expense.id),
+            "amount": "10,00",
+            "description": "Padaria",
+            "competence_date": "2026-01-02",
+            "installments": "1",
+            **changes,
+        }
+
+    def assertKept(self, page, form, field, *values):
+        self.assertContains(page, "Nada foi salvo")
+        self.assertContains(page, 'aria-invalid="true"', count=1)
+        error_id = f"{page.context[form][field].auto_id}_error"
+        self.assertContains(page, f'aria-describedby="{error_id}"')
+        self.assertContains(page, f'id="{error_id}"')
+        for value in values:
+            self.assertContains(page, f'value="{value}"')
+
+    def test_transaction_keeps_what_was_typed(self):
+        data = self.tx_data(
+            amount="1.234", tx_type="INCOME", category_id=str(self.income.id)
+        )
+        page = self.client.post(TRANSACTIONS, data)
+        self.assertKept(page, "form", "amount", "1.234", "Padaria", "2026-01-02")
+        self.assertContains(page, '<option value="INCOME" selected>')
+        self.assertContains(page, "Valor ambíguo")
+        for change in ({"description": " "}, {"amount": "0"}, {"competence_date": ""}):
+            with self.subTest(change=change):
+                page = self.client.post(TRANSACTIONS, self.tx_data(**change))
+                self.assertKept(page, "form", *change)
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_account_and_category_keep_what_was_typed(self):
+        page = self.client.post(
+            ACCOUNTS,
+            {
+                "action": "create_account",
+                "name": "Visa",
+                "type": "CREDIT_CARD",
+                "closing_day": "5",
+                "due_day": "40",
+                "limit_amount": "900,00",
+            },
+        )
+        self.assertKept(page, "account_form", "due_day", "Visa", "5", "40", "900,00")
+        page = self.client.post(
+            CATEGORIES, {"action": "create_category", "name": "Luz", "group_id": "x"}
+        )
+        self.assertKept(page, "category_form", "group_id", "Luz")
+        self.assertFalse(Category.objects.filter(name="Luz").exists())
+
+    def test_only_the_submitted_card_and_statement_show_the_error(self):
+        cards = [
+            Account.objects.create(
+                family_id=self.family.id, name=name, type="CREDIT_CARD"
+            )
+            for name in ("A", "B")
+        ]
+        page = self.client.post(
+            ACCOUNTS,
+            {
+                "action": "configure_card",
+                "account_id": cards[1].id,
+                "closing_day": "31",
+                "due_day": "99",
+            },
+        )
+        self.assertContains(page, f'id="id_due_day_{cards[1].id}_error"')
+        self.assertContains(page, 'value="31"', count=1)
+        self.assertContains(page, 'aria-invalid="true"', count=1)
+
+        for month in (1, 2):
+            statement = CreditCardStatement.objects.create(
+                account_id=cards[0].id,
+                reference_month=f"2026-0{month}-01",
+                closing_date=f"2026-0{month}-10",
+                due_date=f"2026-0{month}-17",
+            )
+            tx = self.transaction("Compra", f"2026-0{month}-02")
+            Transaction.objects.filter(id=tx.id).update(
+                statement=statement, status="PENDING"
+            )
+        page = self.client.post(
+            ACCOUNTS,
+            {
+                "action": "pay_statement",
+                "statement_id": statement.id,
+                "from_account_id": self.account.id,
+                "payment_date": "",
+            },
+        )
+        self.assertContains(page, f'id="id_payment_date_{statement.id}_error"')
+        self.assertContains(page, 'aria-invalid="true"', count=1)
+
+    def test_success_redirects_so_reload_does_not_repeat(self):
+        res = self.client.post(TRANSACTIONS, self.tx_data(), follow=False)
+        self.assertRedirects(res, TRANSACTIONS, fetch_redirect_response=False)
+        self.assertContains(self.client.get(TRANSACTIONS), "Lançamento registrado")
+        self.assertNotContains(self.client.get(TRANSACTIONS), "Lançamento registrado")
+        self.assertEqual(Transaction.objects.count(), 1)
+
+    def test_stale_form_keeps_the_text(self):
+        page = self.client.post(TRANSACTIONS, self.tx_data(family_id="outra"))
+        self.assertContains(page, "Você trocou de família em outra aba")
+        self.assertContains(page, 'value="Padaria"')
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_malformed_ids_are_not_found(self):
+        for data in (
+            {"action": "configure_card", "account_id": "x"},
+            {"action": "pay_statement"},
+        ):
+            self.assertEqual(self.client.post(ACCOUNTS, data).status_code, 404)
+
+    def test_removed_category_can_be_added_again(self):
+        self.client.post(f"{CATEGORIES}{self.expense.id}/remover/")
+        self.client.post(
+            CATEGORIES,
+            {
+                "action": "create_category",
+                "name": "Aluguel",
+                "group_id": self.expense.group_id,
+            },
+        )
+        self.expense.refresh_from_db()
+        self.assertTrue(self.expense.is_active)

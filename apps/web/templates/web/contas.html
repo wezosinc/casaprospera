@@ -15,10 +15,6 @@
 
 <main class="l-dashboard-main">
   {% include "web/_messages.html" %}
-  {% if message %}
-    <div class="c-panel is-success" role="status">{{ message }}</div>
-  {% endif %}
-
   {% if error %}
     <div class="c-alert" role="alert">{{ error }}</div>
   {% endif %}
@@ -31,36 +27,13 @@
         {% csrf_token %}
         <input type="hidden" name="family_id" value="{{ family.id }}" />
         <input type="hidden" name="action" value="create_account" />
-        <div class="c-form-group">
-          <label for="id_name">Nome</label>
-          <input type="text" name="name" id="id_name" class="c-input" placeholder="Ex.: Nubank, Carteira" required />
-        </div>
-        <div class="c-form-group">
-          <label for="id_type">Tipo</label>
-          <select name="type" id="id_type" class="c-input">
-            <option value="CHECKING">Conta Corrente</option>
-            <option value="SAVINGS">Poupança</option>
-            <option value="WALLET">Carteira / Dinheiro</option>
-            <option value="CREDIT_CARD">Cartão de Crédito</option>
-          </select>
-        </div>
-        <div class="c-form-group">
-          <label for="id_initial_balance">Saldo Inicial (R$)</label>
-          <input type="text" inputmode="decimal" name="initial_balance" id="id_initial_balance" class="c-input" value="0,00" />
-        </div>
+        {% include "web/_field.html" with field=account_form.name %}
+        {% include "web/_field.html" with field=account_form.type %}
+        {% include "web/_field.html" with field=account_form.initial_balance %}
         <p class="text-muted">Para cartão de crédito, informe também:</p>
-        <div class="c-form-group">
-          <label for="id_closing_day">Dia de fechamento</label>
-          <input type="number" name="closing_day" id="id_closing_day" class="c-input" min="1" max="31" />
-        </div>
-        <div class="c-form-group">
-          <label for="id_due_day">Dia de vencimento</label>
-          <input type="number" name="due_day" id="id_due_day" class="c-input" min="1" max="31" />
-        </div>
-        <div class="c-form-group">
-          <label for="id_limit_amount">Limite (R$, opcional)</label>
-          <input type="text" inputmode="decimal" name="limit_amount" id="id_limit_amount" class="c-input" placeholder="Ex.: 5.000,00" />
-        </div>
+        {% include "web/_field.html" with field=account_form.closing_day %}
+        {% include "web/_field.html" with field=account_form.due_day %}
+        {% include "web/_field.html" with field=account_form.limit_amount %}
         <button type="submit" class="c-button is-block is-gradient">Adicionar Conta</button>
       </form>
     </section>
@@ -95,18 +68,9 @@
       <input type="hidden" name="action" value="configure_card" />
       <input type="hidden" name="account_id" value="{{ card.id }}" />
       <div class="c-grid-2">
-        <div class="c-form-group">
-          <label for="id_closing_day_{{ card.id }}">Dia de fechamento</label>
-          <input type="number" name="closing_day" id="id_closing_day_{{ card.id }}" class="c-input" min="1" max="31" required />
-        </div>
-        <div class="c-form-group">
-          <label for="id_due_day_{{ card.id }}">Dia de vencimento</label>
-          <input type="number" name="due_day" id="id_due_day_{{ card.id }}" class="c-input" min="1" max="31" required />
-        </div>
-        <div class="c-form-group">
-          <label for="id_limit_amount_{{ card.id }}">Limite (R$, opcional)</label>
-          <input type="text" inputmode="decimal" name="limit_amount" id="id_limit_amount_{{ card.id }}" class="c-input" placeholder="Ex.: 5.000,00" />
-        </div>
+        {% for field in card.form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
       </div>
       <button type="submit" class="c-button is-block is-secondary">Salvar cartão</button>
     </form>
@@ -125,17 +89,13 @@
           </span>
           <strong class="text-neg">{{ st.open_amount|brl }}</strong>
           {% if can_write and payment_accounts %}
-          <form method="post" style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center;">
+          <form method="post" class="c-inline-form">
             {% csrf_token %}
             <input type="hidden" name="family_id" value="{{ family.id }}" />
             <input type="hidden" name="action" value="pay_statement" />
             <input type="hidden" name="statement_id" value="{{ st.id }}" />
-            <select name="from_account_id" class="c-input" style="width:auto;" aria-label="Conta que paga" required>
-              {% for acc in payment_accounts %}
-                <option value="{{ acc.id }}">{{ acc.name }}</option>
-              {% endfor %}
-            </select>
-            <input type="date" name="payment_date" class="c-input" style="width:auto;" aria-label="Data do pagamento" value="{{ today|date:'Y-m-d' }}" required />
+            {% include "web/_field.html" with field=st.form.from_account_id hide_label=True %}
+            {% include "web/_field.html" with field=st.form.payment_date hide_label=True %}
             <button type="submit" class="c-button is-secondary">Pagar</button>
           </form>
           {% endif %}

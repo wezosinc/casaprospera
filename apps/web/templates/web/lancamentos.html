@@ -14,9 +14,6 @@
 
 <main class="l-dashboard-main">
   {% include "web/_messages.html" %}
-  {% if message %}
-    <div class="c-panel is-success" role="status">{{ message }}</div>
-  {% endif %}
   {% if error %}
     <div class="c-alert" role="alert">{{ error }}</div>
   {% endif %}
@@ -30,45 +27,9 @@
         <input type="hidden" name="family_id" value="{{ family.id }}" />
         <input type="hidden" name="action" value="create_tx" />
         <div class="c-grid-2">
-          <div class="c-form-group">
-            <label for="id_tx_type">Tipo</label>
-            <select name="tx_type" id="id_tx_type" class="c-input">
-              <option value="EXPENSE">Despesa</option>
-              <option value="INCOME">Receita</option>
-            </select>
-          </div>
-          <div class="c-form-group">
-            <label for="id_account_id">Conta</label>
-            <select name="account_id" id="id_account_id" class="c-input" required>
-              {% for acc in accounts %}
-                <option value="{{ acc.id }}">{{ acc.name }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="c-form-group">
-            <label for="id_category_id">Categoria</label>
-            <select name="category_id" id="id_category_id" class="c-input" required>
-              {% for cat in categories %}
-                <option value="{{ cat.id }}">{{ cat.group.name }} &gt; {{ cat.name }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="c-form-group">
-            <label for="id_amount">Valor (R$)</label>
-            <input type="text" inputmode="decimal" placeholder="Ex.: 1.234,56" name="amount" id="id_amount" class="c-input" required />
-          </div>
-          <div class="c-form-group">
-            <label for="id_description">Descrição</label>
-            <input type="text" name="description" id="id_description" class="c-input" placeholder="Ex.: Supermercado" required />
-          </div>
-          <div class="c-form-group">
-            <label for="id_date">Data</label>
-            <input type="date" name="competence_date" id="id_date" class="c-input" value="{{ today|date:'Y-m-d' }}" required />
-          </div>
-          <div class="c-form-group">
-            <label for="id_installments">Parcelas (só para despesa no cartão)</label>
-            <input type="number" name="installments" id="id_installments" class="c-input" min="1" max="120" value="1" />
-          </div>
+          {% for field in form %}
+            {% include "web/_field.html" %}
+          {% endfor %}
         </div>
         <button type="submit" class="c-button is-block is-gradient">Registrar Lançamento</button>
       </form>

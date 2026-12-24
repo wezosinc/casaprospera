@@ -1,6 +1,9 @@
 from uuid import UUID
 
+from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
+
+from apps.governance.services import require_member, require_writer
 
 from .models import Category, CategoryGroup, Nature, Priority
 
@@ -38,6 +41,7 @@ class CategoryOut(Schema):
 
 @router.post("/groups", response={201: CategoryGroupOut})
 def create_group(request, payload: CategoryGroupIn):
+    require_writer(request.user, payload.family_id)
     group = CategoryGroup.objects.create(
         family_id=payload.family_id,
         name=payload.name,
@@ -48,13 +52,16 @@ def create_group(request, payload: CategoryGroupIn):
 
 @router.get("/groups", response=list[CategoryGroupOut])
 def list_groups(request, family_id: UUID):
+    require_member(request.user, family_id)
     return CategoryGroup.objects.filter(family_id=family_id)
 
 
 @router.post("/categories", response={201: CategoryOut})
 def create_category(request, payload: CategoryIn):
+    group = get_object_or_404(CategoryGroup, id=payload.group_id)
+    require_writer(request.user, group.family_id)
     category = Category.objects.create(
-        group_id=payload.group_id,
+        group=group,
         name=payload.name,
         default_nature=payload.default_nature,
         default_priority=payload.default_priority,
@@ -64,4 +71,5 @@ def create_category(request, payload: CategoryIn):
 
 @router.get("/categories", response=list[CategoryOut])
 def list_categories(request, family_id: UUID):
+    require_member(request.user, family_id)
     return Category.objects.filter(group__family_id=family_id, is_active=True)

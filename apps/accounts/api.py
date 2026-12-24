@@ -3,6 +3,11 @@ from uuid import UUID
 
 from ninja import Router, Schema
 
+from apps.governance.services import (
+    ensure_members_in_family,
+    require_member,
+    require_writer,
+)
 from apps.ledger.services import get_settled_entries_sum
 from .models import Account, CreditCardConfig
 
@@ -51,6 +56,8 @@ class CashOverviewOut(Schema):
 
 @router.post("/", response={201: AccountOut})
 def create_account(request, payload: AccountIn):
+    require_writer(request.user, payload.family_id)
+    ensure_members_in_family(payload.family_id, [payload.owner_member_id])
     account = Account.objects.create(
         family_id=payload.family_id,
         owner_member_id=payload.owner_member_id,
@@ -73,12 +80,14 @@ def create_account(request, payload: AccountIn):
 
 @router.get("/", response=list[AccountOut])
 def list_accounts(request, family_id: UUID):
+    require_member(request.user, family_id)
     return Account.objects.filter(family_id=family_id, is_active=True)
 
 
 @router.get("/cash-overview", response=CashOverviewOut)
 def cash_overview(request, family_id: UUID):
     """Visão de Caixa: saldo atual por conta e saldo consolidado da família."""
+    require_member(request.user, family_id)
     accounts = Account.objects.filter(family_id=family_id, is_active=True)
     items = []
     total = Decimal("0.00")

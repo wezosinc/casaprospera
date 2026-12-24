@@ -18,6 +18,7 @@
   {% endif %}
 
   <div class="c-grid-2">
+    {% if can_write %}
     <section class="c-panel">
       <h3>Nova Conta</h3>
       <form method="post" class="c-form">
@@ -43,6 +44,7 @@
         <button type="submit" class="c-button is-block is-gradient">Adicionar Conta</button>
       </form>
     </section>
+    {% endif %}
 
     <section class="c-panel">
       <h3>Contas Ativas</h3>
@@ -52,12 +54,12 @@
             <span>{{ acc.name }} <span class="text-muted">({{ acc.get_type_display }})</span></span>
             <span style="display:flex; gap:0.75rem; align-items:center;">
               <strong>R$ {{ acc.current_balance }}</strong>
-              <form method="post" style="display:inline;">
+              {% if can_write %}<form method="post" style="display:inline;">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="delete_account" />
                 <input type="hidden" name="account_id" value="{{ acc.id }}" />
                 <button type="submit" class="text-neg" style="background:none;border:none;cursor:pointer;font-size:0.8rem;">Remover</button>
-              </form>
+              </form>{% endif %}
             </span>
           </li>
         {% empty %}

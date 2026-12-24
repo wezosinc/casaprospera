@@ -3,8 +3,17 @@ from decimal import Decimal
 from uuid import UUID
 
 from django.db.models import Sum
+from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
+from apps.accounts.models import Account
+from apps.accounts.services import ensure_accounts_in_family
+from apps.catalog.services import ensure_categories_in_family
+from apps.governance.services import (
+    ensure_members_in_family,
+    require_author,
+    require_member,
+)
 from apps.ledger.models import CreditCardStatement, Transaction
 from apps.ledger.services import (
     SplitInput,
@@ -116,6 +125,12 @@ class CommitmentsOut(Schema):
 
 @router.post("/transactions", response={201: TransactionOut})
 def create_transaction(request, payload: TransactionIn):
+    require_author(request.user, payload.family_id, payload.created_by_member_id)
+    ensure_accounts_in_family(payload.family_id, [payload.account_id])
+    ensure_categories_in_family(payload.family_id, [s.category_id for s in payload.splits])
+    ensure_members_in_family(
+        payload.family_id, [s.responsible_member_id for s in payload.splits]
+    )
     tx = record_income_or_expense(
         family_id=payload.family_id,
         tx_type=payload.type,
@@ -143,6 +158,10 @@ def create_transaction(request, payload: TransactionIn):
 
 @router.post("/transfers", response={201: TransactionOut})
 def create_transfer(request, payload: TransferIn):
+    require_author(request.user, payload.family_id, payload.created_by_member_id)
+    ensure_accounts_in_family(
+        payload.family_id, [payload.from_account_id, payload.to_account_id]
+    )
     tx = record_transfer(
         family_id=payload.family_id,
         from_account_id=payload.from_account_id,
@@ -158,6 +177,12 @@ def create_transfer(request, payload: TransferIn):
 
 @router.post("/credit-card/installments", response={201: InstallmentPlanOut})
 def create_installment_purchase(request, payload: InstallmentPurchaseIn):
+    require_author(request.user, payload.family_id, payload.created_by_member_id)
+    ensure_accounts_in_family(payload.family_id, [payload.card_account_id])
+    ensure_categories_in_family(payload.family_id, [s.category_id for s in payload.splits])
+    ensure_members_in_family(
+        payload.family_id, [s.responsible_member_id for s in payload.splits]
+    )
     plan = record_credit_card_installment_purchase(
         family_id=payload.family_id,
         card_account_id=payload.card_account_id,
@@ -185,6 +210,11 @@ def create_installment_purchase(request, payload: InstallmentPurchaseIn):
     response={200: TransactionOut},
 )
 def pay_statement(request, statement_id: UUID, payload: PayStatementIn):
+    require_author(request.user, payload.family_id, payload.created_by_member_id)
+    statement = get_object_or_404(CreditCardStatement, id=statement_id)
+    ensure_accounts_in_family(
+        payload.family_id, [payload.from_account_id, statement.account_id]
+    )
     tx = pay_credit_card_statement(
         family_id=payload.family_id,
         statement_id=statement_id,
@@ -197,6 +227,8 @@ def pay_statement(request, statement_id: UUID, payload: PayStatementIn):
 
 @router.get("/accounts/{account_id}/balance", response=AccountBalanceOut)
 def get_account_balance(request, account_id: UUID):
+    account = get_object_or_404(Account, id=account_id)
+    require_member(request.user, account.family_id)
     return AccountBalanceOut(
         account_id=account_id,
         settled_entries_sum=get_settled_entries_sum(account_id),
@@ -206,6 +238,7 @@ def get_account_balance(request, account_id: UUID):
 @router.get("/cash-flow", response=CashFlowOut)
 def cash_flow(request, family_id: UUID, start_date: date, end_date: date):
     """Visão de Fluxo Financeiro: receitas, despesas e resultado líquido no período."""
+    require_member(request.user, family_id)
     qs = Transaction.objects.filter(
         family_id=family_id,
         status=Transaction.Status.SETTLED,
@@ -231,6 +264,7 @@ def cash_flow(request, family_id: UUID, start_date: date, end_date: date):
 @router.get("/commitments", response=CommitmentsOut)
 def commitments(request, family_id: UUID):
     """Visão de Compromissos: despesas futuras pendentes ou previstas."""
+    require_member(request.user, family_id)
     qs = Transaction.objects.filter(
         family_id=family_id,
         type=Transaction.Type.EXPENSE,

@@ -17,6 +17,10 @@
     <div class="c-panel" style="border-color: #10b981; color: #a7f3d0;">{{ message }}</div>
   {% endif %}
 
+  {% if error %}
+    <div class="c-alert">{{ error }}</div>
+  {% endif %}
+
   <div class="c-grid-2">
     <section class="c-panel">
       <h3>Criar novo Núcleo Financeiro</h3>
@@ -33,14 +37,14 @@
 
     <section class="c-panel">
       <h3>Convidar alguém para participar</h3>
-      {% if families %}
+      {% if admin_families %}
         <form method="post" class="c-form">
           {% csrf_token %}
           <input type="hidden" name="action" value="invite_member" />
           <div class="c-form-group">
             <label for="id_family_id">Núcleo</label>
             <select name="family_id" id="id_family_id" class="c-input" required>
-              {% for f in families %}
+              {% for f in admin_families %}
                 <option value="{{ f.id }}">{{ f.name }}</option>
               {% endfor %}
             </select>
@@ -60,7 +64,7 @@
           <button type="submit" class="c-button is-block is-secondary">Gerar Convite</button>
         </form>
       {% else %}
-        <p class="text-muted">Crie um núcleo primeiro para poder convidar alguém.</p>
+        <p class="text-muted">Só administradores de um núcleo podem convidar alguém.</p>
       {% endif %}
     </section>
   </div>

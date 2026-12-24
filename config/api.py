@@ -1,4 +1,4 @@
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from ninja import NinjaAPI
 from ninja.security import django_auth
 
@@ -24,6 +24,13 @@ def validation_error_handler(request, exc: ValidationError):
         request,
         {"detail": exc.messages if hasattr(exc, "messages") else str(exc)},
         status=400,
+    )
+
+
+@api.exception_handler(PermissionDenied)
+def permission_denied_handler(request, exc: PermissionDenied):
+    return api.create_response(
+        request, {"detail": str(exc) or "Acesso negado."}, status=403
     )
 
 

@@ -12,6 +12,13 @@ class CreditCardCycle:
     due_day: int
 
 
+def ensure_accounts_in_family(family_id: UUID, account_ids) -> None:
+    """Valida que todas as contas informadas pertencem à família."""
+    ids = set(account_ids)
+    if Account.objects.filter(family_id=family_id, id__in=ids).count() != len(ids):
+        raise ValidationError("Conta não encontrada nesta família.")
+
+
 def get_credit_card_cycle(account_id: UUID) -> CreditCardCycle:
     """Retorna os dias de fechamento e vencimento de um cartão de crédito."""
     try:

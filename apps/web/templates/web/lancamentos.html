@@ -20,6 +20,7 @@
     <div class="c-alert">{{ error }}</div>
   {% endif %}
 
+  {% if can_write %}
   <section class="c-panel">
     <h3>Novo Lançamento</h3>
     {% if accounts and categories %}
@@ -69,6 +70,7 @@
       <p class="text-muted">Cadastre ao menos uma conta e uma categoria antes de lançar.</p>
     {% endif %}
   </section>
+  {% endif %}
 
   <section class="c-panel">
     <h3>Últimos Lançamentos</h3>
@@ -83,12 +85,12 @@
             <strong class="{% if tx.type == 'INCOME' %}text-pos{% else %}text-neg{% endif %}">
               R$ {{ tx.total_amount }}
             </strong>
-            <form method="post" style="display:inline;">
+            {% if can_write %}<form method="post" style="display:inline;">
               {% csrf_token %}
               <input type="hidden" name="action" value="delete_tx" />
               <input type="hidden" name="tx_id" value="{{ tx.id }}" />
               <button type="submit" class="text-neg" style="background:none;border:none;cursor:pointer;font-size:0.8rem;">Excluir</button>
-            </form>
+            </form>{% endif %}
           </span>
         </li>
       {% empty %}

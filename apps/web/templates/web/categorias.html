@@ -18,6 +18,7 @@
   {% endif %}
 
   <div class="c-grid-2">
+    {% if can_write %}
     <section class="c-panel">
       <h3>Novo Grupo</h3>
       <form method="post" class="c-form">
@@ -37,7 +38,9 @@
         <button type="submit" class="c-button is-block is-secondary">Criar Grupo</button>
       </form>
     </section>
+    {% endif %}
 
+    {% if can_write %}
     <section class="c-panel">
       <h3>Nova Categoria</h3>
       {% if groups %}
@@ -62,6 +65,7 @@
         <p class="text-muted">Crie um grupo primeiro para adicionar categorias.</p>
       {% endif %}
     </section>
+    {% endif %}
   </div>
 
   <section class="c-panel">
@@ -70,12 +74,12 @@
       {% for cat in categories %}
         <li>
           <span>{{ cat.group.name }} &gt; <strong>{{ cat.name }}</strong> <span class="text-muted">({{ cat.group.get_dimension_display }})</span></span>
-          <form method="post" style="display:inline;">
+          {% if can_write %}<form method="post" style="display:inline;">
             {% csrf_token %}
             <input type="hidden" name="action" value="delete_category" />
             <input type="hidden" name="category_id" value="{{ cat.id }}" />
             <button type="submit" class="text-neg" style="background:none;border:none;cursor:pointer;font-size:0.8rem;">Remover</button>
-          </form>
+          </form>{% endif %}
         </li>
       {% empty %}
         <li class="text-muted">Nenhuma categoria cadastrada.</li>

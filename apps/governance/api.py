@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
 from .models import Family, FamilyMember
-from .services import anonymize_user
+from .services import anonymize_user, require_admin, validate_role
 
 router = Router(tags=["Governance"])
 
@@ -53,12 +53,12 @@ def list_families(request):
 
 @router.post("/families/{family_id}/members", response={201: MemberOut})
 def add_member(request, family_id: UUID, payload: MemberIn):
-    family = get_object_or_404(Family, id=family_id, members__user=request.user)
+    require_admin(request.user, family_id)
     member = FamilyMember.objects.create(
-        family=family,
+        family_id=family_id,
         user_id=payload.user_id,
         display_name=payload.display_name,
-        role=payload.role,
+        role=validate_role(payload.role),
     )
     return 201, member
 

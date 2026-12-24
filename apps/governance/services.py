@@ -5,9 +5,72 @@ import uuid
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.http import Http404
 
 from .models import AnonymizationLog, FamilyInvitation, FamilyMember
+
+WRITE_ROLES = frozenset({FamilyMember.Role.ADMIN, FamilyMember.Role.MEMBER})
+
+
+def can_write(member: FamilyMember) -> bool:
+    """Indica se o papel do membro permite alterar dados do núcleo."""
+    return member.role in WRITE_ROLES
+
+
+def require_member(user, family_id: uuid.UUID) -> FamilyMember:
+    """Exige vínculo com a família. Responde 404 para não revelar que ela existe."""
+    member = FamilyMember.objects.filter(family_id=family_id, user=user).first()
+    if member is None:
+        raise Http404("Família não encontrada.")
+    return member
+
+
+def require_writer(user, family_id: uuid.UUID) -> FamilyMember:
+    """Exige papel com permissão de escrita (Administrador ou Membro)."""
+    member = require_member(user, family_id)
+    if not can_write(member):
+        raise PermissionDenied("Seu papel neste núcleo permite apenas visualização.")
+    return member
+
+
+def require_admin(user, family_id: uuid.UUID) -> FamilyMember:
+    """Exige papel de Administrador na família."""
+    member = require_member(user, family_id)
+    if member.role != FamilyMember.Role.ADMIN:
+        raise PermissionDenied("Apenas administradores do núcleo podem fazer isso.")
+    return member
+
+
+def require_author(user, family_id: uuid.UUID, member_id: uuid.UUID) -> FamilyMember:
+    """Exige permissão de escrita e que o autor informado seja o próprio usuário."""
+    member = require_writer(user, family_id)
+    if member.id != member_id:
+        raise ValidationError("O autor do lançamento deve ser o próprio usuário.")
+    return member
+
+
+def ensure_members_in_family(family_id: uuid.UUID, member_ids) -> None:
+    """Valida que os membros informados (ignorando nulos) são da família."""
+    ids = {member_id for member_id in member_ids if member_id is not None}
+    found = FamilyMember.objects.filter(family_id=family_id, id__in=ids).count()
+    if found != len(ids):
+        raise ValidationError("Membro não encontrado nesta família.")
+
+
+def validate_role(role: str) -> str:
+    """Valida que o papel é um dos previstos."""
+    if role not in FamilyMember.Role.values:
+        raise ValidationError("Papel inválido.")
+    return role
+
+
+def ensure_invitation_for(user, invitation: FamilyInvitation) -> None:
+    """Exige que o convite tenha sido enviado para o e-mail do usuário."""
+    invited = invitation.email.strip().lower()
+    if invited not in {user.email.strip().lower(), user.get_username().strip().lower()}:
+        raise PermissionDenied("Este convite foi enviado para outro e-mail.")
 
 
 def pseudonymize_id(entity_type: str, identifier: object) -> str:

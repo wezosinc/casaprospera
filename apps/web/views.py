@@ -10,8 +10,18 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from apps.accounts.models import Account
+from apps.accounts.services import ensure_accounts_in_family
 from apps.catalog.models import Category, CategoryGroup
+from apps.catalog.services import ensure_categories_in_family
 from apps.governance.models import Family, FamilyInvitation, FamilyMember
+from apps.governance.services import (
+    can_write,
+    ensure_invitation_for,
+    require_admin,
+    require_member,
+    require_writer,
+    validate_role,
+)
 from apps.ledger.models import Transaction
 from apps.ledger.services import (
     SplitInput,
@@ -161,6 +171,7 @@ def plataforma_dashboard(request):
 def familia_view(request):
     """Gerencia núcleos financeiros e convites de participação."""
     message = None
+    error = None
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "create_family":
@@ -179,8 +190,12 @@ def familia_view(request):
             family_id = request.POST.get("family_id")
             email = (request.POST.get("email") or "").strip().lower()
             role = request.POST.get("role", FamilyMember.Role.MEMBER)
-            fam = get_object_or_404(Family, id=family_id, members__user=request.user)
-            if email:
+            fam = require_admin(request.user, family_id).family
+            try:
+                validate_role(role)
+            except ValidationError as exc:
+                error = exc.messages[0]
+            if email and not error:
                 inv = FamilyInvitation.objects.create(
                     family=fam,
                     email=email,
@@ -190,8 +205,11 @@ def familia_view(request):
                 message = f"Convite criado! Link: /app/convite/{inv.token}/"
 
     families = Family.objects.filter(members__user=request.user).distinct()
+    admin_families = Family.objects.filter(
+        members__user=request.user, members__role=FamilyMember.Role.ADMIN
+    ).distinct()
     invitations = FamilyInvitation.objects.filter(
-        family__in=families, accepted_at__isnull=True
+        family__in=admin_families, accepted_at__isnull=True
     ).select_related("family")
 
     return render(
@@ -199,8 +217,10 @@ def familia_view(request):
         "web/familia.html",
         {
             "families": families,
+            "admin_families": admin_families,
             "invitations": invitations,
             "message": message,
+            "error": error,
         },
     )
 
@@ -209,6 +229,7 @@ def familia_view(request):
 def accept_invite_view(request, token):
     """Aceita um convite para participar de um núcleo financeiro."""
     inv = get_object_or_404(FamilyInvitation, token=token, accepted_at__isnull=True)
+    ensure_invitation_for(request.user, inv)
     with transaction.atomic():
         FamilyMember.objects.get_or_create(
             family=inv.family,
@@ -229,9 +250,11 @@ def accounts_view(request):
     family = Family.objects.filter(members__user=request.user).first()
     if not family:
         return redirect("web:app_family")
+    member = require_member(request.user, family.id)
 
     message = None
     if request.method == "POST":
+        require_writer(request.user, family.id)
         action = request.POST.get("action")
         if action == "create_account":
             name = (request.POST.get("name") or "").strip()
@@ -259,7 +282,9 @@ def accounts_view(request):
         accounts.append(acc)
 
     return render(
-        request, "web/contas.html", {"accounts": accounts, "message": message}
+        request,
+        "web/contas.html",
+        {"accounts": accounts, "message": message, "can_write": can_write(member)},
     )
 
 
@@ -269,9 +294,11 @@ def categories_view(request):
     family = Family.objects.filter(members__user=request.user).first()
     if not family:
         return redirect("web:app_family")
+    member = require_member(request.user, family.id)
 
     message = None
     if request.method == "POST":
+        require_writer(request.user, family.id)
         action = request.POST.get("action")
         if action == "create_group":
             name = (request.POST.get("name") or "").strip()
@@ -304,7 +331,12 @@ def categories_view(request):
     return render(
         request,
         "web/categorias.html",
-        {"groups": groups, "categories": categories, "message": message},
+        {
+            "groups": groups,
+            "categories": categories,
+            "message": message,
+            "can_write": can_write(member),
+        },
     )
 
 
@@ -314,16 +346,21 @@ def transactions_view(request):
     family = Family.objects.filter(members__user=request.user).first()
     if not family:
         return redirect("web:app_family")
+    member = require_member(request.user, family.id)
 
-    member = FamilyMember.objects.filter(family=family, user=request.user).first()
     message = None
     error = None
 
     if request.method == "POST":
+        require_writer(request.user, family.id)
         action = request.POST.get("action")
         if action == "create_tx":
             try:
                 amount = Decimal(request.POST.get("amount") or "0.00")
+                ensure_accounts_in_family(family.id, [request.POST.get("account_id")])
+                ensure_categories_in_family(
+                    family.id, [request.POST.get("category_id")]
+                )
                 record_income_or_expense(
                     family_id=family.id,
                     tx_type=request.POST.get("tx_type", Transaction.Type.EXPENSE),
@@ -367,6 +404,7 @@ def transactions_view(request):
             "categories": categories,
             "transactions": transactions,
             "today": date.today(),
+            "can_write": can_write(member),
             "message": message,
             "error": error,
         },

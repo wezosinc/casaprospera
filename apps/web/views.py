@@ -549,6 +549,9 @@ def categories_view(request):
     )
 
 
+LIST_LIMIT = 30
+
+
 def _create_transaction(family, member, post) -> str:
     """Registra o lançamento; despesa no cartão fica pendente na fatura."""
     amount = parse_amount(post.get("amount"))
@@ -623,9 +626,9 @@ def transactions_view(request):
     categories = Category.objects.filter(
         group__family_id=family.id, is_active=True
     ).select_related("group")
-    transactions = Transaction.objects.filter(family_id=family.id).order_by(
-        "-competence_date", "-created_at"
-    )[:30]
+    today = timezone.localdate()
+    family_transactions = Transaction.objects.filter(family_id=family.id)
+    upcoming = family_transactions.filter(competence_date__gt=today)
 
     return render(
         request,
@@ -634,8 +637,12 @@ def transactions_view(request):
             "family": family,
             "accounts": accounts,
             "categories": categories,
-            "transactions": transactions,
-            "today": timezone.localdate(),
+            "transactions": family_transactions.filter(
+                competence_date__lte=today
+            ).order_by("-competence_date", "-created_at")[:LIST_LIMIT],
+            "upcoming": upcoming.order_by("competence_date", "created_at")[:LIST_LIMIT],
+            "upcoming_count": upcoming.count(),
+            "today": today,
             "can_write": can_write(member),
             "message": message,
             "error": error,

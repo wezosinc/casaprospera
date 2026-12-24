@@ -1,0 +1,19 @@
+{% load money %}
+<li>
+  <span>
+    <strong>{{ tx.description }}</strong>
+    <span class="text-muted">({{ tx.competence_date|date:"d/m/Y" }} · {{ tx.get_type_display }}{% if tx.status != 'SETTLED' %} · {{ tx.get_status_display }}{% endif %})</span>
+  </span>
+  <span style="display:flex; gap:0.75rem; align-items:center;">
+    <strong class="{% if tx.type == 'INCOME' %}text-pos{% else %}text-neg{% endif %}">
+      {{ tx.total_amount|brl }}
+    </strong>
+    {% if can_write and tx.can_be_deleted %}<form method="post" style="display:inline;">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="delete_tx" />
+      <input type="hidden" name="tx_id" value="{{ tx.id }}" />
+      <button type="submit" class="text-neg" style="background:none;border:none;cursor:pointer;font-size:0.8rem;">Excluir</button>
+    </form>{% endif %}
+  </span>
+</li>

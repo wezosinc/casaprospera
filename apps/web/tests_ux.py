@@ -1,7 +1,9 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
 
 from apps.accounts.models import Account
 from apps.catalog.models import Category, CategoryGroup
@@ -92,3 +94,26 @@ class MenuTests(UxTestCase):
                 page = self.client.get(path)
                 self.assertContains(page, "aria-current", count=1)
                 self.assertContains(page, f'<a href="{path}" aria-current="page">')
+
+
+class UpcomingTests(UxTestCase):
+    def test_future_transactions_are_listed_apart(self):
+        today = timezone.localdate()
+        for days in (-1, 0, 1, 30):
+            self.transaction(f"Dia {days}", today + timedelta(days=days))
+        page = self.client.get(TRANSACTIONS)
+        lists = {
+            key: [tx.description for tx in page.context[key]]
+            for key in ("transactions", "upcoming")
+        }
+        self.assertEqual(
+            lists,
+            {"transactions": ["Dia 0", "Dia -1"], "upcoming": ["Dia 1", "Dia 30"]},
+        )
+        self.assertNotContains(page, "Mostrando")
+
+    def test_upcoming_limit_shows_total(self):
+        self.assertNotContains(self.client.get(TRANSACTIONS), "Próximos")
+        for days in range(1, 33):
+            self.transaction("Parcela", timezone.localdate() + timedelta(days=days))
+        self.assertContains(self.client.get(TRANSACTIONS), "Mostrando 30 de 32")

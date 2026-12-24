@@ -1,6 +1,9 @@
 import uuid
+from datetime import timedelta
+
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class Family(models.Model):
@@ -58,6 +61,8 @@ class FamilyMember(models.Model):
 class FamilyInvitation(models.Model):
     """Convite para participar de um núcleo financeiro."""
 
+    VALIDITY = timedelta(days=7)
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     family = models.ForeignKey(
         Family,
@@ -85,6 +90,14 @@ class FamilyInvitation(models.Model):
 
     def __str__(self) -> str:
         return f"Convite {self.email} -> {self.family.name}"
+
+    @property
+    def expires_at(self):
+        return self.created_at + self.VALIDITY
+
+    @property
+    def is_expired(self) -> bool:
+        return timezone.now() >= self.expires_at
 
 
 class PendingRegistration(models.Model):

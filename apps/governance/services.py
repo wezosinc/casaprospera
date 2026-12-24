@@ -94,10 +94,14 @@ def validate_role(role: str) -> str:
 
 
 def ensure_invitation_for(user, invitation: FamilyInvitation) -> None:
-    """Exige que o convite tenha sido enviado para o e-mail do usuário."""
+    """Exige um convite enviado para o e-mail do usuário e dentro da validade."""
     invited = invitation.email.strip().lower()
     if invited not in {user.email.strip().lower(), user.get_username().strip().lower()}:
         raise PermissionDenied("Este convite foi enviado para outro e-mail.")
+    if invitation.is_expired:
+        raise PermissionDenied(
+            "Este convite expirou. Peça um novo a um administrador do núcleo."
+        )
 
 
 def create_invitation(
@@ -115,6 +119,18 @@ def create_invitation(
         role=validate_role(role),
         invited_by=invited_by,
     )
+
+
+@transaction.atomic
+def cancel_invitation(*, user, invitation_id: uuid.UUID) -> None:
+    """Cancela um convite ainda não aceito de uma família que o usuário administra."""
+    invitation = get_object_or_404(
+        FamilyInvitation.objects.select_for_update(),
+        id=invitation_id,
+        accepted_at__isnull=True,
+    )
+    require_admin(user, invitation.family_id)
+    invitation.delete()
 
 
 @transaction.atomic

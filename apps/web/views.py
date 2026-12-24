@@ -32,6 +32,7 @@ from apps.governance.registration import (
 from apps.governance.services import (
     accept_invitation,
     can_write,
+    cancel_invitation,
     create_invitation,
     ensure_invitation_for,
     get_current_family,
@@ -265,6 +266,14 @@ def familia_view(request):
                 message = f"Convite criado! Link: /app/convite/{inv.token}/"
             except ValidationError as exc:
                 error = exc.messages[0]
+        elif action == "cancel_invitation":
+            try:
+                cancel_invitation(
+                    user=request.user, invitation_id=request.POST.get("invitation_id")
+                )
+                message = "Convite cancelado."
+            except ValidationError:
+                error = "Convite inválido."
 
     families = Family.objects.filter(members__user=request.user).distinct()
     admin_families = Family.objects.filter(

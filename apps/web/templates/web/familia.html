@@ -75,7 +75,19 @@
       {% for inv in invitations %}
         <li>
           <span>{{ inv.family.name }} — <strong>{{ inv.email }}</strong> ({{ inv.get_role_display }})</span>
-          <span class="text-muted">/app/convite/{{ inv.token }}/</span>
+          <span style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:center;">
+            {% if inv.is_expired %}
+              <span class="text-warn">Expirado</span>
+            {% else %}
+              <span class="text-muted">/app/convite/{{ inv.token }}/ · vale até {{ inv.expires_at|date:"d/m/Y H:i" }}</span>
+            {% endif %}
+            <form method="post" style="display:inline;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="cancel_invitation" />
+              <input type="hidden" name="invitation_id" value="{{ inv.id }}" />
+              <button type="submit" class="text-neg" style="background:none;border:none;cursor:pointer;font-size:0.8rem;">Cancelar</button>
+            </form>
+          </span>
         </li>
       {% empty %}
         <li class="text-muted">Nenhum convite pendente.</li>

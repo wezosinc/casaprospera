@@ -1,9 +1,10 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 import uuid
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
 
 from apps.accounts.models import Account, CreditCardConfig
 from apps.catalog.models import Category, CategoryGroup
@@ -318,3 +319,56 @@ class WebAccessTests(AccessTestCase):
         )
         self.assertEqual(Account.objects.get(name="Minha").family_id, self.family.id)
         self.assertContains(self.client.get("/app/"), f"<h2>{self.family.name}</h2>")
+
+    def pending_invitation(self, age=timedelta()):
+        invitation = FamilyInvitation.objects.create(
+            family=self.family, email="estranho@example.com", invited_by=self.admin
+        )
+        FamilyInvitation.objects.filter(id=invitation.id).update(
+            created_at=timezone.now() - age
+        )
+        return invitation
+
+    def test_invitation_expires_after_seven_days(self):
+        self.client.force_login(self.stranger)
+        almost = self.pending_invitation(timedelta(days=6, hours=23))
+        res = self.client.get(f"/app/convite/{almost.token}/")
+        self.assertContains(res, "Válido até")
+
+        expired = self.pending_invitation(timedelta(days=7))
+        for method in (self.client.get, self.client.post):
+            res = method(f"/app/convite/{expired.token}/")
+            self.assertContains(res, "Este convite expirou", status_code=403)
+        self.assertFalse(self.family.members.filter(user=self.stranger).exists())
+
+        self.client.force_login(self.admin)
+        page = self.client.get("/app/familia/")
+        self.assertContains(page, "Expirado")
+        self.assertContains(page, str(almost.token))
+        self.assertNotContains(page, str(expired.token))
+
+    def test_only_admin_of_the_family_cancels_pending_invitation(self):
+        invitation = self.pending_invitation()
+        data = {"action": "cancel_invitation", "invitation_id": str(invitation.id)}
+        for user, status in ((self.stranger, 404), (self.viewer, 403), (self.member, 403)):
+            self.client.force_login(user)
+            res = self.client.post("/app/familia/", data)
+            self.assertEqual(res.status_code, status)
+        self.assertTrue(FamilyInvitation.objects.exists())
+
+        self.client.force_login(self.admin)
+        res = self.client.post("/app/familia/", {**data, "invitation_id": "x"})
+        self.assertContains(res, "Convite inválido")
+        self.assertContains(self.client.post("/app/familia/", data), "Convite cancelado")
+        self.assertFalse(FamilyInvitation.objects.exists())
+        self.client.force_login(self.stranger)
+        res = self.client.post(f"/app/convite/{invitation.token}/")
+        self.assertEqual(res.status_code, 404)
+
+        accepted = self.pending_invitation()
+        FamilyInvitation.objects.update(accepted_at=timezone.now())
+        self.client.force_login(self.admin)
+        res = self.client.post(
+            "/app/familia/", {**data, "invitation_id": str(accepted.id)}
+        )
+        self.assertEqual(res.status_code, 404)

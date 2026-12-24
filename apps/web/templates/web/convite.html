@@ -10,6 +10,7 @@
   </header>
 
   <p><strong>{{ invitation.invited_by.get_username }}</strong> convidou você como {{ invitation.get_role_display }}. Aceite apenas se conhecer essa pessoa: os participantes veem os dados financeiros do núcleo.</p>
+  <p class="text-muted">Válido até {{ invitation.expires_at|date:"d/m/Y H:i" }}.</p>
 
   <form method="post" class="c-form">
     {% csrf_token %}

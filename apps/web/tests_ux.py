@@ -200,7 +200,7 @@ class RemovalTests(UxTestCase):
         self.assertTrue(Transaction.objects.exists())
 
 
-class FormErrorTests(UxTestCase):
+class TransactionFormTestCase(UxTestCase):
     def tx_data(self, **changes):
         return {
             "action": "create_tx",
@@ -214,6 +214,8 @@ class FormErrorTests(UxTestCase):
             **changes,
         }
 
+
+class FormErrorTests(TransactionFormTestCase):
     def assertKept(self, page, form, field, *values):
         self.assertContains(page, "Nada foi salvo")
         self.assertContains(page, 'aria-invalid="true"', count=1)
@@ -331,3 +333,51 @@ class FormErrorTests(UxTestCase):
         )
         self.expense.refresh_from_db()
         self.assertTrue(self.expense.is_active)
+
+
+class CategoryChoiceTests(TransactionFormTestCase):
+    def test_no_category_is_preselected_and_types_are_apart(self):
+        page = self.client.get(TRANSACTIONS)
+        self.assertContains(
+            page, '<option value="" selected>Escolha uma categoria</option>', html=True
+        )
+        text = page.text
+        positions = [
+            text.index(part)
+            for part in ('label="Despesas"', "&gt; Aluguel", 'label="Receitas"', "&gt; Sal")
+        ]
+        self.assertEqual(positions, sorted(positions))
+        self.assertContains(page, "web/js/lancamentos.js")
+
+    def test_category_of_the_other_type_is_refused(self):
+        for tx_type, category, message in (
+            ("INCOME", self.expense, "é de despesa. Escolha uma categoria de receita"),
+            ("EXPENSE", self.income, "é de receita. Escolha uma categoria de despesa"),
+        ):
+            with self.subTest(tx_type=tx_type):
+                data = self.tx_data(tx_type=tx_type, category_id=str(category.id))
+                self.assertContains(self.client.post(TRANSACTIONS, data), message)
+        page = self.client.post(TRANSACTIONS, self.tx_data(category_id=""))
+        self.assertContains(page, "Preencha este campo")
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_type_account_and_date_are_kept_for_the_next_one(self):
+        other = Account.objects.create(
+            family_id=self.family.id, name="Poupança", type="SAVINGS"
+        )
+        page = self.client.post(
+            TRANSACTIONS,
+            self.tx_data(
+                tx_type="INCOME",
+                category_id=str(self.income.id),
+                account_id=str(other.id),
+            ),
+        )
+        initial = page.context["form"].initial
+        self.assertEqual(initial["tx_type"], "INCOME")
+        self.assertEqual(initial["account_id"], str(other.id))
+        self.assertContains(page, 'value="2026-01-02"')
+        self.assertNotContains(page, 'value="Padaria"')
+        self.assertNotContains(page, 'value="10,00"')
+        page = self.client.get(TRANSACTIONS)
+        self.assertNotIn("account_id", page.context["form"].initial)

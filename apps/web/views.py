@@ -607,6 +607,22 @@ def categories_view(request):
 LIST_LIMIT = 30
 
 
+def _remember_choices(request, family, data) -> None:
+    """Guarda tipo, conta e data para lançar vários itens em seguida."""
+    request.session["last_transaction"] = {
+        "family_id": str(family.id),
+        "tx_type": data["tx_type"],
+        "account_id": data["account_id"],
+        "competence_date": data["competence_date"].isoformat(),
+    }
+
+
+def _pop_last_choices(request, family) -> dict:
+    """Escolhas do lançamento recém-salvo; valem só para a próxima abertura."""
+    choices = request.session.pop("last_transaction", None) or {}
+    return choices if choices.pop("family_id", None) == str(family.id) else {}
+
+
 def _create_transaction(family, member, data) -> str:
     """Registra o lançamento; despesa no cartão fica pendente na fatura."""
     common = {
@@ -658,13 +674,14 @@ def transactions_view(request):
         stale=stale,
         accounts=accounts,
         categories=categories,
-        initial={"competence_date": today},
+        initial={"competence_date": today, **_pop_last_choices(request, family)},
     )
     error = STALE_FORM if stale else None
     if request.method == "POST" and not stale:
         require_writer(request.user, family.id)
         if form.is_bound:
             if _save_form(request, form, partial(_create_transaction, family, member)):
+                _remember_choices(request, family, form.cleaned_data)
                 return redirect("web:app_transactions")
             error = form.summary
 

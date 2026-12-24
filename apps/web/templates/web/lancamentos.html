@@ -1,4 +1,5 @@
 {% extends "web/base_dark.html" %}
+{% load static %}
 
 {% block title %}Lançamentos — CasaPróspera{% endblock %}
 {% block body_class %}l-dashboard{% endblock %}
@@ -62,4 +63,5 @@
   </section>
   {% endif %}
 </main>
+<script src="{% static 'web/js/lancamentos.js' %}" defer></script>
 {% endblock %}

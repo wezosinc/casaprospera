@@ -142,7 +142,11 @@ class CardPurchaseTests(CardTestCase):
         self.assertContains(self.buy(card), "Compra registrada na fatura")
 
     def test_income_on_card_and_other_accounts_stay_settled(self):
-        self.buy(tx_type="INCOME", amount="20,00")
+        group = CategoryGroup.objects.create(
+            family_id=self.family.id, name="R", dimension="INCOME"
+        )
+        refund = Category.objects.create(group=group, name="Estorno")
+        self.buy(tx_type="INCOME", amount="20,00", category_id=str(refund.id))
         self.buy(self.checking, installments="5")
         self.assertEqual(
             set(Transaction.objects.values_list("status", "statement")),

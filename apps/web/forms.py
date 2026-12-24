@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError
 
 from apps.accounts.models import Account
 from apps.accounts.services import parse_day
+from apps.catalog.models import CategoryGroup
 from apps.governance.registration import ensure_email_available
 from apps.ledger.models import Transaction
 from apps.ledger.money import parse_amount
@@ -268,8 +269,20 @@ class TransactionForm(FinanceForm):
         super().__init__(*args, **kwargs)
         self.accounts = {str(a.id): a for a in accounts}
         self.fields["account_id"].choices = [(k, a.name) for k, a in self.accounts.items()]
+        self.categories = {str(c.id): c for c in categories}
+        by_dimension = {
+            dimension: [
+                (key, f"{c.group.name} > {c.name}")
+                for key, c in self.categories.items()
+                if c.group.dimension == dimension
+            ]
+            for dimension in CategoryGroup.Dimension.values
+        }
+        # Os nomes dos grupos também são usados em static/web/js/lancamentos.js.
         self.fields["category_id"].choices = [
-            (str(c.id), f"{c.group.name} > {c.name}") for c in categories
+            ("", "Escolha uma categoria"),
+            ("Despesas", by_dimension[CategoryGroup.Dimension.EXPENSE]),
+            ("Receitas", by_dimension[CategoryGroup.Dimension.INCOME]),
         ]
 
     def clean_amount(self):
@@ -280,11 +293,24 @@ class TransactionForm(FinanceForm):
 
     def clean(self):
         cleaned = super().clean()
+        tx_type = cleaned.get("tx_type")
+        category = self.categories.get(cleaned.get("category_id"))
+        if tx_type and category and category.group.dimension != tx_type:
+            belongs, wanted = (
+                ("receita", "despesa")
+                if tx_type == Transaction.Type.EXPENSE
+                else ("despesa", "receita")
+            )
+            self.add_error(
+                "category_id",
+                f"A categoria '{category.name}' é de {belongs}. "
+                f"Escolha uma categoria de {wanted}.",
+            )
         account = self.accounts.get(cleaned.get("account_id"))
         cleaned["is_card_purchase"] = (
             account is not None
             and account.type == Account.AccountType.CREDIT_CARD
-            and cleaned.get("tx_type") == Transaction.Type.EXPENSE
+            and tx_type == Transaction.Type.EXPENSE
         )
         if cleaned["is_card_purchase"] and not hasattr(account, "credit_card_config"):
             self.add_error(

@@ -7,7 +7,7 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 
 from apps.accounts.services import get_credit_card_cycle
 from apps.catalog.services import get_category_defaults
@@ -190,6 +190,25 @@ def count_matching_entries(
     ).count()
 
 
+@transaction.atomic
+def delete_transaction(*, family_id: UUID, transaction_id: UUID) -> None:
+    """Exclui um lançamento, exceto os que já fazem parte de uma fatura paga."""
+    family_transactions = Transaction.objects.filter(family_id=family_id)
+    statement_id = family_transactions.values_list("statement_id", flat=True).get(
+        id=transaction_id
+    )
+    if statement_id is not None:
+        # Mesma ordem de travas do pagamento, para não excluir uma compra
+        # enquanto a fatura dela está sendo paga.
+        CreditCardStatement.objects.select_for_update().get(id=statement_id)
+    tx = family_transactions.select_for_update().get(id=transaction_id)
+    if not tx.can_be_deleted:
+        raise ValidationError(
+            "Este lançamento faz parte de uma fatura paga e não pode ser excluído."
+        )
+    tx.delete()
+
+
 def _add_months(base_date: date, months: int) -> date:
     month = base_date.month - 1 + months
     year = base_date.year + month // 12
@@ -277,6 +296,8 @@ def record_credit_card_installment_purchase(
     base_installment = (total_amount / total_installments).quantize(
         Decimal("0.01"), rounding=ROUND_DOWN
     )
+    if base_installment <= Decimal("0.00"):
+        raise ValidationError("O valor é baixo demais para esse número de parcelas.")
     remainder = total_amount - (base_installment * total_installments)
 
     for idx in range(total_installments):
@@ -341,6 +362,21 @@ def record_credit_card_installment_purchase(
     return plan
 
 
+def list_open_statements(account_ids) -> list[CreditCardStatement]:
+    """Faturas com valor em aberto (`open_amount`), da que vence antes à última."""
+    return list(
+        CreditCardStatement.objects.filter(account_id__in=account_ids)
+        .annotate(
+            open_amount=Sum(
+                "transactions__total_amount",
+                filter=~Q(transactions__status=Transaction.Status.SETTLED),
+            )
+        )
+        .filter(open_amount__gt=0)
+        .order_by("due_date", "id")
+    )
+
+
 @transaction.atomic
 def pay_credit_card_statement(
     *,
@@ -369,6 +405,8 @@ def pay_credit_card_statement(
         cash_date=payment_date,
         created_by_member_id=created_by_member_id,
     )
+    transfer_tx.statement = statement
+    transfer_tx.save(update_fields=["statement"])
 
     statement.status = CreditCardStatement.Status.PAID
     statement.save(update_fields=["status"])

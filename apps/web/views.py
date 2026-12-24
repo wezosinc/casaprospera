@@ -5,14 +5,19 @@ from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
 from apps.accounts.models import Account
-from apps.accounts.services import ensure_accounts_in_family
+from apps.accounts.services import (
+    configure_credit_card,
+    ensure_accounts_in_family,
+    ensure_payment_account,
+    parse_day,
+)
 from apps.catalog.models import Category, CategoryGroup
 from apps.catalog.services import ensure_categories_in_family
 from apps.governance.models import Family, FamilyInvitation, FamilyMember
@@ -32,11 +37,15 @@ from apps.governance.services import (
     require_writer,
     validate_role,
 )
-from apps.ledger.models import Transaction
+from apps.ledger.models import CreditCardStatement, Transaction
 from apps.ledger.money import parse_amount
 from apps.ledger.services import (
     SplitInput,
+    delete_transaction,
     get_settled_entries_sum,
+    list_open_statements,
+    pay_credit_card_statement,
+    record_credit_card_installment_purchase,
     record_income_or_expense,
 )
 from apps.planning.services import get_budget_vs_actual
@@ -299,9 +308,79 @@ def accept_invite_view(request, token):
     return redirect("web:app_dashboard")
 
 
+def _parse_date(raw) -> date:
+    try:
+        return date.fromisoformat(raw or "")
+    except ValueError as exc:
+        raise ValidationError("Data inválida.") from exc
+
+
+def _parse_installments(raw) -> int:
+    text = (raw or "1").strip()
+    if not text.isdecimal() or not 1 <= int(text) <= 120:
+        raise ValidationError("O número de parcelas deve ser de 1 a 120.")
+    return int(text)
+
+
+def _card_config_from(post) -> dict:
+    """Lê fechamento, vencimento e limite do cartão no formulário."""
+    return {
+        "closing_day": parse_day(post.get("closing_day"), "Dia de fechamento"),
+        "due_day": parse_day(post.get("due_day"), "Dia de vencimento"),
+        "limit_amount": parse_amount(post.get("limit_amount") or "0,00"),
+    }
+
+
+def _create_account(family, post) -> str:
+    name = (post.get("name") or "").strip()
+    acc_type = post.get("type", Account.AccountType.CHECKING)
+    if not name:
+        raise ValidationError("Informe o nome da conta.")
+    if acc_type not in Account.AccountType.values:
+        raise ValidationError("Tipo de conta inválido.")
+    initial = parse_amount(post.get("initial_balance") or "0,00")
+    is_card = acc_type == Account.AccountType.CREDIT_CARD
+    config = _card_config_from(post) if is_card else None
+    with transaction.atomic():
+        account = Account.objects.create(
+            family_id=family.id, name=name, type=acc_type, initial_balance=initial
+        )
+        if config:
+            configure_credit_card(account=account, **config)
+    return f"Conta '{name}' adicionada."
+
+
+def _configure_card(family, post) -> str:
+    account = get_object_or_404(
+        Account, id=post.get("account_id"), family_id=family.id, is_active=True
+    )
+    configure_credit_card(account=account, **_card_config_from(post))
+    return f"Cartão '{account.name}' configurado."
+
+
+def _pay_statement(family, member, post) -> str:
+    statement = get_object_or_404(
+        CreditCardStatement,
+        id=post.get("statement_id"),
+        account_id__in=Account.objects.filter(
+            family_id=family.id, type=Account.AccountType.CREDIT_CARD
+        ).values("id"),
+    )
+    from_account_id = post.get("from_account_id")
+    ensure_payment_account(family.id, from_account_id)
+    payment = pay_credit_card_statement(
+        family_id=family.id,
+        statement_id=statement.id,
+        from_account_id=from_account_id,
+        payment_date=_parse_date(post.get("payment_date")),
+        created_by_member_id=member.id,
+    )
+    return f"Fatura paga: R$ {payment.total_amount:.2f}."
+
+
 @login_required(login_url="/app/login/")
 def accounts_view(request):
-    """CRUD de Contas e Meios Financeiros no /app/."""
+    """Contas, cartões e faturas a pagar no /app/."""
     family = Family.objects.filter(members__user=request.user).first()
     if not family:
         return redirect("web:app_family")
@@ -312,40 +391,48 @@ def accounts_view(request):
     if request.method == "POST":
         require_writer(request.user, family.id)
         action = request.POST.get("action")
-        if action == "create_account":
-            name = (request.POST.get("name") or "").strip()
-            acc_type = request.POST.get("type", Account.AccountType.CHECKING)
-            initial = Decimal("0.00")
-            try:
-                initial = parse_amount(request.POST.get("initial_balance") or "0,00")
-            except ValidationError as exc:
-                error = exc.messages[0]
-            if name and not error:
-                Account.objects.create(
-                    family_id=family.id,
-                    name=name,
-                    type=acc_type,
-                    initial_balance=initial,
+        try:
+            if action == "create_account":
+                message = _create_account(family, request.POST)
+            elif action == "configure_card":
+                message = _configure_card(family, request.POST)
+            elif action == "pay_statement":
+                message = _pay_statement(family, member, request.POST)
+            elif action == "delete_account":
+                acc = get_object_or_404(
+                    Account, id=request.POST.get("account_id"), family_id=family.id
                 )
-                message = f"Conta '{name}' adicionada."
-        elif action == "delete_account":
-            acc = get_object_or_404(
-                Account, id=request.POST.get("account_id"), family_id=family.id
-            )
-            acc.is_active = False
-            acc.save(update_fields=["is_active"])
-            message = f"Conta '{acc.name}' removida."
+                acc.is_active = False
+                acc.save(update_fields=["is_active"])
+                message = f"Conta '{acc.name}' removida."
+        except ValidationError as exc:
+            error = " ".join(exc.messages)
 
+    is_card = Q(type=Account.AccountType.CREDIT_CARD)
+    family_accounts = Account.objects.filter(family_id=family.id)
+    active_accounts = family_accounts.filter(is_active=True)
     accounts = []
-    for acc in Account.objects.filter(family_id=family.id, is_active=True):
+    for acc in active_accounts:
         acc.current_balance = acc.initial_balance + get_settled_entries_sum(acc.id)
         accounts.append(acc)
+
+    # Inclui cartões removidos: a dívida deles continua existindo.
+    card_names = dict(family_accounts.filter(is_card).values_list("id", "name"))
+    statements = list_open_statements(card_names)
+    for statement in statements:
+        statement.card_name = card_names[statement.account_id]
 
     return render(
         request,
         "web/contas.html",
         {
             "accounts": accounts,
+            "unconfigured_cards": active_accounts.filter(
+                is_card, credit_card_config__isnull=True
+            ),
+            "statements": statements,
+            "payment_accounts": active_accounts.exclude(is_card),
+            "today": timezone.localdate(),
             "message": message,
             "error": error,
             "can_write": can_write(member),
@@ -405,6 +492,45 @@ def categories_view(request):
     )
 
 
+def _create_transaction(family, member, post) -> str:
+    """Registra o lançamento; despesa no cartão fica pendente na fatura."""
+    amount = parse_amount(post.get("amount"))
+    account_id = post.get("account_id")
+    category_id = post.get("category_id")
+    tx_type = post.get("tx_type", Transaction.Type.EXPENSE)
+    ensure_accounts_in_family(family.id, [account_id])
+    ensure_categories_in_family(family.id, [category_id])
+    common = {
+        "family_id": family.id,
+        "description": (post.get("description") or "").strip(),
+        "total_amount": amount,
+        "created_by_member_id": member.id,
+        "splits": [SplitInput(category_id=category_id, amount=amount)],
+    }
+    day = _parse_date(post.get("competence_date"))
+
+    account = Account.objects.get(id=account_id)
+    is_card = account.type == Account.AccountType.CREDIT_CARD
+    if is_card and tx_type == Transaction.Type.EXPENSE:
+        if not hasattr(account, "credit_card_config"):
+            raise ValidationError(
+                f"O cartão '{account.name}' ainda não tem os dias de fechamento e "
+                "vencimento. Informe-os na página Contas e lance a compra de novo."
+            )
+        record_credit_card_installment_purchase(
+            card_account_id=account.id,
+            total_installments=_parse_installments(post.get("installments")),
+            purchase_date=day,
+            **common,
+        )
+        return "Compra registrada na fatura do cartão."
+
+    record_income_or_expense(
+        tx_type=tx_type, account_id=account.id, competence_date=day, **common
+    )
+    return "Lançamento registrado."
+
+
 @login_required(login_url="/app/login/")
 def transactions_view(request):
     """CRUD de Lançamentos (Receitas e Despesas) no /app/."""
@@ -421,37 +547,18 @@ def transactions_view(request):
         action = request.POST.get("action")
         if action == "create_tx":
             try:
-                amount = parse_amount(request.POST.get("amount"))
-                ensure_accounts_in_family(family.id, [request.POST.get("account_id")])
-                ensure_categories_in_family(
-                    family.id, [request.POST.get("category_id")]
-                )
-                record_income_or_expense(
-                    family_id=family.id,
-                    tx_type=request.POST.get("tx_type", Transaction.Type.EXPENSE),
-                    account_id=request.POST.get("account_id"),
-                    description=(request.POST.get("description") or "").strip(),
-                    total_amount=amount,
-                    competence_date=date.fromisoformat(
-                        request.POST.get("competence_date")
-                    ),
-                    created_by_member_id=member.id,
-                    splits=[
-                        SplitInput(
-                            category_id=request.POST.get("category_id"),
-                            amount=amount,
-                        )
-                    ],
-                )
-                message = "Lançamento registrado."
+                message = _create_transaction(family, member, request.POST)
             except (ValidationError, ValueError) as exc:
                 error = " ".join(getattr(exc, "messages", [str(exc)]))
         elif action == "delete_tx":
             tx = get_object_or_404(
                 Transaction, id=request.POST.get("tx_id"), family_id=family.id
             )
-            tx.delete()
-            message = "Lançamento excluído."
+            try:
+                delete_transaction(family_id=family.id, transaction_id=tx.id)
+                message = "Lançamento excluído."
+            except ValidationError as exc:
+                error = exc.messages[0]
 
     accounts = Account.objects.filter(family_id=family.id, is_active=True)
     categories = Category.objects.filter(

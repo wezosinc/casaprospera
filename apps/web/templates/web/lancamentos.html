@@ -63,6 +63,10 @@
             <label for="id_date">Data</label>
             <input type="date" name="competence_date" id="id_date" class="c-input" value="{{ today|date:'Y-m-d' }}" required />
           </div>
+          <div class="c-form-group">
+            <label for="id_installments">Parcelas (só para despesa no cartão)</label>
+            <input type="number" name="installments" id="id_installments" class="c-input" min="1" max="120" value="1" />
+          </div>
         </div>
         <button type="submit" class="c-button is-block is-gradient">Registrar Lançamento</button>
       </form>
@@ -79,13 +83,13 @@
         <li>
           <span>
             <strong>{{ tx.description }}</strong>
-            <span class="text-muted">({{ tx.competence_date|date:"d/m/Y" }} · {{ tx.get_type_display }})</span>
+            <span class="text-muted">({{ tx.competence_date|date:"d/m/Y" }} · {{ tx.get_type_display }}{% if tx.status != 'SETTLED' %} · {{ tx.get_status_display }}{% endif %})</span>
           </span>
           <span style="display:flex; gap:0.75rem; align-items:center;">
             <strong class="{% if tx.type == 'INCOME' %}text-pos{% else %}text-neg{% endif %}">
               R$ {{ tx.total_amount }}
             </strong>
-            {% if can_write %}<form method="post" style="display:inline;">
+            {% if can_write and tx.can_be_deleted %}<form method="post" style="display:inline;">
               {% csrf_token %}
               <input type="hidden" name="action" value="delete_tx" />
               <input type="hidden" name="tx_id" value="{{ tx.id }}" />

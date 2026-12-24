@@ -112,6 +112,11 @@ class Transaction(models.Model):
     def __str__(self) -> str:
         return f"{self.description} ({self.total_amount})"
 
+    @property
+    def can_be_deleted(self) -> bool:
+        """Pagamento de fatura e compra já paga não podem ser excluídos."""
+        return self.statement_id is None or self.status != self.Status.SETTLED
+
 
 class TransactionEntry(models.Model):
     """Partida contábil invisível vinculando o lançamento a uma conta."""

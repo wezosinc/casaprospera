@@ -1,7 +1,9 @@
 from dataclasses import dataclass
+from decimal import Decimal
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
+from django.db import transaction
 
 from .models import Account, CreditCardConfig
 
@@ -17,6 +19,45 @@ def ensure_accounts_in_family(family_id: UUID, account_ids) -> None:
     ids = set(account_ids)
     if Account.objects.filter(family_id=family_id, id__in=ids).count() != len(ids):
         raise ValidationError("Conta não encontrada nesta família.")
+
+
+def ensure_payment_account(family_id: UUID, account_id: UUID) -> None:
+    """Valida que a conta é da família, está ativa e pode pagar uma fatura."""
+    accounts = Account.objects.filter(family_id=family_id, is_active=True)
+    if (
+        not accounts.exclude(type=Account.AccountType.CREDIT_CARD)
+        .filter(id=account_id)
+        .exists()
+    ):
+        raise ValidationError("Escolha uma conta ativa da família que não seja cartão.")
+
+
+def parse_day(raw: str | None, label: str) -> int:
+    """Converte o dia do mês informado no formulário."""
+    text = (raw or "").strip()
+    if not text.isdecimal() or not 1 <= int(text) <= 31:
+        raise ValidationError(f"{label} deve ser um número de 1 a 31.")
+    return int(text)
+
+
+@transaction.atomic
+def configure_credit_card(
+    *, account: Account, closing_day: int, due_day: int, limit_amount: Decimal
+) -> CreditCardConfig:
+    """Define fechamento, vencimento e limite de um cartão ainda não configurado."""
+    account = Account.objects.select_for_update().get(id=account.id)
+    if account.type != Account.AccountType.CREDIT_CARD:
+        raise ValidationError("Esta conta não é um cartão de crédito.")
+    if CreditCardConfig.objects.filter(account=account).exists():
+        raise ValidationError("Este cartão já está configurado.")
+    if limit_amount < 0:
+        raise ValidationError("O limite não pode ser negativo.")
+    return CreditCardConfig.objects.create(
+        account=account,
+        closing_day=closing_day,
+        due_day=due_day,
+        limit_amount=limit_amount,
+    )
 
 
 def get_credit_card_cycle(account_id: UUID) -> CreditCardCycle:

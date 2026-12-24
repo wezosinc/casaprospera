@@ -653,6 +653,11 @@ body.l-dashboard {
   color: #a7f3d0;
 }
 
+.c-panel.is-warning {
+  border-color: #f59e0b;
+  color: #fde68a;
+}
+
 .c-panel h3 {
   font-size: 1rem;
   font-weight: 600;
@@ -798,12 +803,18 @@ body.l-dashboard {
   text-align: right;
 }
 
-.c-row-actions {
+.c-list li > .c-row-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.25rem 0.75rem;
+  /* Valores e links passam inteiros para a linha de baixo. */
+  overflow-wrap: break-word;
+}
+
+.c-list + .c-button {
+  margin-top: 1rem;
 }
 
 .c-totals {

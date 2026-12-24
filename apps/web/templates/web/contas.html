@@ -47,7 +47,7 @@
         {% for acc in accounts %}
           <li>
             <span>{{ acc.name }} <span class="text-muted">({{ acc.get_type_display }})</span></span>
-            <span style="display:flex; gap:0.75rem; align-items:center;">
+            <span class="c-row-actions">
               <strong>{{ acc.current_balance|brl }}</strong>
               {% if can_write %}<a href="{% url 'web:app_delete_account' acc.id %}" class="c-danger-link" aria-label="Remover {{ acc.name }}">Remover</a>{% endif %}
             </span>
@@ -56,6 +56,9 @@
           <li class="text-muted">Nenhuma conta cadastrada.</li>
         {% endfor %}
       </ul>
+      {% if can_write and payment_accounts|length > 1 %}
+        <a href="{% url 'web:app_transfer' %}" class="c-button is-secondary is-inline">Transferir entre contas</a>
+      {% endif %}
     </section>
   </div>
 

@@ -1,6 +1,6 @@
 from datetime import date, timedelta
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django import forms
 from django.contrib.auth import get_user_model
@@ -16,7 +16,7 @@ from apps.accounts.services import parse_day
 from apps.catalog.models import CategoryGroup
 from apps.governance.registration import ensure_email_available
 from apps.ledger.models import Transaction
-from apps.ledger.money import format_amount, parse_amount
+from apps.ledger.money import format_amount, format_brl, parse_amount
 
 
 class UserRegisterForm(forms.Form):
@@ -87,6 +87,13 @@ def _parse_installments(raw) -> int:
     if not text.isdecimal() or not 1 <= int(text) <= 120:
         raise ValidationError("O número de parcelas deve ser de 1 a 120.")
     return int(text)
+
+
+def _parse_positive(raw) -> Decimal:
+    amount = parse_amount(raw)
+    if amount <= 0:
+        raise ValidationError("O valor deve ser maior que zero.")
+    return amount
 
 
 class ParsedField(forms.CharField):
@@ -213,19 +220,69 @@ class AccountForm(CardConfigForm):
         return cleaned.get("type") == Account.AccountType.CREDIT_CARD
 
 
+CASH_ACCOUNT_ERRORS = dict.fromkeys(
+    ("required", "invalid_choice"),
+    "Escolha uma conta ativa da família que não seja cartão.",
+)
+
+
 class StatementPaymentForm(FinanceForm):
     from_account_id = forms.ChoiceField(
         label="Conta que paga",
-        error_messages=dict.fromkeys(
-            ("required", "invalid_choice"),
-            "Escolha uma conta ativa da família que não seja cartão.",
-        ),
+        error_messages=CASH_ACCOUNT_ERRORS,
     )
     payment_date = DayField(label="Data do pagamento")
 
     def __init__(self, *args, accounts, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["from_account_id"].choices = [(str(a.id), a.name) for a in accounts]
+
+
+class TransferForm(FinanceForm):
+    """Transferência entre contas; `token` identifica este formulário."""
+
+    token = forms.UUIDField(label="Formulário", widget=forms.HiddenInput)
+    from_account_id = forms.ChoiceField(label="De", error_messages=CASH_ACCOUNT_ERRORS)
+    to_account_id = forms.ChoiceField(label="Para", error_messages=CASH_ACCOUNT_ERRORS)
+    amount = ParsedField(
+        label="Valor (R$)",
+        parser=_parse_positive,
+        widget=forms.TextInput(attrs=MONEY_ATTRS),
+    )
+    competence_date = DayField(label="Data")
+    description = forms.CharField(
+        label="Descrição (opcional)",
+        required=False,
+        max_length=255,
+        error_messages=ERRORS,
+        widget=forms.TextInput(attrs={"placeholder": "Ex.: Reserva do mês"}),
+    )
+
+    def __init__(self, *args, accounts, **kwargs):
+        super().__init__(*args, **kwargs)
+        choices = [
+            ("", "Escolha uma conta"),
+            *(
+                (str(a.id), f"{a.name} (saldo {format_brl(a.current_balance)})")
+                for a in accounts
+            ),
+        ]
+        self.fields["from_account_id"].choices = choices
+        self.fields["to_account_id"].choices = choices
+
+    def clean_description(self):
+        return self.cleaned_data["description"] or "Transferência"
+
+    def clean(self):
+        cleaned = super().clean()
+        source = cleaned.get("from_account_id")
+        if source and source == cleaned.get("to_account_id"):
+            self.add_error("to_account_id", "Escolha uma conta diferente da de saída.")
+        return cleaned
+
+    def renew_token(self) -> None:
+        """Permite enviar de novo depois de um formulário já usado."""
+        self.data = {**self.data.dict(), "token": str(uuid4())}
 
 
 class GroupForm(FinanceForm):
@@ -259,13 +316,6 @@ class CategoryForm(FinanceForm):
         self.fields["group_id"].choices = [
             (str(g.id), f"{g.name} ({g.get_dimension_display()})") for g in groups
         ]
-
-
-def _parse_positive(raw) -> Decimal:
-    amount = parse_amount(raw)
-    if amount <= 0:
-        raise ValidationError("O valor deve ser maior que zero.")
-    return amount
 
 
 def _parse_not_negative(raw) -> Decimal:

@@ -1,8 +1,10 @@
 from functools import cache
 
 from django.conf import settings
+from django.urls import reverse
 
 from apps.accounts.models import Account
+from apps.accounts.services import list_cash_accounts
 from apps.governance.services import (
     can_write,
     list_invitations_for,
@@ -27,7 +29,12 @@ SECTIONS = (
         "app_transactions",
         "Lançamentos",
         "M4 6h16M4 12h16M4 18h10",
-        ("app_transactions", "app_edit_transaction", "app_delete_transaction"),
+        (
+            "app_transactions",
+            "app_transfer",
+            "app_edit_transaction",
+            "app_delete_transaction",
+        ),
     ),
     (
         "app_accounts",
@@ -97,16 +104,18 @@ def _new_transaction_options(menu) -> list[dict]:
     """O que a pessoa pode lançar na família atual; vazio para quem só visualiza."""
     if menu is None or menu["read_only"]:
         return []
+    form = reverse("web:app_transactions") + "?novo={}#novo"
     options = [
-        {"key": "despesa", "label": "Despesa"},
-        {"key": "receita", "label": "Receita"},
+        {"url": form.format("despesa"), "label": "Despesa"},
+        {"url": form.format("receita"), "label": "Receita"},
     ]
+    family_id = menu["current"].family_id
     if Account.objects.filter(
-        family_id=menu["current"].family_id,
-        type=Account.AccountType.CREDIT_CARD,
-        is_active=True,
+        family_id=family_id, type=Account.AccountType.CREDIT_CARD, is_active=True
     ).exists():
-        options.append({"key": "cartao", "label": "Compra no cartão"})
+        options.append({"url": form.format("cartao"), "label": "Compra no cartão"})
+    if list_cash_accounts(family_id).count() > 1:
+        options.append({"url": reverse("web:app_transfer"), "label": "Transferência"})
     return options
 
 

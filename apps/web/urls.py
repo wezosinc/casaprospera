@@ -28,6 +28,7 @@ from .views import (
     select_family_view,
     suite_hub,
     transactions_view,
+    transfer_view,
 )
 
 app_name = "web"
@@ -84,6 +85,7 @@ urlpatterns = [
         name="app_delete_goal",
     ),
     path("app/lancamentos/", transactions_view, name="app_transactions"),
+    path("app/lancamentos/transferencia/", transfer_view, name="app_transfer"),
     path(
         "app/lancamentos/<uuid:tx_id>/editar/",
         edit_transaction_view,

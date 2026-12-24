@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
 from apps.accounts.models import Account
-from apps.accounts.services import ensure_accounts_in_family
+from apps.accounts.services import ensure_accounts_in_family, ensure_cash_accounts
 from apps.catalog.services import ensure_categories_in_family
 from apps.governance.services import (
     ensure_members_in_family,
@@ -159,7 +159,7 @@ def create_transaction(request, payload: TransactionIn):
 @router.post("/transfers", response={201: TransactionOut})
 def create_transfer(request, payload: TransferIn):
     require_author(request.user, payload.family_id, payload.created_by_member_id)
-    ensure_accounts_in_family(
+    ensure_cash_accounts(
         payload.family_id, [payload.from_account_id, payload.to_account_id]
     )
     tx = record_transfer(

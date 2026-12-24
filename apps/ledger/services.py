@@ -5,10 +5,10 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, ROUND_DOWN
 from typing import Sequence
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import F, Q, QuerySet, Sum
 
 from apps.accounts.services import get_credit_card_cycle
@@ -126,6 +126,7 @@ def record_transfer(
     created_by_member_id: UUID,
     cash_date: date | None = None,
     status: str = Transaction.Status.SETTLED,
+    transaction_id: UUID | None = None,
 ) -> Transaction:
     """Registra uma transferência entre contas com partidas dobradas (soma = 0)."""
     _validate_positive_amount(amount, "Valor da transferência")
@@ -134,6 +135,7 @@ def record_transfer(
         raise ValidationError("Conta de origem e destino devem ser diferentes.")
 
     tx = Transaction.objects.create(
+        id=transaction_id or uuid4(),
         family_id=family_id,
         type=Transaction.Type.TRANSFER,
         description=description,
@@ -161,6 +163,59 @@ def record_transfer(
     )
 
     return tx
+
+
+class FormAlreadyUsedError(ValidationError):
+    """O mesmo formulário foi enviado de novo, com outros dados."""
+
+    def __init__(self):
+        super().__init__(
+            "Este formulário já registrou outra transferência. Se esta é uma nova, "
+            "confira os dados e envie outra vez."
+        )
+
+
+def record_transfer_once(
+    *,
+    transaction_id: UUID,
+    family_id: UUID,
+    from_account_id: UUID,
+    to_account_id: UUID,
+    description: str,
+    amount: Decimal,
+    competence_date: date,
+    created_by_member_id: UUID,
+) -> bool:
+    """Registra a transferência uma vez só, mesmo com clique duplo ou reenvio.
+
+    O id nasce com o formulário: o segundo envio encontra o primeiro já gravado.
+    Retorna False se ela já estava registrada.
+    """
+    try:
+        with transaction.atomic():
+            record_transfer(
+                transaction_id=transaction_id,
+                family_id=family_id,
+                from_account_id=from_account_id,
+                to_account_id=to_account_id,
+                description=description,
+                amount=amount,
+                competence_date=competence_date,
+                created_by_member_id=created_by_member_id,
+            )
+        return True
+    except IntegrityError as exc:
+        same = Transaction.objects.filter(
+            id=transaction_id,
+            family_id=family_id,
+            type=Transaction.Type.TRANSFER,
+            description=description,
+            competence_date=competence_date,
+        ).first()
+        sent = {(from_account_id, -amount), (to_account_id, amount)}
+        if same is None or sent != set(same.entries.values_list("account_id", "amount")):
+            raise FormAlreadyUsedError() from exc
+        return False
 
 
 def get_settled_entries_sum(account_id: UUID) -> Decimal:

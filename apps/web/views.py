@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 from functools import partial
+from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
@@ -21,7 +22,8 @@ from django.views.decorators.http import require_POST
 from apps.accounts.models import Account
 from apps.accounts.services import (
     configure_credit_card,
-    ensure_payment_account,
+    ensure_cash_accounts,
+    list_cash_accounts,
 )
 from apps.catalog.models import Category, CategoryGroup
 from apps.catalog.services import create_suggested_categories
@@ -56,6 +58,7 @@ from apps.ledger.money import format_amount, format_brl, to_cents
 from apps.ledger.services import (
     PAID_STATEMENT_MESSAGE,
     EditConflictError,
+    FormAlreadyUsedError,
     SplitInput,
     delete_transaction,
     get_editable_values,
@@ -64,6 +67,7 @@ from apps.ledger.services import (
     pay_credit_card_statement,
     record_credit_card_installment_purchase,
     record_income_or_expense,
+    record_transfer_once,
     search_transactions,
     sum_by_type,
     update_transaction,
@@ -93,6 +97,7 @@ from .forms import (
     TransactionEditForm,
     TransactionFilterForm,
     TransactionForm,
+    TransferForm,
     UserRegisterForm,
 )
 
@@ -229,6 +234,10 @@ class ResetConfirmView(PasswordResetConfirmView):
 
 def _has_transactions(family) -> bool:
     return Transaction.objects.filter(family_id=family.id).exists()
+
+
+def _balance(account) -> Decimal:
+    return account.initial_balance + get_settled_entries_sum(account.id)
 
 
 def _active_accounts(family):
@@ -817,7 +826,7 @@ def _configure_card(account, data) -> str:
 
 
 def _pay_statement(family, member, statement, data) -> str:
-    ensure_payment_account(family.id, data["from_account_id"])
+    ensure_cash_accounts(family.id, [data["from_account_id"]])
     payment = pay_credit_card_statement(
         family_id=family.id,
         statement_id=statement.id,
@@ -906,7 +915,7 @@ def accounts_view(request):
 
     accounts = []
     for acc in active_accounts:
-        acc.current_balance = acc.initial_balance + get_settled_entries_sum(acc.id)
+        acc.current_balance = _balance(acc)
         accounts.append(acc)
 
     unconfigured_cards = list(
@@ -1204,6 +1213,71 @@ def transactions_view(request):
     )
 
 
+def _create_transfer(request, family, member, accounts, data) -> None:
+    """Registra a transferência e avisa se a conta de saída ficou negativa."""
+    source = accounts[data["from_account_id"]]
+    target = accounts[data["to_account_id"]]
+    created = record_transfer_once(
+        transaction_id=data["token"],
+        family_id=family.id,
+        from_account_id=source.id,
+        to_account_id=target.id,
+        description=data["description"],
+        amount=data["amount"],
+        competence_date=data["competence_date"],
+        created_by_member_id=member.id,
+    )
+    summary = f"{format_brl(data['amount'])} de '{source.name}' para '{target.name}'"
+    if created:
+        messages.success(request, f"Transferência registrada: {summary}.")
+    else:
+        messages.info(request, f"Esta transferência já estava registrada: {summary}.")
+    balance = _balance(source)
+    if balance < 0:
+        messages.warning(
+            request, f"A conta '{source.name}' está negativa: {format_brl(balance)}."
+        )
+
+
+@login_required(login_url="/app/login/")
+def transfer_view(request):
+    """Move dinheiro entre contas da família, sem contar como receita ou despesa."""
+    family = get_current_family(request.user)
+    if not family:
+        return redirect("web:app_family")
+    member = require_writer(request.user, family.id)
+    accounts = {str(a.id): a for a in list_cash_accounts(family.id).order_by("name")}
+    for account in accounts.values():
+        account.current_balance = _balance(account)
+
+    stale = request.method == "POST" and _is_stale_form(request, family)
+    form = _build_form(
+        request,
+        TransferForm,
+        "create_transfer",
+        stale=stale,
+        accounts=accounts.values(),
+        initial={"token": uuid4(), "competence_date": timezone.localdate()},
+    )
+    error = STALE_FORM if stale else None
+    if form.is_bound:
+        try:
+            if form.is_valid():
+                _create_transfer(request, family, member, accounts, form.cleaned_data)
+                return redirect("web:app_transactions")
+        except ValidationError as exc:
+            form.add_error(None, exc)
+            if isinstance(exc, FormAlreadyUsedError):
+                form.renew_token()
+        form.focus_first_error()
+        error = form.summary
+    return render(
+        request,
+        "web/transferencia.html",
+        {"family": family, "form": form, "accounts": accounts, "error": error},
+    )
+
+
 def _back_url(request, list_url) -> str:
     """Volta à lista como a pessoa a deixou; só aceita endereços da própria lista."""
     default = reverse(list_url)
@@ -1305,7 +1379,12 @@ def _transaction_history(family, tx) -> list[dict]:
 def _edit_note(tx, fields) -> str:
     """Explica por que alguns campos não aparecem."""
     if tx.type == Transaction.Type.TRANSFER:
-        return "Em transferências e pagamentos de fatura, só a descrição pode mudar."
+        if not tx.can_be_deleted:
+            return "Este é o pagamento de uma fatura: só a descrição pode mudar."
+        return (
+            "Em transferências, só a descrição pode mudar. Para mudar as contas, o "
+            "valor ou a data, exclua e registre de novo."
+        )
     if not tx.can_be_deleted:
         return "Esta compra está em uma fatura paga: só a descrição pode mudar."
     if "category_id" not in fields:
@@ -1431,11 +1510,14 @@ def edit_transaction_view(request, tx_id):
 def _describe_transaction(tx) -> dict:
     if not tx.can_be_deleted:
         raise ValidationError(PAID_STATEMENT_MESSAGE)
-    account_ids = tx.entries.values("account_id")
-    names = Account.objects.filter(id__in=account_ids).values_list("name", flat=True)
+    # Em transferências, a conta de saída vem antes da de entrada.
+    account_ids = tx.entries.order_by("amount").values_list("account_id", flat=True)
+    names = [Account.objects.get(id=account_id).name for account_id in account_ids]
     consequence = "O lançamento será apagado e não poderá ser recuperado."
     if tx.is_installment:
         consequence += " Só esta parcela será excluída; as outras continuam."
+    if tx.type == Transaction.Type.TRANSFER:
+        consequence += " O saldo das duas contas volta ao que era antes dela."
     return {
         "title": "Excluir lançamento",
         "submit_label": "Excluir",
@@ -1443,7 +1525,7 @@ def _describe_transaction(tx) -> dict:
             ("Descrição", tx.description),
             ("Valor", format_brl(tx.total_amount)),
             ("Data", f"{tx.competence_date:%d/%m/%Y}"),
-            ("Conta", ", ".join(names)),
+            ("Conta", " → ".join(names)),
         ],
         "consequence": consequence,
     }
@@ -1480,7 +1562,7 @@ def _describe_account(account) -> dict:
     )
     if account.type == Account.AccountType.CREDIT_CARD:
         consequence += " As faturas em aberto continuam em Faturas a pagar."
-    balance = account.initial_balance + get_settled_entries_sum(account.id)
+    balance = _balance(account)
     return {
         "title": "Remover conta",
         "submit_label": "Remover",

@@ -4,7 +4,7 @@
     <strong>{{ tx.description }}</strong>
     <span class="text-muted">({{ tx.competence_date|date:"d/m/Y" }} · {{ tx.get_type_display }}{% if tx.status != 'SETTLED' %} · {{ tx.get_status_display }}{% endif %}{% if tx.category_label %} · {{ tx.category_label }}{% endif %}{% if tx.account_label %} · {{ tx.account_label }}{% endif %})</span>
   </span>
-  <span style="display:flex; gap:0.75rem; align-items:center;">
+  <span class="c-row-actions">
     <strong class="{% if tx.type == 'INCOME' %}text-pos{% elif tx.type == 'EXPENSE' %}text-neg{% endif %}">
       {{ tx.total_amount|brl }}
     </strong>

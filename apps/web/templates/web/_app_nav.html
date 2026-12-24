@@ -12,7 +12,7 @@
       <summary class="c-menu__new"><span aria-hidden="true">+</span> Lançar</summary>
       <div class="c-menu__panel">
         {% for option in nav.new_transaction %}
-          <a href="{% url 'web:app_transactions' %}?novo={{ option.key }}#novo">{{ option.label }}</a>
+          <a href="{{ option.url }}">{{ option.label }}</a>
         {% endfor %}
       </div>
     </details>

@@ -4,6 +4,7 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import QuerySet
 
 from .models import Account, CreditCardConfig
 
@@ -21,14 +22,17 @@ def ensure_accounts_in_family(family_id: UUID, account_ids) -> None:
         raise ValidationError("Conta não encontrada nesta família.")
 
 
-def ensure_payment_account(family_id: UUID, account_id: UUID) -> None:
-    """Valida que a conta é da família, está ativa e pode pagar uma fatura."""
-    accounts = Account.objects.filter(family_id=family_id, is_active=True)
-    if (
-        not accounts.exclude(type=Account.AccountType.CREDIT_CARD)
-        .filter(id=account_id)
-        .exists()
-    ):
+def list_cash_accounts(family_id: UUID) -> QuerySet[Account]:
+    """Contas ativas que guardam dinheiro: todas, menos os cartões de crédito."""
+    return Account.objects.filter(family_id=family_id, is_active=True).exclude(
+        type=Account.AccountType.CREDIT_CARD
+    )
+
+
+def ensure_cash_accounts(family_id: UUID, account_ids) -> None:
+    """Valida que as contas são da família, estão ativas e não são cartões."""
+    ids = set(account_ids)
+    if list_cash_accounts(family_id).filter(id__in=ids).count() != len(ids):
         raise ValidationError("Escolha uma conta ativa da família que não seja cartão.")
 
 

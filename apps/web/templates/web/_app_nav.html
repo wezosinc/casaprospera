@@ -18,12 +18,14 @@
     {% endif %}
   {% endif %}
   {% endwith %}
-  <a href="{% url 'web:app_dashboard' %}">Dashboard</a>
-  <a href="{% url 'web:app_transactions' %}">Lançamentos</a>
-  <a href="{% url 'web:app_accounts' %}">Contas</a>
-  <a href="{% url 'web:app_categories' %}">Categorias</a>
-  <a href="{% url 'web:app_family' %}">Núcleos &amp; Convites</a>
-  <a href="{% url 'web:suite' %}">Suite</a>
+  {% with current=request.resolver_match.url_name %}
+  <a href="{% url 'web:app_dashboard' %}"{% if current == 'app_dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
+  <a href="{% url 'web:app_transactions' %}"{% if current == 'app_transactions' %} aria-current="page"{% endif %}>Lançamentos</a>
+  <a href="{% url 'web:app_accounts' %}"{% if current == 'app_accounts' %} aria-current="page"{% endif %}>Contas</a>
+  <a href="{% url 'web:app_categories' %}"{% if current == 'app_categories' %} aria-current="page"{% endif %}>Categorias</a>
+  <a href="{% url 'web:app_family' %}"{% if current == 'app_family' %} aria-current="page"{% endif %}>Núcleos &amp; Convites</a>
+  <a href="{% url 'web:suite' %}"{% if current == 'suite' %} aria-current="page"{% endif %}>Suite</a>
+  {% endwith %}
   {% include "web/_help_link.html" %}
   <form method="post" action="{% url 'web:app_logout' %}">
     {% csrf_token %}

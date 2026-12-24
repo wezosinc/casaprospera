@@ -208,6 +208,15 @@ body.l-dashboard {
   color: var(--accent-1);
 }
 
+.c-topbar__nav a[aria-current="page"] {
+  color: var(--text-main);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--accent-1);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.35rem;
+}
+
 .c-family-menu {
   display: flex;
   align-items: center;

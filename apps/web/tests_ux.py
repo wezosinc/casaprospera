@@ -83,3 +83,12 @@ class MoneyPagesTests(UxTestCase):
             self.transaction("Compra", "2026-01-02", amount)
         total = get_settled_entries_sum(self.account.id)
         self.assertEqual(str(total), "-0.30")
+
+
+class MenuTests(UxTestCase):
+    def test_only_the_current_page_is_marked(self):
+        for path in ("/app/", ACCOUNTS, CATEGORIES, TRANSACTIONS, "/app/familia/"):
+            with self.subTest(path=path):
+                page = self.client.get(path)
+                self.assertContains(page, "aria-current", count=1)
+                self.assertContains(page, f'<a href="{path}" aria-current="page">')

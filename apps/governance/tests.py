@@ -4,10 +4,17 @@ import uuid
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
 
 from apps.catalog.models import Category, CategoryGroup
-from apps.governance.models import AnonymizationLog, Family, FamilyMember
+from apps.governance.models import (
+    AnonymizationLog,
+    Family,
+    FamilyInvitation,
+    FamilyMember,
+)
 from apps.governance.services import (
+    ANONYMIZED_EMAIL,
     anonymize_user,
     mask_email,
     mask_name,
@@ -73,3 +80,57 @@ class PrivacyLgpdTests(TestCase):
         self.assertTrue(AnonymizationLog.objects.filter(id=log.id).exists())
         # Integridade contábil preservada
         self.assertTrue(Transaction.objects.filter(id=tx.id).exists())
+
+    def test_anonymize_user_wipes_received_invitations(self):
+        User = get_user_model()
+        user = User.objects.create_user(
+            username="login@example.com", email="contato@example.com"
+        )
+        owner = User.objects.create_user(username="dona@example.com")
+        family = Family.objects.create(name="Casa")
+
+        def invite(email, accepted):
+            return FamilyInvitation.objects.create(
+                family=family,
+                email=email,
+                invited_by=owner,
+                accepted_at=timezone.now() if accepted else None,
+            )
+
+        accepted = [
+            invite("Contato@Example.com", True),
+            invite("login@example.com", True),
+        ]
+        pending = [
+            invite("contato@example.com", False),
+            invite("LOGIN@example.com", False),
+        ]
+        others = [
+            invite("outra@example.com", True),
+            invite("outro@example.com", False),
+        ]
+
+        anonymize_user(user_id=user.id)
+
+        emails = dict(FamilyInvitation.objects.values_list("id", "email"))
+        for invitation in accepted:
+            self.assertEqual(emails[invitation.id], ANONYMIZED_EMAIL)
+        for invitation in pending:
+            self.assertNotIn(invitation.id, emails)
+        for invitation in others:
+            self.assertEqual(emails[invitation.id], invitation.email)
+
+    def test_anonymize_user_without_email_keeps_other_invitations(self):
+        User = get_user_model()
+        user = User.objects.create_user(username="sememailcadastrado")
+        owner = User.objects.create_user(username="dona@example.com")
+        invitation = FamilyInvitation.objects.create(
+            family=Family.objects.create(name="Casa"),
+            email="outra@example.com",
+            invited_by=owner,
+        )
+
+        anonymize_user(user_id=user.id)
+
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.email, "outra@example.com")

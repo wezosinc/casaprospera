@@ -7,9 +7,12 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404
 
 from .models import AnonymizationLog, FamilyInvitation, FamilyMember
+
+ANONYMIZED_EMAIL = "anonimizado@invalid.example"
 
 WRITE_ROLES = frozenset({FamilyMember.Role.ADMIN, FamilyMember.Role.MEMBER})
 
@@ -106,6 +109,9 @@ def anonymize_user(
     """Anonimiza irreversivelmente um usuário (LGPD) preservando a integridade contábil."""
     User = get_user_model()
     user = User.objects.select_for_update().get(id=user_id)
+    addressed_to_user = Q(pk__in=[])
+    for address in filter(None, (user.email.strip(), user.username.strip())):
+        addressed_to_user |= Q(email__iexact=address)
 
     user.is_active = False
     user.username = f"anon_{uuid.uuid4().hex[:12]}"
@@ -121,6 +127,9 @@ def anonymize_user(
     FamilyInvitation.objects.filter(
         invited_by_id=user_id, accepted_at__isnull=True
     ).delete()
+    received = FamilyInvitation.objects.filter(addressed_to_user)
+    received.filter(accepted_at__isnull=True).delete()
+    received.update(email=ANONYMIZED_EMAIL)
 
     return AnonymizationLog.objects.create(
         target_user_id=user_id,

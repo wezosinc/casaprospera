@@ -32,7 +32,8 @@ No **CasaPróspera**, dados financeiros têm **integridade contábil** (apagar t
 2. **`governance.FamilyMember`:**
    - `display_name = "Membro Anonimizado"`
 3. **`governance.FamilyInvitation`:**
-   - Exclui convites pendentes enviados pelo usuário ou substitui `email` por `"anonimizado@invalid"`.
+   - Exclui os convites pendentes enviados pelo usuário ou recebidos por ele.
+   - Nos convites que ele já aceitou, substitui `email` por `"anonimizado@invalid.example"`.
 4. **Preservação Contábil (`ledger`, `accounts`, `planning`, `wealth`):**
    - `Transaction`, `TransactionEntry` e `TransactionSplit` permanecem intactos com seus valores e categorias, vinculados apenas ao `UUID` opaco do membro agora anonimizado.
 5. **Auditoria sem PII:**

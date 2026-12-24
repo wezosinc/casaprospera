@@ -1,4 +1,5 @@
 import calendar
+import hashlib
 import unicodedata
 from dataclasses import dataclass
 from datetime import date
@@ -50,6 +51,7 @@ def record_income_or_expense(
     cash_date: date | None = None,
     status: str = Transaction.Status.SETTLED,
     payment_method: str = Transaction.PaymentMethod.PIX,
+    import_key: str = "",
 ) -> Transaction:
     """Registra uma receita ou despesa com partidas e rateio (com herança)."""
     if tx_type not in (Transaction.Type.INCOME, Transaction.Type.EXPENSE):
@@ -75,6 +77,7 @@ def record_income_or_expense(
         cash_date=cash_date if cash_date is not None else competence_date,
         status=status,
         payment_method=payment_method,
+        import_key=import_key,
         created_by_member_id=created_by_member_id,
     )
 
@@ -180,16 +183,47 @@ def get_unsettled_entries_sum(account_id: UUID) -> Decimal:
     return to_cents(agg["total"])
 
 
-def count_matching_entries(
+def build_import_key(
     *, account_id: UUID, competence_date: date, description: str, amount: Decimal
-) -> int:
-    """Conta lançamentos iguais já registrados na conta (valor com sinal)."""
-    return TransactionEntry.objects.filter(
+) -> str:
+    """Identidade de uma linha de extrato (valor com sinal)."""
+    text = f"{account_id}|{competence_date.isoformat()}|{amount:.2f}|{description}"
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def find_recorded_rows(
+    *, account_id: UUID, competence_date: date, description: str, amount: Decimal
+) -> list[UUID]:
+    """Lançamentos que já correspondem a uma linha de extrato da conta.
+
+    Os que vieram de um extrato são reconhecidos pela linha original, mesmo que
+    tenham sido editados; os demais, pelos dados atuais.
+    """
+    row = {
+        "account_id": account_id,
+        "competence_date": competence_date,
+        "description": description,
+        "amount": amount,
+    }
+    same_entry = TransactionEntry.objects.filter(
         account_id=account_id,
         amount=amount,
         transaction__competence_date=competence_date,
         transaction__description=description,
-    ).count()
+    )
+    return list(
+        Transaction.objects.filter(
+            Q(import_key=build_import_key(**row))
+            | Q(import_key="", id__in=same_entry.values("transaction_id"))
+        ).values_list("id", flat=True)
+    )
+
+
+def link_to_imported_row(transaction_id: UUID, import_key: str) -> None:
+    """Marca que um lançamento já existente corresponde a uma linha de extrato."""
+    Transaction.objects.filter(id=transaction_id, import_key="").update(
+        import_key=import_key
+    )
 
 
 PAID_STATEMENT_MESSAGE = (

@@ -102,6 +102,14 @@ class Transaction(models.Model):
         blank=True,
         related_name="transactions",
     )
+    import_key = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        db_index=True,
+        editable=False,
+        help_text="Identifica a linha do extrato, mesmo depois de uma edição.",
+    )
     created_by_member_id = models.UUIDField()
     created_at = models.DateTimeField(auto_now_add=True)
 

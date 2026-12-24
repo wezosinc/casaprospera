@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 import uuid
 
@@ -8,7 +9,11 @@ from apps.catalog.models import Category, CategoryGroup
 from apps.integrations.models import ImportRule
 from apps.integrations.services import import_csv_statement
 from apps.ledger.models import Transaction
-from apps.ledger.services import get_settled_entries_sum
+from apps.ledger.services import (
+    SplitInput,
+    get_settled_entries_sum,
+    record_income_or_expense,
+)
 
 
 class IntegrationsTests(TestCase):
@@ -101,3 +106,33 @@ class CsvDuplicatesTests(TestCase):
         with self.assertRaisesMessage(ValidationError, "amount"):
             self.run_import(good, header="date,description,valor")
         self.assertFalse(Transaction.objects.exists())
+
+    def test_edited_rows_are_still_recognized(self):
+        coffee, bread = "2026-12-01,Café,-5.00", "2026-12-02,Pão,-3.00"
+        self.run_import(coffee)
+        # Simula uma edição que deixa o café igual a outra linha do extrato.
+        edited = Transaction.objects.get()
+        edited.entries.update(amount="-3.00")
+        Transaction.objects.update(
+            description="Pão", total_amount="3.00", competence_date="2026-12-02"
+        )
+        again = self.run_import(coffee, bread)
+        self.assertEqual((again.rows_count, again.skipped_count), (1, 1))
+        again = self.run_import(coffee, bread)
+        self.assertEqual((again.rows_count, again.skipped_count), (0, 2))
+
+    def test_manual_transaction_matched_once_stays_linked(self):
+        record_income_or_expense(
+            family_id=self.family_id,
+            tx_type="EXPENSE",
+            account_id=self.account_id,
+            description="Café",
+            total_amount=Decimal("5.00"),
+            competence_date=date(2026, 12, 1),
+            created_by_member_id=uuid.uuid4(),
+            splits=[SplitInput(self.category.id, Decimal("5.00"))],
+        )
+        coffee = "2026-12-01,Café,-5.00"
+        self.assertEqual(self.run_import(coffee).skipped_count, 1)
+        Transaction.objects.update(description="Café da manhã")
+        self.assertEqual(self.run_import(coffee).rows_count, 0)

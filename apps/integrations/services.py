@@ -12,7 +12,9 @@ from apps.ledger.models import Transaction
 from apps.ledger.money import parse_amount
 from apps.ledger.services import (
     SplitInput,
-    count_matching_entries,
+    build_import_key,
+    find_recorded_rows,
+    link_to_imported_row,
     record_income_or_expense,
 )
 from .models import BankStatementImport, ImportRule
@@ -54,7 +56,7 @@ def import_csv_statement(
 
     rows_count = 0
     skipped_count = 0
-    already_recorded: dict[tuple, int] = {}
+    already_recorded: dict[str, list[UUID]] = {}
 
     for row in reader:
         try:
@@ -71,16 +73,17 @@ def import_csv_statement(
         if raw_amount == Decimal("0.00"):
             continue
 
-        key = (tx_date, description, raw_amount)
+        statement_row = {
+            "account_id": account_id,
+            "competence_date": tx_date,
+            "description": description,
+            "amount": raw_amount,
+        }
+        key = build_import_key(**statement_row)
         if key not in already_recorded:
-            already_recorded[key] = count_matching_entries(
-                account_id=account_id,
-                competence_date=tx_date,
-                description=description,
-                amount=raw_amount,
-            )
-        if already_recorded[key] > 0:
-            already_recorded[key] -= 1
+            already_recorded[key] = find_recorded_rows(**statement_row)
+        if already_recorded[key]:
+            link_to_imported_row(already_recorded[key].pop(), key)
             skipped_count += 1
             continue
 
@@ -106,6 +109,7 @@ def import_csv_statement(
             cash_date=tx_date,
             created_by_member_id=created_by_member_id,
             splits=[SplitInput(category_id=category_id, amount=abs_amount)],
+            import_key=key,
         )
         rows_count += 1
 

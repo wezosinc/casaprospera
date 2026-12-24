@@ -32,7 +32,7 @@ O `docker compose` lê essas variáveis do `.env` na pasta do projeto no servido
 
 ## Docker e PostgreSQL
 
-Em container, a aplicação roda com Gunicorn, e o WhiteNoise serve os arquivos estáticos.
+Em container, a aplicação roda com Gunicorn, e o WhiteNoise serve os arquivos estáticos. O processo usa o usuário `app` (UID 10001), sem privilégios e sem permissão para alterar o código.
 
 
 O projeto utiliza `Dockerfile` + `docker-compose.yml` com:

@@ -24,6 +24,10 @@ services:
         condition: service_healthy
     ports:
       - "8050:8000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       DEBUG: ${DEBUG:-0}
       SECRET_KEY: ${SECRET_KEY:?defina SECRET_KEY no arquivo .env do servidor}

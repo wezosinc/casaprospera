@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.1 /uv /usr/local/bin/uv
 
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
@@ -15,6 +15,10 @@ COPY . .
 
 # DEBUG=1 vale só para este comando: a SECRET_KEY não existe durante o build.
 RUN DEBUG=1 python manage.py collectstatic --noinput
+
+# A aplicação roda sem privilégios; o código pertence ao root e é só leitura.
+RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin app
+USER app
 
 EXPOSE 8000
 

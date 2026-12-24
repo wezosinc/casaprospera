@@ -1,5 +1,6 @@
 from functools import wraps
 
+from django.conf import settings
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from ninja import NinjaAPI
@@ -29,7 +30,7 @@ def restrict_docs(view):
 
 api = NinjaAPI(
     title="weFinanceiro API",
-    version="0.1.0",
+    version=settings.APP_VERSION or "desconhecida",
     description="API do Sistema de Gestão Financeira Pessoal e Familiar",
     auth=django_auth,
     docs_decorator=restrict_docs,

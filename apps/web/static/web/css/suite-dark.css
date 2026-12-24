@@ -23,9 +23,21 @@ body.l-home {
   font-family: system-ui, -apple-system, sans-serif;
   min-height: 100vh;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 1rem;
   padding: 1.5rem;
+}
+
+.c-footer {
+  font-size: 0.8rem;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.l-dashboard .c-footer {
+  padding: 0 1.5rem 1.5rem;
 }
 
 .c-home-card {

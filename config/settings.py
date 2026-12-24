@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
+import tomllib
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -27,6 +28,22 @@ def env_bool(name: str, default: bool = False) -> bool:
 def env_list(name: str, default: str = "") -> list[str]:
     return [v.strip() for v in os.environ.get(name, default).split(",") if v.strip()]
 
+
+def read_version() -> str:
+    """Versão técnica, lida do pyproject.toml; vazia se ele não puder ser lido.
+
+    O projeto não é instalado como pacote na imagem Docker, só copiado.
+    """
+    try:
+        with open(BASE_DIR / "pyproject.toml", "rb") as file:
+            return str(tomllib.load(file)["project"]["version"])
+    except (OSError, KeyError, ValueError):
+        return ""
+
+
+# A edição (ano) é escolhida à mão: não muda sozinha com a data.
+APP_EDITION = "27"
+APP_VERSION = read_version()
 
 # Desligado por padrão: em desenvolvimento, defina DEBUG=1.
 DEBUG = env_bool("DEBUG")
@@ -97,6 +114,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "apps.web.context_processors.discussions",
+                "apps.web.context_processors.app_version",
                 "apps.web.context_processors.family_menu",
             ],
         },

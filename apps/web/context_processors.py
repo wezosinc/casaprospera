@@ -25,3 +25,11 @@ def family_menu(request):
         }
 
     return {"family_menu": build}
+
+
+def app_version(request):
+    """Edição e versão técnica mostradas no rodapé."""
+    return {
+        "app_edition": settings.APP_EDITION,
+        "app_version": settings.APP_VERSION,
+    }

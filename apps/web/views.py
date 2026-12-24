@@ -30,12 +30,14 @@ from apps.governance.registration import (
     send_confirmation,
 )
 from apps.governance.services import (
+    accept_invitation,
     can_write,
+    create_invitation,
     ensure_invitation_for,
+    get_current_family,
     require_admin,
     require_member,
     require_writer,
-    validate_role,
 )
 from apps.ledger.models import CreditCardStatement, Transaction
 from apps.ledger.money import parse_amount
@@ -139,7 +141,7 @@ def resend_confirmation_view(request):
 def dashboard(request):
     """Dashboard principal com as 6 visões gerenciais do weFinanceiro."""
     families = Family.objects.filter(members__user=request.user).distinct()
-    selected_family = families.first()
+    selected_family = get_current_family(request.user)
 
     context = {
         "families": families,
@@ -252,21 +254,17 @@ def familia_view(request):
                 message = f"Núcleo '{fam.name}' criado com sucesso."
         elif action == "invite_member":
             family_id = request.POST.get("family_id")
-            email = (request.POST.get("email") or "").strip().lower()
-            role = request.POST.get("role", FamilyMember.Role.MEMBER)
             fam = require_admin(request.user, family_id).family
             try:
-                validate_role(role)
-            except ValidationError as exc:
-                error = exc.messages[0]
-            if email and not error:
-                inv = FamilyInvitation.objects.create(
-                    family=fam,
-                    email=email,
-                    role=role,
+                inv = create_invitation(
+                    family_id=fam.id,
+                    email=request.POST.get("email"),
+                    role=request.POST.get("role", FamilyMember.Role.MEMBER),
                     invited_by=request.user,
                 )
                 message = f"Convite criado! Link: /app/convite/{inv.token}/"
+            except ValidationError as exc:
+                error = exc.messages[0]
 
     families = Family.objects.filter(members__user=request.user).distinct()
     admin_families = Family.objects.filter(
@@ -291,21 +289,17 @@ def familia_view(request):
 
 @login_required(login_url="/app/login/")
 def accept_invite_view(request, token):
-    """Aceita um convite para participar de um núcleo financeiro."""
-    inv = get_object_or_404(FamilyInvitation, token=token, accepted_at__isnull=True)
-    ensure_invitation_for(request.user, inv)
-    with transaction.atomic():
-        FamilyMember.objects.get_or_create(
-            family=inv.family,
-            user=request.user,
-            defaults={
-                "role": inv.role,
-                "display_name": request.user.first_name or request.user.username,
-            },
-        )
-        inv.accepted_at = timezone.now()
-        inv.save(update_fields=["accepted_at"])
-    return redirect("web:app_dashboard")
+    """Mostra o convite; a pessoa só entra no núcleo ao confirmar."""
+    if request.method == "POST":
+        accept_invitation(user=request.user, token=token)
+        return redirect("web:app_dashboard")
+    invitation = get_object_or_404(
+        FamilyInvitation.objects.select_related("family", "invited_by"),
+        token=token,
+        accepted_at__isnull=True,
+    )
+    ensure_invitation_for(request.user, invitation)
+    return render(request, "web/convite.html", {"invitation": invitation})
 
 
 def _parse_date(raw) -> date:
@@ -381,7 +375,7 @@ def _pay_statement(family, member, post) -> str:
 @login_required(login_url="/app/login/")
 def accounts_view(request):
     """Contas, cartões e faturas a pagar no /app/."""
-    family = Family.objects.filter(members__user=request.user).first()
+    family = get_current_family(request.user)
     if not family:
         return redirect("web:app_family")
     member = require_member(request.user, family.id)
@@ -443,7 +437,7 @@ def accounts_view(request):
 @login_required(login_url="/app/login/")
 def categories_view(request):
     """CRUD de Grupos e Categorias no /app/."""
-    family = Family.objects.filter(members__user=request.user).first()
+    family = get_current_family(request.user)
     if not family:
         return redirect("web:app_family")
     member = require_member(request.user, family.id)
@@ -534,7 +528,7 @@ def _create_transaction(family, member, post) -> str:
 @login_required(login_url="/app/login/")
 def transactions_view(request):
     """CRUD de Lançamentos (Receitas e Despesas) no /app/."""
-    family = Family.objects.filter(members__user=request.user).first()
+    family = get_current_family(request.user)
     if not family:
         return redirect("web:app_family")
     member = require_member(request.user, family.id)

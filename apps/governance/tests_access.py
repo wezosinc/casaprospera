@@ -180,16 +180,33 @@ class ApiAccessTests(AccessTestCase):
                 self.assertEqual(res.status_code, 400)
         self.assertFalse(Transaction.objects.exists())
 
-    def test_only_admin_adds_members(self):
+    def test_only_admin_invites_and_nobody_joins_without_accepting(self):
         path = f"/governance/families/{self.family.id}/members"
         new = get_user_model().objects.create_user(username="novo@example.com")
-        data = {"user_id": new.id, "display_name": "Novo", "role": "MEMBER"}
+        data = {"email": "Novo@example.com", "role": "MEMBER"}
         for user, status in ((self.stranger, 404), (self.viewer, 403), (self.member, 403)):
             self.client.force_login(user)
             self.assertEqual(self.post(path, data).status_code, status)
         self.client.force_login(self.admin)
-        self.assertEqual(self.post(path, {**data, "role": "X"}).status_code, 400)
-        self.assertEqual(self.post(path, data).status_code, 201)
+        for bad in ({"role": "X"}, {"email": "x"}):
+            self.assertEqual(self.post(path, {**data, **bad}).status_code, 400)
+        res = self.post(path, data)
+        self.assertEqual(res.status_code, 201)
+        self.assertFalse(new.family_memberships.exists())
+
+        # A resposta não revela se o e-mail tem conta.
+        unknown = self.post(path, {**data, "email": "ninguem@example.com"})
+        self.assertEqual(unknown.status_code, 201)
+        self.assertEqual(unknown.json().keys(), res.json().keys())
+        # A inclusão direta por id de usuário deixou de existir.
+        res = self.post(path, {"user_id": new.id, "display_name": "Novo"})
+        self.assertEqual(res.status_code, 422)
+        self.assertFalse(new.family_memberships.exists())
+
+        token = FamilyInvitation.objects.get(email="novo@example.com").token
+        self.client.force_login(new)
+        self.client.post(f"/app/convite/{token}/")
+        self.assertEqual(new.family_memberships.get().role, Role.MEMBER)
 
 
 class WebAccessTests(AccessTestCase):
@@ -274,11 +291,30 @@ class WebAccessTests(AccessTestCase):
         path = f"/app/convite/{invitation.token}/"
 
         self.client.force_login(self.stranger)
-        self.assertContains(
-            self.client.get(path), "enviado para outro e-mail", status_code=403
-        )
+        for method in (self.client.get, self.client.post):
+            self.assertContains(
+                method(path), "enviado para outro e-mail", status_code=403
+            )
         self.assertFalse(self.family.members.filter(user=self.stranger).exists())
 
         self.client.force_login(guest)
-        self.assertRedirects(self.client.get(path), "/app/")
+        # Abrir o link não basta: é preciso confirmar.
+        self.assertContains(self.client.get(path), "Aceitar convite")
+        self.assertFalse(self.family.members.filter(user=guest).exists())
+        self.assertRedirects(self.client.post(path), "/app/")
         self.assertTrue(self.family.members.filter(user=guest).exists())
+        self.assertEqual(self.client.post(path).status_code, 404)
+
+    def test_joining_another_family_keeps_the_current_one(self):
+        for index in range(5):
+            family = Family.objects.create(name=f"Nova {index}")
+            FamilyMember.objects.create(
+                family=family, user=self.member, role=Role.ADMIN, display_name="x"
+            )
+        self.client.force_login(self.member)
+        self.client.post(
+            "/app/contas/",
+            {"action": "create_account", "name": "Minha", "type": "CHECKING"},
+        )
+        self.assertEqual(Account.objects.get(name="Minha").family_id, self.family.id)
+        self.assertContains(self.client.get("/app/"), f"<h2>{self.family.name}</h2>")

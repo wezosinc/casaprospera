@@ -33,7 +33,7 @@ class WebAppTests(TestCase):
         inv = FamilyInvitation.objects.get(family=fam, email="guest@example.com")
 
         self.client.force_login(guest)
-        res = self.client.get(f"/app/convite/{inv.token}/")
+        res = self.client.post(f"/app/convite/{inv.token}/")
         self.assertRedirects(res, "/app/")
         self.assertTrue(
             FamilyMember.objects.filter(family=fam, user=guest).exists()

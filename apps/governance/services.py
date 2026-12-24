@@ -6,12 +6,16 @@ import uuid
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 
 from .models import (
     AnonymizationLog,
+    Family,
     FamilyInvitation,
     FamilyMember,
     PendingRegistration,
@@ -25,6 +29,21 @@ WRITE_ROLES = frozenset({FamilyMember.Role.ADMIN, FamilyMember.Role.MEMBER})
 def can_write(member: FamilyMember) -> bool:
     """Indica se o papel do membro permite alterar dados do núcleo."""
     return member.role in WRITE_ROLES
+
+
+def get_current_family(user) -> Family | None:
+    """Família usada nas páginas: a mais antiga em que o usuário entrou.
+
+    A ordem fixa impede que aceitar outro convite mude, sem aviso, onde os dados
+    da pessoa são lançados.
+    """
+    member = (
+        FamilyMember.objects.filter(user=user)
+        .select_related("family")
+        .order_by("created_at", "id")
+        .first()
+    )
+    return member.family if member else None
 
 
 def require_member(user, family_id: uuid.UUID) -> FamilyMember:
@@ -79,6 +98,45 @@ def ensure_invitation_for(user, invitation: FamilyInvitation) -> None:
     invited = invitation.email.strip().lower()
     if invited not in {user.email.strip().lower(), user.get_username().strip().lower()}:
         raise PermissionDenied("Este convite foi enviado para outro e-mail.")
+
+
+def create_invitation(
+    *, family_id: uuid.UUID, email: str, role: str, invited_by
+) -> FamilyInvitation:
+    """Convida alguém para a família. A pessoa só entra depois de aceitar."""
+    email = (email or "").strip().lower()
+    try:
+        validate_email(email)
+    except ValidationError as exc:
+        raise ValidationError("Informe um e-mail válido.") from exc
+    return FamilyInvitation.objects.create(
+        family_id=family_id,
+        email=email,
+        role=validate_role(role),
+        invited_by=invited_by,
+    )
+
+
+@transaction.atomic
+def accept_invitation(*, user, token: uuid.UUID) -> FamilyMember:
+    """Aceita um convite pendente enviado para o e-mail do próprio usuário."""
+    invitation = get_object_or_404(
+        FamilyInvitation.objects.select_for_update(),
+        token=token,
+        accepted_at__isnull=True,
+    )
+    ensure_invitation_for(user, invitation)
+    member, _ = FamilyMember.objects.get_or_create(
+        family_id=invitation.family_id,
+        user=user,
+        defaults={
+            "role": invitation.role,
+            "display_name": user.first_name or user.username,
+        },
+    )
+    invitation.accepted_at = timezone.now()
+    invitation.save(update_fields=["accepted_at"])
+    return member
 
 
 def pseudonymize_id(entity_type: str, identifier: object) -> str:

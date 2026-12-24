@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
 from .models import Family, FamilyMember
-from .services import anonymize_user, require_admin, validate_role
+from .services import anonymize_user, create_invitation, require_admin
 
 router = Router(tags=["Governance"])
 
@@ -20,10 +20,17 @@ class FamilyOut(Schema):
     name: str
 
 
-class MemberIn(Schema):
-    user_id: int
-    display_name: str
+class InvitationIn(Schema):
+    email: str
     role: str = FamilyMember.Role.MEMBER
+
+
+class InvitationOut(Schema):
+    id: UUID
+    family_id: UUID
+    email: str
+    role: str
+    token: UUID
 
 
 class MemberOut(Schema):
@@ -51,16 +58,16 @@ def list_families(request):
     return Family.objects.filter(members__user=request.user).distinct()
 
 
-@router.post("/families/{family_id}/members", response={201: MemberOut})
-def add_member(request, family_id: UUID, payload: MemberIn):
+@router.post("/families/{family_id}/members", response={201: InvitationOut})
+def invite_member(request, family_id: UUID, payload: InvitationIn):
+    """Convida por e-mail; ninguém entra na família sem aceitar o convite."""
     require_admin(request.user, family_id)
-    member = FamilyMember.objects.create(
+    return 201, create_invitation(
         family_id=family_id,
-        user_id=payload.user_id,
-        display_name=payload.display_name,
-        role=validate_role(payload.role),
+        email=payload.email,
+        role=payload.role,
+        invited_by=request.user,
     )
-    return 201, member
 
 
 @router.get("/families/{family_id}/members", response=list[MemberOut])

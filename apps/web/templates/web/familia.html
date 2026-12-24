@@ -71,6 +71,16 @@
 
   <section class="c-panel">
     <h3>Meus Núcleos e Convites Pendentes</h3>
+    {% with menu=family_menu %}
+    <ul class="c-list">
+      {% for m in menu.members %}
+        <li>
+          <span><strong>{{ m.family.name }}</strong> <span class="text-muted">({{ m.get_role_display }})</span></span>
+          {% if m.family_id == menu.current.family_id %}<span class="text-pos">Atual</span>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    {% endwith %}
     <ul class="c-list">
       {% for inv in invitations %}
         <li>

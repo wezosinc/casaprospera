@@ -27,6 +27,7 @@
       <h3>Nova Conta</h3>
       <form method="post" class="c-form">
         {% csrf_token %}
+        <input type="hidden" name="family_id" value="{{ family.id }}" />
         <input type="hidden" name="action" value="create_account" />
         <div class="c-form-group">
           <label for="id_name">Nome</label>
@@ -73,6 +74,7 @@
               <strong>R$ {{ acc.current_balance }}</strong>
               {% if can_write %}<form method="post" style="display:inline;">
                 {% csrf_token %}
+                <input type="hidden" name="family_id" value="{{ family.id }}" />
                 <input type="hidden" name="action" value="delete_account" />
                 <input type="hidden" name="account_id" value="{{ acc.id }}" />
                 <button type="submit" class="text-neg" style="background:none;border:none;cursor:pointer;font-size:0.8rem;">Remover</button>
@@ -93,6 +95,7 @@
     <p class="text-muted">Informe o fechamento e o vencimento para lançar compras neste cartão.</p>
     <form method="post" class="c-form">
       {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
       <input type="hidden" name="action" value="configure_card" />
       <input type="hidden" name="account_id" value="{{ card.id }}" />
       <div class="c-grid-2">
@@ -128,6 +131,7 @@
           {% if can_write and payment_accounts %}
           <form method="post" style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center;">
             {% csrf_token %}
+            <input type="hidden" name="family_id" value="{{ family.id }}" />
             <input type="hidden" name="action" value="pay_statement" />
             <input type="hidden" name="statement_id" value="{{ st.id }}" />
             <select name="from_account_id" class="c-input" style="width:auto;" aria-label="Conta que paga" required>

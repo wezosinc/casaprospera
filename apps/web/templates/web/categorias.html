@@ -16,6 +16,9 @@
   {% if message %}
     <div class="c-panel" style="border-color: #10b981; color: #a7f3d0;">{{ message }}</div>
   {% endif %}
+  {% if error %}
+    <div class="c-alert">{{ error }}</div>
+  {% endif %}
 
   <div class="c-grid-2">
     {% if can_write %}
@@ -23,6 +26,7 @@
       <h3>Novo Grupo</h3>
       <form method="post" class="c-form">
         {% csrf_token %}
+        <input type="hidden" name="family_id" value="{{ family.id }}" />
         <input type="hidden" name="action" value="create_group" />
         <div class="c-form-group">
           <label for="id_group_name">Nome do grupo</label>
@@ -46,6 +50,7 @@
       {% if groups %}
         <form method="post" class="c-form">
           {% csrf_token %}
+          <input type="hidden" name="family_id" value="{{ family.id }}" />
           <input type="hidden" name="action" value="create_category" />
           <div class="c-form-group">
             <label for="id_group_id">Grupo</label>
@@ -76,6 +81,7 @@
           <span>{{ cat.group.name }} &gt; <strong>{{ cat.name }}</strong> <span class="text-muted">({{ cat.group.get_dimension_display }})</span></span>
           {% if can_write %}<form method="post" style="display:inline;">
             {% csrf_token %}
+            <input type="hidden" name="family_id" value="{{ family.id }}" />
             <input type="hidden" name="action" value="delete_category" />
             <input type="hidden" name="category_id" value="{{ cat.id }}" />
             <button type="submit" class="text-neg" style="background:none;border:none;cursor:pointer;font-size:0.8rem;">Remover</button>

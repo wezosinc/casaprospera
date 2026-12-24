@@ -11,12 +11,15 @@ from apps.governance.models import Family, FamilyMember
 from apps.ledger.models import CreditCardStatement, InstallmentPlan, Transaction
 from apps.ledger.services import get_settled_entries_sum
 from apps.wealth.services import get_net_worth_summary
+from apps.web.testing import FamilyFormClient
 
 ACCOUNTS = "/app/contas/"
 TRANSACTIONS = "/app/lancamentos/"
 
 
 class CardTestCase(TestCase):
+    client_class = FamilyFormClient
+
     def setUp(self):
         self.family = Family.objects.create(name="Casa")
         self.user = self.add_member(self.family, "dona", FamilyMember.Role.ADMIN)

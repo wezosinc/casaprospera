@@ -13,6 +13,7 @@ from .views import (
     plataforma_dashboard,
     register_view,
     resend_confirmation_view,
+    select_family_view,
     suite_hub,
     transactions_view,
 )
@@ -44,6 +45,7 @@ urlpatterns = [
     path("app/categorias/", categories_view, name="app_categories"),
     path("app/lancamentos/", transactions_view, name="app_transactions"),
     path("app/familia/", familia_view, name="app_family"),
+    path("app/familia/trocar/", select_family_view, name="app_select_family"),
     path("app/convite/<uuid:token>/", accept_invite_view, name="app_accept_invite"),
     path("app/logout/", LogoutView.as_view(next_page="web:suite"), name="app_logout"),
     # Portal 2: Gestor / Consultor

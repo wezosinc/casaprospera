@@ -1,15 +1,19 @@
 from datetime import date
 from decimal import Decimal
 
+from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q, Sum
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
 
 from apps.accounts.models import Account
 from apps.accounts.services import (
@@ -40,6 +44,7 @@ from apps.governance.services import (
     require_admin,
     require_member,
     require_writer,
+    select_family,
 )
 from apps.ledger.models import CreditCardStatement, Transaction
 from apps.ledger.money import parse_amount
@@ -146,11 +151,9 @@ def resend_confirmation_view(request):
 @login_required(login_url="/app/login/")
 def dashboard(request):
     """Dashboard principal com as 6 visões gerenciais do weFinanceiro."""
-    families = Family.objects.filter(members__user=request.user).distinct()
     selected_family = get_current_family(request.user)
 
     context = {
-        "families": families,
         "family": selected_family,
         "today": timezone.localdate(),
     }
@@ -257,7 +260,10 @@ def familia_view(request):
                         role=FamilyMember.Role.ADMIN,
                         display_name=request.user.first_name or request.user.username,
                     )
-                message = f"Núcleo '{fam.name}' criado com sucesso."
+                message = (
+                    f"Núcleo '{fam.name}' criado com sucesso. "
+                    "Para usá-lo, escolha-o no menu e clique em Trocar."
+                )
         elif action == "invite_member":
             family_id = request.POST.get("family_id")
             fam = require_admin(request.user, family_id).family
@@ -305,7 +311,11 @@ def familia_view(request):
 def accept_invite_view(request, token):
     """Mostra o convite; a pessoa só entra no núcleo ao confirmar."""
     if request.method == "POST":
-        accept_invitation(user=request.user, token=token)
+        member = accept_invitation(user=request.user, token=token)
+        messages.success(
+            request,
+            f"Convite aceito. Você está agora no núcleo '{member.family.name}'.",
+        )
         return redirect("web:app_dashboard")
     invitation = get_object_or_404(
         FamilyInvitation.objects.select_related("family", "invited_by"),
@@ -314,6 +324,33 @@ def accept_invite_view(request, token):
     )
     ensure_invitation_for(request.user, invitation)
     return render(request, "web/convite.html", {"invitation": invitation})
+
+
+@require_POST
+@login_required(login_url="/app/login/")
+def select_family_view(request):
+    """Troca a família atual e volta para a página em que a pessoa estava."""
+    try:
+        select_family(request.user, request.POST.get("family_id"))
+    except ValidationError as exc:
+        raise Http404("Família não encontrada.") from exc
+    target = request.POST.get("next") or ""
+    if url_has_allowed_host_and_scheme(
+        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return redirect(target)
+    return redirect("web:app_dashboard")
+
+
+STALE_FORM = "Você trocou de família em outra aba. Confira e envie novamente."
+
+
+def _is_stale_form(request, family) -> bool:
+    """Indica se o formulário foi aberto quando a família atual era outra.
+
+    Serve só para evitar enganos: a permissão é sempre conferida na família atual.
+    """
+    return request.POST.get("family_id") != str(family.id)
 
 
 def _parse_date(raw) -> date:
@@ -396,7 +433,9 @@ def accounts_view(request):
 
     message = None
     error = None
-    if request.method == "POST":
+    if request.method == "POST" and _is_stale_form(request, family):
+        error = STALE_FORM
+    elif request.method == "POST":
         require_writer(request.user, family.id)
         action = request.POST.get("action")
         try:
@@ -434,6 +473,7 @@ def accounts_view(request):
         request,
         "web/contas.html",
         {
+            "family": family,
             "accounts": accounts,
             "unconfigured_cards": active_accounts.filter(
                 is_card, credit_card_config__isnull=True
@@ -457,7 +497,10 @@ def categories_view(request):
     member = require_member(request.user, family.id)
 
     message = None
-    if request.method == "POST":
+    error = None
+    if request.method == "POST" and _is_stale_form(request, family):
+        error = STALE_FORM
+    elif request.method == "POST":
         require_writer(request.user, family.id)
         action = request.POST.get("action")
         if action == "create_group":
@@ -494,7 +537,9 @@ def categories_view(request):
         {
             "groups": groups,
             "categories": categories,
+            "family": family,
             "message": message,
+            "error": error,
             "can_write": can_write(member),
         },
     )
@@ -550,7 +595,9 @@ def transactions_view(request):
     message = None
     error = None
 
-    if request.method == "POST":
+    if request.method == "POST" and _is_stale_form(request, family):
+        error = STALE_FORM
+    elif request.method == "POST":
         require_writer(request.user, family.id)
         action = request.POST.get("action")
         if action == "create_tx":
@@ -580,6 +627,7 @@ def transactions_view(request):
         request,
         "web/lancamentos.html",
         {
+            "family": family,
             "accounts": accounts,
             "categories": categories,
             "transactions": transactions,

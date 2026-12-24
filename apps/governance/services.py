@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -36,19 +36,31 @@ def can_open_api_docs(user) -> bool:
     return settings.DEBUG or (user.is_active and user.is_staff)
 
 
-def get_current_family(user) -> Family | None:
-    """Família usada nas páginas: a mais antiga em que o usuário entrou.
+def list_memberships(user) -> list[FamilyMember]:
+    """Vínculos do usuário; o primeiro é o da família atual nas páginas.
 
-    A ordem fixa impede que aceitar outro convite mude, sem aviso, onde os dados
-    da pessoa são lançados.
+    Vale a última família escolhida e, sem escolha, a mais antiga. A ordem é fixa
+    para os dados nunca irem, sem aviso, para outra família.
     """
-    member = (
+    return list(
         FamilyMember.objects.filter(user=user)
         .select_related("family")
-        .order_by("created_at", "id")
-        .first()
+        .order_by(F("last_selected_at").desc(nulls_last=True), "created_at", "id")
     )
-    return member.family if member else None
+
+
+def get_current_family(user) -> Family | None:
+    """Família cujos dados aparecem nas páginas."""
+    memberships = list_memberships(user)
+    return memberships[0].family if memberships else None
+
+
+def select_family(user, family_id: uuid.UUID) -> FamilyMember:
+    """Torna atual uma família da qual o usuário participa."""
+    member = require_member(user, family_id)
+    member.last_selected_at = timezone.now()
+    member.save(update_fields=["last_selected_at"])
+    return member
 
 
 def require_member(user, family_id: uuid.UUID) -> FamilyMember:
@@ -140,7 +152,7 @@ def cancel_invitation(*, user, invitation_id: uuid.UUID) -> None:
 
 @transaction.atomic
 def accept_invitation(*, user, token: uuid.UUID) -> FamilyMember:
-    """Aceita um convite pendente enviado para o e-mail do próprio usuário."""
+    """Aceita um convite enviado para o próprio usuário e abre a nova família."""
     invitation = get_object_or_404(
         FamilyInvitation.objects.select_for_update(),
         token=token,
@@ -157,7 +169,7 @@ def accept_invitation(*, user, token: uuid.UUID) -> FamilyMember:
     )
     invitation.accepted_at = timezone.now()
     invitation.save(update_fields=["accepted_at"])
-    return member
+    return select_family(user, member.family_id)
 
 
 def pseudonymize_id(entity_type: str, identifier: object) -> str:

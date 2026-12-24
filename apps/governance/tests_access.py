@@ -11,6 +11,7 @@ from apps.catalog.models import Category, CategoryGroup
 from apps.governance.models import Family, FamilyInvitation, FamilyMember
 from apps.ledger.models import Transaction
 from apps.ledger.services import get_or_create_statement_for_date
+from apps.web.testing import FamilyFormClient
 
 Role = FamilyMember.Role
 
@@ -232,6 +233,8 @@ class ApiAccessTests(AccessTestCase):
 
 
 class WebAccessTests(AccessTestCase):
+    client_class = FamilyFormClient
+
     def tx_data(self, **changes):
         return {
             "action": "create_tx",

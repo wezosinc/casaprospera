@@ -43,6 +43,11 @@ class FamilyMember(models.Model):
     role = models.CharField(max_length=16, choices=Role.choices, default=Role.MEMBER)
     display_name = models.CharField(max_length=120)
     created_at = models.DateTimeField(auto_now_add=True)
+    last_selected_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Última vez em que a pessoa escolheu esta família nas páginas.",
+    )
 
     class Meta:
         verbose_name = "Membro da Família"

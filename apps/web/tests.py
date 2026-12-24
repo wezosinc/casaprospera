@@ -6,9 +6,12 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from apps.governance.models import Family, FamilyInvitation, FamilyMember
+from apps.web.testing import FamilyFormClient
 
 
 class WebAppTests(TestCase):
+    client_class = FamilyFormClient
+
     def test_create_family_and_accept_invite(self):
         User = get_user_model()
         owner = User.objects.create_user(username="owner@example.com", password="123")

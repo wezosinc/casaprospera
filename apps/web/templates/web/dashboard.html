@@ -13,6 +13,10 @@
 </header>
 
 <main class="l-dashboard-main">
+  {% for message in messages %}
+    <div class="c-panel" style="border-color: #10b981; color: #a7f3d0;">{{ message }}</div>
+  {% endfor %}
+
   {% if not family %}
     <section class="c-home-card" style="margin: 2rem auto;">
       <header class="c-home-card__header">

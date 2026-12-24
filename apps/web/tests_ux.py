@@ -9,7 +9,7 @@ from django.utils import timezone
 from apps.accounts.models import Account
 from apps.catalog.models import Category, CategoryGroup
 from apps.catalog.services import SUGGESTED_CATEGORIES
-from apps.governance.models import Family, FamilyMember
+from apps.governance.models import Family, FamilyInvitation, FamilyMember
 from apps.governance.services import create_family
 from apps.ledger.models import (
     CreditCardStatement,
@@ -551,3 +551,56 @@ class FirstStepsTests(TestCase):
         self.spend()
         Account.objects.update(is_active=False)
         self.assertEqual(self.states(), ["done", "current", "done"])
+
+
+class NoFamilyAndReadOnlyTests(TestCase):
+    def setUp(self):
+        create_user = get_user_model().objects.create_user
+        self.owner = create_user("dona@example.com", "dona@example.com")
+        self.user = create_user("ana@example.com", "ana@example.com")
+        self.client.force_login(self.user)
+
+    def invite(self, name, email="ana@example.com", **changes):
+        family = create_family(user=self.owner, name=name, display_name="Dona")
+        invitation = FamilyInvitation.objects.create(
+            family=family, email=email, role="VIEWER", invited_by=self.owner
+        )
+        FamilyInvitation.objects.filter(id=invitation.id).update(**changes)
+        return invitation
+
+    def test_only_own_valid_invitations_are_listed(self):
+        now = timezone.now()
+        mine = self.invite("Souza", email="Ana@Example.com")
+        self.invite("Alheia", email="outra@example.com")
+        self.invite("Expirada", created_at=now - timedelta(days=8))
+        self.invite("Aceita", accepted_at=now)
+        page = self.client.get("/app/")
+        self.assertContains(page, f"/app/convite/{mine.token}/")
+        for name in ("Alheia", "Expirada", "Aceita", "Admin"):
+            self.assertNotContains(page, name)
+
+    def test_blank_email_matches_nothing(self):
+        self.invite("Vazia", email="")
+        user = get_user_model().objects.create_user("sememail")
+        self.client.force_login(user)
+        self.assertEqual(self.client.get("/app/").context["my_invitations"], [])
+
+    def test_first_family_opens_the_dashboard(self):
+        self.assertNotContains(self.client.get("/app/"), "Convites para você")
+        page = self.client.post(
+            "/app/familia/",
+            {"action": "create_family", "family_name": "Minha"},
+            follow=True,
+        )
+        self.assertRedirects(page, "/app/")
+        self.assertContains(page, "Primeiros passos")
+
+    def test_viewer_is_told_about_read_only_access(self):
+        invitation = self.invite("Souza")
+        page = self.client.post(f"/app/convite/{invitation.token}/", follow=True)
+        self.assertContains(page, "Você tem acesso somente para visualizar")
+        self.assertNotContains(page, "Primeiros passos")
+        for path in ("/app/", ACCOUNTS, CATEGORIES, TRANSACTIONS, "/app/familia/"):
+            self.assertContains(self.client.get(path), "Somente leitura")
+        self.client.force_login(self.owner)
+        self.assertNotContains(self.client.get("/app/"), "Somente leitura")

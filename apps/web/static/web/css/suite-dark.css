@@ -249,6 +249,7 @@ body.l-dashboard {
 
 .c-family-menu {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   max-width: 100%;
@@ -399,6 +400,25 @@ body.l-dashboard {
 
 [hidden] {
   display: none !important;
+}
+
+.c-badge {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid #6b7280;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.c-button.is-inline {
+  width: auto;
+  padding: 0.5rem 0.9rem;
+  white-space: nowrap;
+}
+
+.c-form--first {
+  max-width: 420px;
+  margin-top: 1rem;
 }
 
 .c-fieldset {

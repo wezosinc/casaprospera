@@ -69,6 +69,13 @@
     </section>
   </div>
 
+  {% if my_invitations %}
+  <section class="c-panel">
+    <h3>Convites para você</h3>
+    {% include "web/_my_invitations.html" %}
+  </section>
+  {% endif %}
+
   <section class="c-panel">
     <h3>Meus Núcleos e Convites Pendentes</h3>
     {% with menu=family_menu %}

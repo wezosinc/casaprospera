@@ -17,20 +17,37 @@
   {% include "web/_messages.html" %}
 
   {% if not family %}
-    <section class="c-home-card" style="margin: 2rem auto;">
-      <header class="c-home-card__header">
-        <h1>Nenhuma família vinculada</h1>
-        <p class="c-home-card__tagline">Crie uma família no Admin ou via API para visualizar as 6 visões gerenciais.</p>
-      </header>
-      <a href="/admin/governance/family/add/" class="c-button is-block is-gradient">
-        Criar Família no Admin
-      </a>
+    <div class="c-dashboard-header">
+      <h2>Você ainda não participa de uma família</h2>
+    </div>
+    {% if my_invitations %}
+      <section class="c-panel">
+        <h3>Convites para você</h3>
+        {% include "web/_my_invitations.html" %}
+      </section>
+    {% endif %}
+    <section class="c-panel">
+      <h3>Criar uma família</h3>
+      <p class="text-muted">É o espaço das suas finanças. Pode ser só seu, e você convida outras pessoas quando quiser.</p>
+      <form method="post" action="{% url 'web:app_family' %}" class="c-form c-form--first">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_family" />
+        <div class="c-form-group">
+          <label for="id_family_name">Nome da família</label>
+          <input type="text" name="family_name" id="id_family_name" class="c-input" maxlength="120" placeholder="Ex.: Família Silva" required />
+        </div>
+        <button type="submit" class="c-button is-gradient">Criar família</button>
+      </form>
     </section>
   {% else %}
     <div class="c-dashboard-header">
       <h2>{{ family.name }}</h2>
       <span>Referência: {{ today|date:"m/Y" }}</span>
     </div>
+
+    {% if read_only_empty %}
+      <p class="c-panel">Ainda não há lançamentos nesta família. Você tem acesso somente para visualizar.</p>
+    {% endif %}
 
     {% if first_steps %}
       {% include "web/_first_steps.html" %}

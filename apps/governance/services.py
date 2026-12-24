@@ -9,6 +9,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import F, Q
+from django.db.models.functions import Lower
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -134,6 +135,19 @@ def ensure_invitation_for(user, invitation: FamilyInvitation) -> None:
         raise PermissionDenied(
             "Este convite expirou. Peça um novo a um administrador do núcleo."
         )
+
+
+def list_invitations_for(user) -> list[FamilyInvitation]:
+    """Convites válidos enviados para o usuário, do mais novo ao mais antigo."""
+    emails = {user.email.strip().lower(), user.get_username().strip().lower()} - {""}
+    invitations = (
+        FamilyInvitation.objects.annotate(invited=Lower("email"))
+        .filter(invited__in=emails, accepted_at__isnull=True)
+        .exclude(family__members__user=user)
+        .select_related("family", "invited_by")
+        .order_by("-created_at")
+    )
+    return [invitation for invitation in invitations if not invitation.is_expired]
 
 
 def create_invitation(

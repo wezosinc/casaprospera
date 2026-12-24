@@ -41,6 +41,7 @@ from apps.governance.services import (
     create_invitation,
     ensure_invitation_for,
     get_current_family,
+    list_invitations_for,
     require_admin,
     require_member,
     require_writer,
@@ -217,6 +218,9 @@ def dashboard(request):
 
     context = {
         "family": selected_family,
+        "my_invitations": []
+        if selected_family
+        else list_invitations_for(request.user),
         "today": timezone.localdate(),
     }
 
@@ -281,6 +285,7 @@ def dashboard(request):
         context.update(
             {
                 "first_steps": first_steps,
+                "read_only_empty": not can_write(member) and not has_transaction,
                 "has_data": bool(accounts_data) or has_transaction,
                 "accounts_data": accounts_data,
                 "cash_total": cash_total,
@@ -329,11 +334,15 @@ def familia_view(request):
         if action == "create_family":
             name = (request.POST.get("family_name") or "").strip()
             if name:
+                is_first = get_current_family(request.user) is None
                 fam = create_family(
                     user=request.user,
                     name=name,
                     display_name=request.user.first_name or request.user.username,
                 )
+                if is_first:
+                    messages.success(request, f"Família '{fam.name}' criada.")
+                    return redirect("web:app_dashboard")
                 message = (
                     f"Núcleo '{fam.name}' criado com sucesso. "
                     "Para usá-lo, escolha-o no menu e clique em Trocar."
@@ -375,6 +384,7 @@ def familia_view(request):
             "families": families,
             "admin_families": admin_families,
             "invitations": invitations,
+            "my_invitations": list_invitations_for(request.user),
             "message": message,
             "error": error,
         },

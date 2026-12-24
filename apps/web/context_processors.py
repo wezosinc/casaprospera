@@ -1,6 +1,6 @@
 from django.conf import settings
 
-from apps.governance.services import list_memberships
+from apps.governance.services import can_write, list_memberships
 
 
 def discussions(request):
@@ -20,6 +20,7 @@ def family_menu(request):
             return None
         return {
             "current": memberships[0],
+            "read_only": not can_write(memberships[0]),
             "members": sorted(memberships, key=lambda m: m.family.name.lower()),
         }
 

@@ -11,10 +11,10 @@
         {% endfor %}
       </select>
       <button type="submit">Trocar</button>
-      <span class="text-muted">{{ menu.current.get_role_display }}</span>
+      <span class="text-muted">{{ menu.current.get_role_display }}</span>{% if menu.read_only %} <span class="c-badge">Somente leitura</span>{% endif %}
     </form>
     {% else %}
-    <span class="c-family-menu"><strong>{{ menu.current.family.name }}</strong> <span class="text-muted">{{ menu.current.get_role_display }}</span></span>
+    <span class="c-family-menu"><strong>{{ menu.current.family.name }}</strong> <span class="text-muted">{{ menu.current.get_role_display }}</span>{% if menu.read_only %} <span class="c-badge">Somente leitura</span>{% endif %}</span>
     {% endif %}
   {% endif %}
   {% endwith %}

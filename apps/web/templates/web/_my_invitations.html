@@ -1,0 +1,8 @@
+<ul class="c-list">
+  {% for invitation in my_invitations %}
+    <li>
+      <span><strong>{{ invitation.family.name }}</strong> <span class="text-muted">(como {{ invitation.get_role_display }}, até {{ invitation.expires_at|date:"d/m/Y" }})</span></span>
+      <a href="{% url 'web:app_accept_invite' invitation.token %}" class="c-button is-secondary is-inline" aria-label="Ver convite de {{ invitation.family.name }}">Ver convite</a>
+    </li>
+  {% endfor %}
+</ul>

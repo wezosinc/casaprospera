@@ -135,11 +135,11 @@ def dashboard(request):
     context = {
         "families": families,
         "family": selected_family,
-        "today": date.today(),
+        "today": timezone.localdate(),
     }
 
     if selected_family:
-        today = date.today()
+        today = timezone.localdate()
         month_start = date(today.year, today.month, 1)
 
         # 1. Visão de Caixa
@@ -468,7 +468,7 @@ def transactions_view(request):
             "accounts": accounts,
             "categories": categories,
             "transactions": transactions,
-            "today": date.today(),
+            "today": timezone.localdate(),
             "can_write": can_write(member),
             "message": message,
             "error": error,

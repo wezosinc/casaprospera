@@ -1,3 +1,6 @@
+from datetime import datetime, timezone
+from unittest import mock
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -131,3 +134,24 @@ class WebAppTests(TestCase):
         self.assertFalse(Transaction.objects.exists())
         self.client.post("/app/lancamentos/", {**tx, "amount": "1.234,56"})
         self.assertEqual(str(Transaction.objects.get().total_amount), "1234.56")
+
+    def test_suggested_date_follows_sao_paulo_time(self):
+        from apps.accounts.models import Account
+        from apps.catalog.models import Category, CategoryGroup
+
+        user = get_user_model().objects.create_user(username="hora@example.com")
+        fam = Family.objects.create(name="Hora")
+        FamilyMember.objects.create(
+            family=fam, user=user, role=FamilyMember.Role.ADMIN, display_name="H"
+        )
+        Account.objects.create(family_id=fam.id, name="Conta", type="CHECKING")
+        group = CategoryGroup.objects.create(
+            family_id=fam.id, name="G", dimension="EXPENSE"
+        )
+        Category.objects.create(group=group, name="C")
+
+        late_evening = datetime(2026, 12, 25, 1, 0, tzinfo=timezone.utc)
+        with mock.patch("django.utils.timezone.now", return_value=late_evening):
+            self.client.force_login(user)
+            res = self.client.get("/app/lancamentos/")
+        self.assertContains(res, 'value="2026-12-24"')

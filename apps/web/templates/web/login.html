@@ -10,7 +10,7 @@
   </header>
 
   {% if form.errors %}
-    <div class="c-alert">Usuário ou senha inválidos.</div>
+    <div class="c-alert" role="alert">{{ form.non_field_errors.0|default:"Usuário ou senha inválidos." }}</div>
   {% endif %}
 
   <form method="post" class="c-form">

@@ -2,6 +2,8 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 from django.views.generic import RedirectView
 
+from apps.governance.forms import LoginForm
+
 from .views import (
     accept_invite_view,
     accounts_view,
@@ -33,6 +35,7 @@ urlpatterns = [
         "app/login/",
         LoginView.as_view(
             template_name="web/login.html",
+            authentication_form=LoginForm,
             next_page="web:app_dashboard",
             extra_context={"portal_subtitle": "Portal Financeiro"},
         ),
@@ -78,6 +81,7 @@ urlpatterns = [
         "gestor/login/",
         LoginView.as_view(
             template_name="web/login.html",
+            authentication_form=LoginForm,
             next_page="web:gestor_dashboard",
             extra_context={"portal_subtitle": "Portal do Gestor"},
         ),

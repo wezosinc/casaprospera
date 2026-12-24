@@ -25,6 +25,7 @@ from apps.accounts.services import (
 from apps.catalog.models import Category, CategoryGroup
 from apps.catalog.services import create_suggested_categories
 from apps.governance.models import Family, FamilyInvitation, FamilyMember
+from apps.governance.login_limit import start_attempt
 from apps.governance.registration import (
     InvalidLinkError,
     confirm_registration,
@@ -133,7 +134,10 @@ def confirm_view(request, uidb64, token):
     """Confirma o e-mail. Abrir o link não altera nada; a ativação exige a senha."""
     error = None
     try:
+        user = get_user_for_link(uidb64, token)
         if request.method == "POST":
+            # Fora da transação abaixo, para o erro continuar contado.
+            attempt = start_attempt(request, user.get_username())
             with transaction.atomic():
                 user = confirm_registration(
                     uidb64=uidb64,
@@ -141,13 +145,13 @@ def confirm_view(request, uidb64, token):
                     password=request.POST.get("password") or "",
                 )
                 login(request, user)
+            attempt.succeeded()
             # O e-mail acabou de ser confirmado: mostra o convite que espera por ele,
             # mesmo que o link tenha sido aberto em outro navegador.
             invitations = list_invitations_for(user)
             if invitations:
                 return redirect("web:app_accept_invite", token=invitations[0].token)
             return redirect("web:app_dashboard")
-        get_user_for_link(uidb64, token)
     except InvalidLinkError as exc:
         return render(
             request,

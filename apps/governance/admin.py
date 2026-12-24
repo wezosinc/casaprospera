@@ -1,6 +1,9 @@
 from django.contrib import admin
 
+from .forms import AdminLoginForm
 from .models import Family, FamilyMember
+
+admin.site.login_form = AdminLoginForm
 
 
 class FamilyMemberInline(admin.TabularInline):

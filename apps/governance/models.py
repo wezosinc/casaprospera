@@ -130,6 +130,18 @@ class PendingRegistration(models.Model):
         return f"Cadastro pendente user={self.user_id}"
 
 
+class LoginAttempt(models.Model):
+    """Contagem de senhas erradas, sem guardar o usuário nem o IP."""
+
+    key = models.CharField(max_length=64, unique=True)
+    failures = models.PositiveIntegerField(default=0)
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        verbose_name = "Tentativa de Login"
+        verbose_name_plural = "Tentativas de Login"
+
+
 class AnonymizationLog(models.Model):
     """Registro de auditoria de anonimização irreversível (LGPD), sem PII."""
 

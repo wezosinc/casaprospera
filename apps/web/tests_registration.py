@@ -10,7 +10,12 @@ from django.test import TestCase
 from django.utils import timezone
 
 from apps.governance.mail import ReadableConsoleBackend
-from apps.governance.models import Family, FamilyMember, PendingRegistration
+from apps.governance.models import (
+    Family,
+    FamilyInvitation,
+    FamilyMember,
+    PendingRegistration,
+)
 from apps.governance.services import anonymize_user
 
 EMAIL = "rodrigo@example.com"
@@ -85,6 +90,34 @@ class RegistrationTests(TestCase):
 
         self.assertContains(self.confirm(link), "inválido ou expirou", status_code=400)
         self.assertEqual(Family.objects.count(), 1)
+
+    def test_confirmation_continues_to_a_valid_invitation(self):
+        owner = User.objects.create_user("dona@example.com")
+        invitation = FamilyInvitation.objects.create(
+            family=Family.objects.create(name="Souza"), email=EMAIL, invited_by=owner
+        )
+        page = f"/app/convite/{invitation.token}/"
+        login_page = self.client.get(page, follow=True)
+        self.assertContains(login_page, "/app/criar-conta/")
+        self.register()
+        # Outro navegador: nada do que foi aberto antes é necessário.
+        self.client = self.client_class()
+        res = self.confirm(self.last_link())
+        self.assertRedirects(res, page)
+        user = User.objects.get(username=EMAIL)
+        self.assertEqual(user.family_memberships.get().family.name, "Família Silva")
+        self.assertContains(self.client.post(page, follow=True), "Souza")
+
+    def test_expired_invitation_does_not_interrupt_confirmation(self):
+        owner = User.objects.create_user("dona@example.com")
+        FamilyInvitation.objects.create(
+            family=Family.objects.create(name="Souza"), email=EMAIL, invited_by=owner
+        )
+        FamilyInvitation.objects.update(
+            created_at=timezone.now() - timedelta(days=8)
+        )
+        self.register()
+        self.assertRedirects(self.confirm(self.last_link()), "/app/")
 
     def test_invalid_and_expired_links(self):
         self.register()

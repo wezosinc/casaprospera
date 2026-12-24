@@ -133,6 +133,11 @@ def confirm_view(request, uidb64, token):
                     password=request.POST.get("password") or "",
                 )
                 login(request, user)
+            # O e-mail acabou de ser confirmado: mostra o convite que espera por ele,
+            # mesmo que o link tenha sido aberto em outro navegador.
+            invitations = list_invitations_for(user)
+            if invitations:
+                return redirect("web:app_accept_invite", token=invitations[0].token)
             return redirect("web:app_dashboard")
         get_user_for_link(uidb64, token)
     except InvalidLinkError as exc:

@@ -11,6 +11,7 @@ from django.db.models import Q, Sum
 
 from apps.accounts.services import get_credit_card_cycle
 from apps.catalog.services import get_category_defaults
+from .money import to_cents
 from .models import (
     CreditCardStatement,
     InstallmentPlan,
@@ -163,7 +164,7 @@ def get_settled_entries_sum(account_id: UUID) -> Decimal:
         account_id=account_id,
         transaction__status=Transaction.Status.SETTLED,
     ).aggregate(total=Sum("amount"))
-    return agg["total"] or Decimal("0.00")
+    return to_cents(agg["total"])
 
 
 def get_unsettled_entries_sum(account_id: UUID) -> Decimal:
@@ -175,7 +176,7 @@ def get_unsettled_entries_sum(account_id: UUID) -> Decimal:
             Transaction.Status.OVERDUE,
         ],
     ).aggregate(total=Sum("amount"))
-    return agg["total"] or Decimal("0.00")
+    return to_cents(agg["total"])
 
 
 def count_matching_entries(
@@ -389,7 +390,7 @@ def pay_credit_card_statement(
     """Paga o valor em aberto da fatura via transferência (sem duplicar despesa)."""
     statement = CreditCardStatement.objects.select_for_update().get(id=statement_id)
     unpaid = statement.transactions.exclude(status=Transaction.Status.SETTLED)
-    total = unpaid.aggregate(total=Sum("total_amount"))["total"] or Decimal("0.00")
+    total = to_cents(unpaid.aggregate(total=Sum("total_amount"))["total"])
     if total <= Decimal("0.00"):
         if statement.status == CreditCardStatement.Status.PAID:
             raise ValidationError("Esta fatura já foi paga.")

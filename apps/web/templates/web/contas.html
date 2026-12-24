@@ -1,4 +1,5 @@
 {% extends "web/base_dark.html" %}
+{% load money %}
 
 {% block title %}Contas — CasaPróspera{% endblock %}
 {% block body_class %}l-dashboard{% endblock %}
@@ -71,7 +72,7 @@
           <li>
             <span>{{ acc.name }} <span class="text-muted">({{ acc.get_type_display }})</span></span>
             <span style="display:flex; gap:0.75rem; align-items:center;">
-              <strong>R$ {{ acc.current_balance }}</strong>
+              <strong>{{ acc.current_balance|brl }}</strong>
               {% if can_write %}<form method="post" style="display:inline;">
                 {% csrf_token %}
                 <input type="hidden" name="family_id" value="{{ family.id }}" />
@@ -127,7 +128,7 @@
             <strong>{{ st.card_name }}</strong>
             <span class="text-muted">(fatura {{ st.reference_month|date:"m/Y" }} · vence em {{ st.due_date|date:"d/m/Y" }})</span>
           </span>
-          <strong class="text-neg">R$ {{ st.open_amount|floatformat:2 }}</strong>
+          <strong class="text-neg">{{ st.open_amount|brl }}</strong>
           {% if can_write and payment_accounts %}
           <form method="post" style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center;">
             {% csrf_token %}

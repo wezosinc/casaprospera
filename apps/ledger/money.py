@@ -1,11 +1,12 @@
 import re
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.core.exceptions import ValidationError
 
 _BRAZILIAN = re.compile(r"[+-]?(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?")
 _PLAIN = re.compile(r"[+-]?(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?")
 _AMBIGUOUS = re.compile(r"[+-]?\d{1,3}[.,]\d{3}")
+_CENT = Decimal("0.01")
 _LIMIT = Decimal(10) ** 13  # DecimalField(max_digits=15, decimal_places=2)
 
 
@@ -26,3 +27,21 @@ def parse_amount(raw: str) -> Decimal:
     if abs(amount) >= _LIMIT:
         raise ValidationError("Valor acima do limite permitido.")
     return amount
+
+
+def to_cents(value: Decimal | None) -> Decimal:
+    """Arredonda para centavos; None vale zero.
+
+    No SQLite a soma de decimais passa por ponto flutuante e pode trazer casas a mais.
+    """
+    return (value or Decimal(0)).quantize(_CENT, rounding=ROUND_HALF_UP)
+
+
+def format_brl(value: Decimal | None) -> str:
+    """Formata como "R$ 1.234,56" ("-R$ 1.234,56" se negativo); None vira "—"."""
+    if value is None:
+        return "—"
+    amount = to_cents(Decimal(value))
+    text = f"{abs(amount):,.2f}".translate(str.maketrans(",.", ".,"))
+    # O espaço fixo evita que o símbolo fique em uma linha e o número em outra.
+    return f"{'-' if amount < 0 else ''}R$\u00a0{text}"

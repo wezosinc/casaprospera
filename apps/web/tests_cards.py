@@ -184,10 +184,10 @@ class StatementPaymentTests(CardTestCase):
         res = self.client.get(ACCOUNTS)
         self.assertContains(res, "fatura 12/2026")
         self.assertContains(res, "vence em 17/12/2026")
-        self.assertContains(res, "R$ 300.00")
+        self.assertContains(res, "R$\u00a0300,00")
 
         res = self.pay(self.statement)
-        self.assertContains(res, "Fatura paga: R$ 300.00")
+        self.assertContains(res, "Fatura paga: R$\u00a0300,00")
         self.assertContains(res, "Nenhuma fatura em aberto")
         self.purchase.refresh_from_db()
         self.statement.refresh_from_db()
@@ -199,8 +199,8 @@ class StatementPaymentTests(CardTestCase):
 
         # A transferência vinculada não entra no valor em aberto.
         self.buy(amount="40,00")
-        self.assertContains(self.client.get(ACCOUNTS), "R$ 40.00")
-        self.assertContains(self.pay(self.statement), "Fatura paga: R$ 40.00")
+        self.assertContains(self.client.get(ACCOUNTS), "R$\u00a040,00")
+        self.assertContains(self.pay(self.statement), "Fatura paga: R$\u00a040,00")
 
     def test_foreign_statement_is_refused(self):
         other = Family.objects.create(name="Outra")

@@ -284,7 +284,8 @@ body.l-dashboard {
 }
 
 .c-kpi-card__value {
-  font-size: 1.5rem;
+  font-size: 1.35rem;
+  overflow-wrap: anywhere;
   font-weight: 700;
   margin-top: 0.35rem;
 }
@@ -307,6 +308,7 @@ body.l-dashboard {
 
 .c-list li {
   display: flex;
+  gap: 0.75rem;
   justify-content: space-between;
   padding: 0.6rem 0;
   border-bottom: 1px solid #1f2937;

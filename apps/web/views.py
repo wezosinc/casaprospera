@@ -47,7 +47,7 @@ from apps.governance.services import (
     select_family,
 )
 from apps.ledger.models import CreditCardStatement, Transaction
-from apps.ledger.money import parse_amount
+from apps.ledger.money import format_brl, parse_amount, to_cents
 from apps.ledger.services import (
     SplitInput,
     delete_transaction,
@@ -177,19 +177,23 @@ def dashboard(request):
             cash_date__gte=month_start,
             cash_date__lte=today,
         )
-        income = month_qs.filter(type=Transaction.Type.INCOME).aggregate(
-            total=Sum("total_amount")
-        )["total"] or Decimal("0.00")
-        expense = month_qs.filter(type=Transaction.Type.EXPENSE).aggregate(
-            total=Sum("total_amount")
-        )["total"] or Decimal("0.00")
+        income, expense = (
+            to_cents(
+                month_qs.filter(type=tx_type).aggregate(total=Sum("total_amount"))[
+                    "total"
+                ]
+            )
+            for tx_type in (Transaction.Type.INCOME, Transaction.Type.EXPENSE)
+        )
 
         # 3. Visão de Compromissos
-        pending_total = Transaction.objects.filter(
-            family_id=selected_family.id,
-            type=Transaction.Type.EXPENSE,
-            status__in=[Transaction.Status.PENDING, Transaction.Status.PLANNED],
-        ).aggregate(total=Sum("total_amount"))["total"] or Decimal("0.00")
+        pending_total = to_cents(
+            Transaction.objects.filter(
+                family_id=selected_family.id,
+                type=Transaction.Type.EXPENSE,
+                status__in=[Transaction.Status.PENDING, Transaction.Status.PLANNED],
+            ).aggregate(total=Sum("total_amount"))["total"]
+        )
 
         # 4. Visão Orçamentária
         budgets = get_budget_vs_actual(
@@ -420,7 +424,7 @@ def _pay_statement(family, member, post) -> str:
         payment_date=_parse_date(post.get("payment_date")),
         created_by_member_id=member.id,
     )
-    return f"Fatura paga: R$ {payment.total_amount:.2f}."
+    return f"Fatura paga: {format_brl(payment.total_amount)}."
 
 
 @login_required(login_url="/app/login/")

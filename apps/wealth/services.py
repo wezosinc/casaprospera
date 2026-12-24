@@ -5,6 +5,7 @@ from uuid import UUID
 from django.db.models import Sum
 
 from apps.accounts.models import Account
+from apps.ledger.money import to_cents
 from apps.ledger.services import get_settled_entries_sum, get_unsettled_entries_sum
 from .models import Asset, Liability
 
@@ -29,13 +30,17 @@ def get_net_worth_summary(*, family_id: UUID) -> NetWorthSummary:
         if acc.type == Account.AccountType.CREDIT_CARD:
             credit_card_debt -= get_unsettled_entries_sum(acc.id)
 
-    assets_total = Asset.objects.filter(family_id=family_id).aggregate(
-        total=Sum("current_value")
-    )["total"] or Decimal("0.00")
+    assets_total = to_cents(
+        Asset.objects.filter(family_id=family_id).aggregate(
+            total=Sum("current_value")
+        )["total"]
+    )
 
-    liabilities_total = Liability.objects.filter(family_id=family_id).aggregate(
-        total=Sum("outstanding_balance")
-    )["total"] or Decimal("0.00")
+    liabilities_total = to_cents(
+        Liability.objects.filter(family_id=family_id).aggregate(
+            total=Sum("outstanding_balance")
+        )["total"]
+    )
 
     total_assets = cash_balance + assets_total
     total_liabilities = liabilities_total + credit_card_debt

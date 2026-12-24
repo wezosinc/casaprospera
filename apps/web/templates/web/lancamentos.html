@@ -1,4 +1,5 @@
 {% extends "web/base_dark.html" %}
+{% load money %}
 
 {% block title %}Lançamentos — CasaPróspera{% endblock %}
 {% block body_class %}l-dashboard{% endblock %}
@@ -88,7 +89,7 @@
           </span>
           <span style="display:flex; gap:0.75rem; align-items:center;">
             <strong class="{% if tx.type == 'INCOME' %}text-pos{% else %}text-neg{% endif %}">
-              R$ {{ tx.total_amount }}
+              {{ tx.total_amount|brl }}
             </strong>
             {% if can_write and tx.can_be_deleted %}<form method="post" style="display:inline;">
               {% csrf_token %}

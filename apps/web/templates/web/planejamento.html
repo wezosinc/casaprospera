@@ -1,0 +1,52 @@
+{% extends "web/base_dark.html" %}
+{% load money %}
+
+{% block title %}Planejamento — CasaPróspera{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera</h1>
+    <p>Orçamento e metas</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main">
+  {% include "web/_messages.html" %}
+  {% include "web/_planning_tabs.html" with tab="planning" %}
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Orçamento de {{ today|date:"m/Y" }}</h2>
+    <ul class="c-list">
+      {% for item in budgets %}
+        <li>
+          <span><strong>{{ item.category }}</strong> <span class="text-muted">(gasto {{ item.actual_amount|brl }} de {{ item.planned_amount|brl }})</span></span>
+          {% if item.remaining_amount < 0 %}
+            <strong class="text-neg">Passou {{ item.exceeded_amount|brl }}</strong>
+          {% else %}
+            <strong class="text-pos">Restam {{ item.remaining_amount|brl }}</strong>
+          {% endif %}
+        </li>
+      {% empty %}
+        <li class="text-muted">Nenhum orçamento definido para este mês.</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Objetivos e Metas</h2>
+    <ul class="c-list">
+      {% for goal in goals %}
+        <li>
+          <span><strong>{{ goal.name }}</strong>{% if goal.target_date %} <span class="text-muted">(até {{ goal.target_date|date:"d/m/Y" }})</span>{% endif %}</span>
+          <strong>{{ goal.current_amount|brl }} / {{ goal.target_amount|brl }}</strong>
+        </li>
+      {% empty %}
+        <li class="text-muted">Nenhum objetivo cadastrado.</li>
+      {% endfor %}
+    </ul>
+  </section>
+</main>
+{% endblock %}

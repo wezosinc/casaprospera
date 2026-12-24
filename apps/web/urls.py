@@ -18,6 +18,7 @@ from .views import (
     edit_transaction_view,
     familia_view,
     gestor_dashboard,
+    planning_view,
     plataforma_dashboard,
     register_view,
     resend_confirmation_view,
@@ -63,6 +64,7 @@ urlpatterns = [
     ),
     path("app/contas/", accounts_view, name="app_accounts"),
     path("app/categorias/", categories_view, name="app_categories"),
+    path("app/planejamento/", planning_view, name="app_planning"),
     path("app/lancamentos/", transactions_view, name="app_transactions"),
     path(
         "app/lancamentos/<uuid:tx_id>/editar/",

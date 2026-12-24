@@ -1,0 +1,4 @@
+<nav class="c-tabs" aria-label="Planejamento">
+  <a href="{% url 'web:app_planning' %}"{% if tab == 'planning' %} aria-current="page"{% endif %}>Orçamento e metas</a>
+  <a href="{% url 'web:app_categories' %}"{% if tab == 'categories' %} aria-current="page"{% endif %}>Categorias</a>
+</nav>

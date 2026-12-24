@@ -1,6 +1,13 @@
+from functools import cache
+
 from django.conf import settings
 
-from apps.governance.services import can_write, list_memberships
+from apps.accounts.models import Account
+from apps.governance.services import (
+    can_write,
+    list_invitations_for,
+    list_memberships,
+)
 
 
 def discussions(request):
@@ -8,10 +15,40 @@ def discussions(request):
     return {"discussions_url": settings.DISCUSSIONS_URL}
 
 
-def family_menu(request):
-    """Famílias do usuário para o menu; só consulta o banco se o template usar."""
+# Item do menu: endereço, nome, ícone e páginas que fazem parte dele.
+SECTIONS = (
+    (
+        "app_dashboard",
+        "Início",
+        "M4 11 12 4l8 7v9h-5v-6H9v6H4z",
+        ("app_dashboard",),
+    ),
+    (
+        "app_transactions",
+        "Lançamentos",
+        "M4 6h16M4 12h16M4 18h10",
+        ("app_transactions", "app_edit_transaction", "app_delete_transaction"),
+    ),
+    (
+        "app_accounts",
+        "Contas e cartões",
+        "M3 6h18v12H3zM3 10h18M7 15h4",
+        ("app_accounts", "app_delete_account"),
+    ),
+    (
+        "app_planning",
+        "Planejamento",
+        "M5 20V11M12 20V4M19 20v-6",
+        ("app_planning", "app_categories", "app_delete_category"),
+    ),
+)
 
-    def build():
+
+def family_menu(request):
+    """Dados do menu; só consulta o banco se o template usar."""
+
+    @cache
+    def build_family():
         user = getattr(request, "user", None)
         if user is None or not user.is_authenticated:
             return None
@@ -24,7 +61,46 @@ def family_menu(request):
             "members": sorted(memberships, key=lambda m: m.family.name.lower()),
         }
 
-    return {"family_menu": build}
+    def build_nav():
+        user = request.user
+        page = request.resolver_match.url_name
+        return {
+            "items": [
+                {
+                    "url": f"web:{url}",
+                    "label": label,
+                    "icon": icon,
+                    # "true" marca a seção quando a página é uma das internas.
+                    "current": ("page" if page == url else "true")
+                    if page in pages
+                    else "",
+                }
+                for url, label, icon, pages in SECTIONS
+            ],
+            "section": "family" if page == "app_family" else "",
+            "person": user.first_name or user.get_username(),
+            "invitations": list_invitations_for(user),
+            "new_transaction": _new_transaction_options(build_family()),
+        }
+
+    return {"family_menu": build_family, "app_nav": build_nav}
+
+
+def _new_transaction_options(menu) -> list[dict]:
+    """O que a pessoa pode lançar na família atual; vazio para quem só visualiza."""
+    if menu is None or menu["read_only"]:
+        return []
+    options = [
+        {"key": "despesa", "label": "Despesa"},
+        {"key": "receita", "label": "Receita"},
+    ]
+    if Account.objects.filter(
+        family_id=menu["current"].family_id,
+        type=Account.AccountType.CREDIT_CARD,
+        is_active=True,
+    ).exists():
+        options.append({"key": "cartao", "label": "Compra no cartão"})
+    return options
 
 
 def app_version(request):

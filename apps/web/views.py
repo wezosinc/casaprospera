@@ -381,6 +381,37 @@ def plataforma_dashboard(request):
 
 
 @login_required(login_url="/app/login/")
+def planning_view(request):
+    """Orçamento do mês e metas da família, só para consulta."""
+    family = get_current_family(request.user)
+    if not family:
+        return redirect("web:app_family")
+    today = timezone.localdate()
+    names = dict(
+        Category.objects.filter(group__family_id=family.id).values_list("id", "name")
+    )
+    budgets = [
+        {
+            "category": names.get(item.category_id, "Categoria removida"),
+            "planned_amount": item.planned_amount,
+            "actual_amount": item.actual_amount,
+            "remaining_amount": item.remaining_amount,
+            "exceeded_amount": -item.remaining_amount,
+        }
+        for item in get_budget_vs_actual(family_id=family.id, reference_month=today)
+    ]
+    return render(
+        request,
+        "web/planejamento.html",
+        {
+            "today": today,
+            "budgets": sorted(budgets, key=lambda item: item["category"].lower()),
+            "goals": FinancialGoal.objects.filter(family_id=family.id).order_by("name"),
+        },
+    )
+
+
+@login_required(login_url="/app/login/")
 def familia_view(request):
     """Gerencia núcleos financeiros e convites de participação."""
     message = None
@@ -401,7 +432,7 @@ def familia_view(request):
                     return redirect("web:app_dashboard")
                 message = (
                     f"Núcleo '{fam.name}' criado com sucesso. "
-                    "Para usá-lo, escolha-o no menu e clique em Trocar."
+                    "Para usá-lo, escolha-o no menu da família e clique em Trocar."
                 )
         elif action == "invite_member":
             family_id = request.POST.get("family_id")
@@ -814,6 +845,20 @@ def _transactions_page(family, transactions, number):
     return page
 
 
+def _requested_type(request, accounts) -> dict:
+    """Tipo escolhido no botão "+ Lançar"; valor desconhecido é ignorado."""
+    kind = request.GET.get("novo")
+    if kind == "receita":
+        return {"tx_type": Transaction.Type.INCOME}
+    if kind == "despesa":
+        return {"tx_type": Transaction.Type.EXPENSE}
+    if kind == "cartao":
+        chosen = {"tx_type": Transaction.Type.EXPENSE}
+        card = accounts.filter(type=Account.AccountType.CREDIT_CARD).first()
+        return {**chosen, "account_id": card.id} if card else chosen
+    return {}
+
+
 @login_required(login_url="/app/login/")
 def transactions_view(request):
     """CRUD de Lançamentos (Receitas e Despesas) no /app/."""
@@ -834,7 +879,11 @@ def transactions_view(request):
         stale=stale,
         accounts=accounts,
         categories=categories,
-        initial={"competence_date": today, **_pop_last_choices(request, family)},
+        initial={
+            "competence_date": today,
+            **_pop_last_choices(request, family),
+            **_requested_type(request, accounts),
+        },
     )
     error = STALE_FORM if stale else None
     if request.method == "POST" and not stale:

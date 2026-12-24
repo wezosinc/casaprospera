@@ -103,7 +103,9 @@ class MenuTests(UxTestCase):
             with self.subTest(path=path):
                 page = self.client.get(path)
                 self.assertContains(page, 'aria-current="page"', count=1)
-                self.assertContains(page, f'<a href="{path}" aria-current="page">')
+                self.assertRegex(
+                    page.text, rf'<a href="{path}"[^>]* aria-current="page">'
+                )
 
 
 class UpcomingTests(UxTestCase):

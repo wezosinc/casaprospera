@@ -14,6 +14,7 @@
 
 <main class="l-dashboard-main">
   {% include "web/_messages.html" %}
+  {% include "web/_planning_tabs.html" with tab="categories" %}
   {% if error %}
     <div class="c-alert" role="alert">{{ error }}</div>
   {% endif %}

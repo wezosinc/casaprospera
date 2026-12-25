@@ -2,11 +2,16 @@
 
 ## Ambientes e Arquivos de Configuração
 
-- `env.develop.wefinanceiro` — Ambiente de desenvolvimento local.
-- `env.homolog.wefinanceiro` — Ambiente de homologação.
-- `env.prod.wefinanceiro` — Ambiente de produção.
+Há um arquivo por branch, sempre com o nome `.env.<branch>.casaprospera`:
 
-Esses arquivos contêm senhas e **não entram no Git**. O repositório guarda apenas os modelos `env.<ambiente>.wefinanceiro.example`. Tokens e senhas de servidor ficam somente no `.env` local, também ignorado.
+| Arquivo | Ambiente |
+| :--- | :--- |
+| `.env.develop.casaprospera` | Desenvolvimento. |
+| `.env.homolog.casaprospera` | Homologação. |
+| `.env.main.casaprospera` | Produção. |
+| `.env.demo.casaprospera` | Demonstração pública. |
+
+Esses arquivos contêm senhas e **não entram no Git**. O repositório guarda apenas os modelos, com `.example` no fim. O sistema não usa um arquivo chamado só `.env`. O `docker compose` lê esse nome sozinho quando não recebe `--env-file`, por isso informe sempre o arquivo do ambiente. O sistema e o deploy avisam quando encontram um nome fora do padrão, e não o usam.
 
 ### Variáveis da aplicação
 
@@ -28,20 +33,21 @@ Esses arquivos contêm senhas e **não entram no Git**. O repositório guarda ap
 | `EMAIL_USE_SSL` | `1` para SSL direto, em geral na porta `465`. Desliga o TLS. |
 | `DEFAULT_FROM_EMAIL` | Remetente das mensagens, por exemplo `CasaPróspera <nao-responda@seu-dominio.com.br>`. |
 
-No servidor de homologação, o deploy lê essas variáveis de `~/.config/wefinanceiro/homolog.env`, do usuário que executa o runner, com permissão só para ele (`chmod 600`). O arquivo fica fora da pasta do projeto porque ela muda se o repositório mudar de nome. O `docker-compose.yml` não tem senhas nem endereços padrão: `SECRET_KEY`, `POSTGRES_PASSWORD` e `ALLOWED_HOSTS` são obrigatórios. Se faltar algum, o deploy para com um aviso e os containers em execução não são trocados.
+No servidor de homologação, o deploy lê essas variáveis de `~/.config/casaprospera/.env.homolog.casaprospera`, do usuário que executa o runner, com permissão só para ele (`chmod 600`). O arquivo fica fora da pasta do projeto porque ela muda se o repositório mudar de nome. O `docker-compose.yml` não tem senhas nem endereços padrão: `SECRET_KEY`, `POSTGRES_PASSWORD` e `ALLOWED_HOSTS` são obrigatórios. Se faltar algum, o deploy para com um aviso e os containers em execução não são trocados.
 
 Antes de subir os containers, o deploy executa `scripts/preparar_deploy.sh`, que:
+- copia para esse arquivo, uma única vez, as configurações do nome antigo (`~/.config/wefinanceiro/homolog.env`), se elas existirem. O arquivo antigo fica como estava;
 - cria esse arquivo com uma `SECRET_KEY` nova, se ele ainda não existir;
 - acrescenta `POSTGRES_PASSWORD` e `ALLOWED_HOSTS`, se faltarem, com os valores em uso nos containers atuais. Na primeira instalação, gera a senha do banco e pede que você defina `ALLOWED_HOSTS`. O que já está no arquivo nunca é alterado;
 - copia o banco para `~/backups/wefinanceiro/wefinanceiro-<data>-<hora>.dump` e confere se a cópia pode ser lida.
 
 Se algo falhar, o deploy para e a versão atual continua no ar. As cópias antigas não são apagadas: remova à mão as que não precisar.
 
-Para usar o `docker compose` à mão no servidor, informe o mesmo arquivo: `docker compose --env-file ~/.config/wefinanceiro/homolog.env ...`.
+Para usar o `docker compose` à mão no servidor, informe o mesmo arquivo: `docker compose --env-file ~/.config/casaprospera/.env.homolog.casaprospera ...`.
 
-**Desenvolvimento local:** `DEBUG=1 uv run python manage.py runserver`
+**Desenvolvimento local:** `uv run --env-file .env.develop.casaprospera python manage.py runserver`
 
-**Testes:** `DEBUG=1 uv run python manage.py test`
+**Testes:** `uv run --env-file .env.develop.casaprospera python manage.py test`
 
 ## Docker e PostgreSQL
 
@@ -65,7 +71,7 @@ O repositório é público. Por isso, nenhuma proteção pode depender de o cód
 bash "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' wefinanceiro-web)/scripts/proteger_banco.sh"
 ```
 
-O script copia o banco, cria o usuário `casaprospera_app`, troca também a senha do administrador, grava as duas em `homolog.env` e reinicia o sistema. Se algo falhar, volta sozinho ao estado anterior. Pode ser repetido para trocar as senhas. Sem ele, o sistema continua funcionando com o administrador, como antes. O administrador fica para manutenção e para as cópias, só de dentro do container do banco.
+O script copia o banco, cria o usuário `casaprospera_app`, troca também a senha do administrador, grava as duas em `.env.homolog.casaprospera` e reinicia o sistema. Se algo falhar, volta sozinho ao estado anterior. Pode ser repetido para trocar as senhas. Sem ele, o sistema continua funcionando com o administrador, como antes. O administrador fica para manutenção e para as cópias, só de dentro do container do banco.
 
 ### Cópias criptografadas
 
@@ -77,7 +83,7 @@ As cópias são criptografadas com o [`age`](https://github.com/FiloSottile/age)
    age-keygen -o ~/chave-copias-casaprospera.txt
    ```
 
-2. **No servidor**, instale o `age` e grave a chave pública, a que começa com `age1`, em `~/.config/wefinanceiro/backup.pub`. Com a chave gravada e sem o `age`, o deploy para antes de trocar a versão.
+2. **No servidor**, instale o `age` e grave a chave pública, a que começa com `age1`, em `~/.config/casaprospera/backup.pub`. Com a chave gravada e sem o `age`, o deploy para antes de trocar a versão.
 
 3. **Leve as cópias para fora do servidor** de tempos em tempos, a partir do seu computador:
 
@@ -118,7 +124,7 @@ A restauração é feita por inteiro ou não é feita. Use uma cópia da mesma v
 
 Definida em `.github/workflows/ci-cd.yml`:
 1. **`test`:** executa `manage.py check` e `manage.py test` em todo `push` ou `pull_request` para `homolog` e `main`.
-2. **`deploy-homolog`:** em `push` para `homolog`, roda no runner self-hosted do servidor executando `docker compose --env-file "$HOME/.config/wefinanceiro/homolog.env" up -d --build`.
+2. **`deploy-homolog`:** em `push` para `homolog`, roda no runner self-hosted do servidor executando `docker compose --env-file "$HOME/.config/casaprospera/.env.homolog.casaprospera" up -d --build`.
 
 ### Segurança do runner
 

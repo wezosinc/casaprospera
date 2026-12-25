@@ -53,4 +53,4 @@ jobs:
 
       - name: Subir containers Docker (Django + PostgreSQL)
         # O arquivo fica fora da pasta do projeto, que muda se o repositório mudar de nome.
-        run: docker compose --env-file "$HOME/.config/wefinanceiro/homolog.env" up -d --build
+        run: docker compose --env-file "$HOME/.config/casaprospera/.env.$GITHUB_REF_NAME.casaprospera" up -d --build

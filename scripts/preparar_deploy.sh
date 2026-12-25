@@ -5,18 +5,47 @@
 set -euo pipefail
 umask 077
 
-ENV_FILE="${ENV_FILE:-$HOME/.config/wefinanceiro/homolog.env}"
+# Um arquivo por branch: .env.<branch>.casaprospera
+BRANCH="${GITHUB_REF_NAME:-homolog}"
+ENV_FILE="${ENV_FILE:-$HOME/.config/casaprospera/.env.$BRANCH.casaprospera}"
+# Nome usado até a edição 27; serve só para a primeira passagem ao nome novo.
+OLD_ENV_FILE="${OLD_ENV_FILE:-$HOME/.config/wefinanceiro/$BRANCH.env}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups/wefinanceiro}"
 DB_CONTAINER="${DB_CONTAINER:-wefinanceiro-db}"
 WEB_CONTAINER="${WEB_CONTAINER:-wefinanceiro-web}"
 DATA_DIR="${DATA_DIR:-/opt/wefinanceiro/postgres_data}"
 # Com a chave pública do age neste arquivo, as cópias são criptografadas. Este
 # servidor só consegue criá-las: a chave que abre fica fora dele.
-BACKUP_KEY="${BACKUP_KEY:-$HOME/.config/wefinanceiro/backup.pub}"
+BACKUP_KEY="${BACKUP_KEY:-$HOME/.config/casaprospera/backup.pub}"
 
 fail() {
   echo "ERRO: $1" >&2
   exit 1
+}
+
+adopt_old_file() {
+  [[ -f "$OLD_ENV_FILE" ]] || return 0
+  if [[ -e "$ENV_FILE" ]]; then
+    echo "Usando o arquivo de ambiente com o nome novo; o antigo é ignorado."
+    return 0
+  fi
+  mkdir -p "$(dirname "$ENV_FILE")"
+  # Copia com outro nome e só então renomeia, para nunca deixar um arquivo pela metade.
+  cp "$OLD_ENV_FILE" "$ENV_FILE.novo"
+  mv "$ENV_FILE.novo" "$ENV_FILE"
+  echo "Configurações copiadas para o arquivo com o nome novo."
+}
+
+# Um nome incompleto não é usado, mas alguém pode contar com ele por engano.
+warn_wrong_names() {
+  local folder file
+  for folder in "$(dirname "$ENV_FILE")" "$(dirname "${BASH_SOURCE[0]}")/.."; do
+    for file in "$folder"/.env* "$folder"/env.*; do
+      [[ -e "$file" ]] || continue
+      [[ "$(basename "$file")" =~ ^\.env\.(develop|homolog|main|demo)\.casaprospera(\.example)?$ ]] ||
+        echo "AVISO: $(basename "$file") não é usado. O nome certo é .env.<branch>.casaprospera."
+    done
+  done
 }
 
 prepare_key() {
@@ -128,6 +157,8 @@ count_backups() {
   fi
 }
 
+warn_wrong_names
+adopt_old_file
 prepare_key
 complete_settings
 backup_database

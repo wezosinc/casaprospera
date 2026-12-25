@@ -63,7 +63,8 @@ SECRET_KEY = os.environ.get("SECRET_KEY", "")
 if not SECRET_KEY:
     if not DEBUG:
         raise ImproperlyConfigured(
-            "Defina SECRET_KEY no ambiente ou, em desenvolvimento, use DEBUG=1."
+            "Defina SECRET_KEY no ambiente. Em desenvolvimento, use "
+            "--env-file .env.develop.casaprospera, como explica o README."
         )
     SECRET_KEY = "django-insecure-somente-para-desenvolvimento-local"
 

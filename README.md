@@ -24,14 +24,14 @@ Você precisa do [Git](https://git-scm.com/) e do [uv](https://docs.astral.sh/uv
 git clone https://github.com/wezosinc/casaprospera.git
 cd casaprospera
 uv sync
-export DEBUG=1
-uv run python manage.py migrate
-uv run python manage.py runserver
+cp .env.develop.casaprospera.example .env.develop.casaprospera
+uv run --env-file .env.develop.casaprospera python manage.py migrate
+uv run --env-file .env.develop.casaprospera python manage.py runserver
 ```
 
 Abra `http://127.0.0.1:8000` e escolha **Criar conta**. Sem servidor de e-mail configurado, o link de confirmação aparece no terminal. Os dados ficam em um arquivo local, `db.sqlite3`, que não vai para o Git.
 
-Para rodar os testes: `DEBUG=1 uv run python manage.py test`.
+Para rodar os testes: `uv run --env-file .env.develop.casaprospera python manage.py test`.
 
 Para instalar em um servidor com PostgreSQL ou publicar a demonstração, veja [Infraestrutura e Deploy](docs/07-infraestrutura-e-deploy.md) e [Demonstração no Cloud Run](docs/09-demonstracao-cloud-run.md).
 

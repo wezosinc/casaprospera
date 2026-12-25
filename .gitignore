@@ -1,11 +1,12 @@
-.env
+.env*
+env.*
+!.env.*.casaprospera.example
 .venv/
 __pycache__/
 *.py[cod]
 db.sqlite3
 postgres_data/
 .DS_Store
-env.*.wefinanceiro
 staticfiles/
 *.dump
 *.dump.age

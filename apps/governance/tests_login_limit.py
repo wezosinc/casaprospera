@@ -129,7 +129,7 @@ class LoginLimitTests(TestCase):
         self.login()
         stored = str(list(LoginAttempt.objects.values_list("key", flat=True)))
         self.assertNotIn("ana", stored)
-        self.assertNotIn("10.0.0", stored)
+        self.assertNotIn("192.0.2", stored)
         with self.later(PAUSE + timedelta(seconds=1)):
             self.login(username="outra@example.com")
         self.assertEqual(LoginAttempt.objects.count(), 2)

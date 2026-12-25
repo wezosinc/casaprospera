@@ -6,7 +6,7 @@ set -Eeuo pipefail
 umask 077
 unset POSTGRES_PASSWORD POSTGRES_USER POSTGRES_DB APP_DB_USER APP_DB_PASSWORD SECRET_KEY
 
-ENV_FILE="${ENV_FILE:-$HOME/.config/wefinanceiro/homolog.env}"
+ENV_FILE="${ENV_FILE:-$HOME/.config/casaprospera/.env.${BRANCH:-homolog}.casaprospera}"
 DB="${DB_CONTAINER:-wefinanceiro-db}"
 WEB="${WEB_CONTAINER:-wefinanceiro-web}"
 URL="${URL:-http://127.0.0.1:8050/app/login/}"

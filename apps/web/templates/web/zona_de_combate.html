@@ -14,12 +14,15 @@
         <a href="{% url 'web:app_daily_item' item.id %}" class="c-dream is-{{ item.color|lower }}">
           {% include "web/_dream_icon.html" with dream=item %}
           <strong>{{ item.name }}</strong>
-          <span class="c-dream__year">{{ view.counted|brl }}</span>
-          <span class="text-muted">de {{ item.price|brl }}{% if item.wanted_on %}, até {{ item.wanted_on|date:"d/m/Y" }}{% endif %}</span>
+          <span class="text-muted">{% if item.pays_with == "ALL" %}Você tem hoje{% elif view.loss %}Prejuízo até agora{% else %}Lucro até agora{% endif %}</span>
+          <span class="c-dream__year">{% if item.pays_with == "ALL" %}{{ view.value|brl }}{% elif view.loss %}{{ view.loss|brl }}{% else %}{{ view.counted|brl }}{% endif %}</span>
           <progress class="c-daily-bar" max="100" value="{{ view.percent }}" aria-label="{{ view.percent }}% do preço"></progress>
-          <span>{% if view.missing %}Faltam {{ view.missing|brl }}{% else %}Já dá para comprar{% endif %}</span>
-          {% if view.plan %}<span>Aportes: {{ view.plan.done_count }} de {{ view.plan.installments|length }} · {{ view.plan.applied|brl }} de {{ view.plan.total|brl }}</span>{% endif %}
-          <span class="text-muted">{% if item.pays_with != "ALL" %}Tenho {{ view.value|brl }} em {% endif %}{% for one in view.investments %}{{ one.investment.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if view.entries %}: {% if view.totals.result > 0 %}<span class="text-pos">ganho de {{ view.totals.result|abs_brl }}</span>{% elif view.totals.result < 0 %}<span class="text-neg">perda de {{ view.totals.result|abs_brl }}</span>{% else %}sem ganho nem perda{% endif %}{% endif %}</span>
+          <span>{% if view.missing %}Para pagar {{ item.price|brl }}{% if item.pays_with != "ALL" %} só com o lucro{% endif %}, ainda faltam {{ view.missing|brl }}{% if item.pays_with != "ALL" %} de lucro{% endif %}{% else %}<span class="text-pos">Já dá para comprar</span>, por {{ item.price|brl }}{% endif %}</span>
+          {% if item.pays_with != "ALL" %}<span class="text-muted">Saldo hoje: {{ view.value|brl }}</span>{% endif %}
+          {% if view.outlook %}<span>Previsão de compra: {% if view.outlook.month %}{{ view.outlook.month|date:"m/Y" }}{% else %}não chega ao preço{% endif %}</span>{% endif %}
+          {% if item.wanted_on %}<span class="text-muted">Você queria comprar até: {{ item.wanted_on|date:"d/m/Y" }}</span>{% endif %}
+          {% if view.plan %}<span class="text-muted">Aportes feitos: {{ view.plan.done_count }} de {{ view.plan.installments|length }}</span>{% endif %}
+          <span class="text-muted">Onde: {% for one in view.investments %}{{ one.investment.name }}{% if not forloop.last %}, {% endif %}{% empty %}nenhum investimento{% endfor %}</span>
           <span class="c-dream__scope">{% if item.is_private %}Só eu vejo{% else %}Da família{% endif %}</span>
         </a>
       </li>

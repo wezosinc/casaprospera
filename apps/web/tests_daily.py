@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from apps.daily.forecast import split_total
@@ -270,7 +270,7 @@ class PurchaseTests(DailyTestCase):
         self.assertContains(self.buy(item, "600,00", date(2026, 11, 1)), "havia R$\xa00,00")
         item.refresh_from_db()
         self.assertIsNone(item.bought_on)
-        self.assertContains(self.buy(item, "600,00"), "tenho R$\xa0100,00 investidos")
+        self.assertContains(self.buy(item, "600,00"), "Continuam investidos: <strong>R$\xa0100,00")
         self.buy(item, "50,00")
         self.assertEqual(self.view(item).value, 100)
         self.assertContains(self.client.get(LINE), "Comprado: Luminária")
@@ -545,7 +545,7 @@ class ForecastTests(PlanTestCase):
         item = self.plan(**self.MIRROR)
         page = self.client.get(f"{DAILY}{item.id}/")
         for text in ("no aporte M6, em", "sobram R$\xa080,19", "faltariam R$\xa019,81",
-                     "Só guardando, sem retorno", "(17º mês)", "(14º mês)", "Previsto"):  # fmt: skip
+                     "Só guardando, sem retorno", "(17º mês)", "(14º mês)", "Valores previstos"):  # fmt: skip
             self.assertContains(page, text)
         self.assertContains(page, "Seguir este", 2)
 
@@ -622,9 +622,62 @@ class ForecastTests(PlanTestCase):
         item = self.plan(**self.MIRROR, pays_with="RESULT_MORE", price="50,00")
         self.mark(item, 1)
         self.enter(item, "LOSS", 10)
-        self.assertEqual((self.view(item).counted, self.view(item).missing), (0, D("50")))
+        self.assertEqual((self.view(item).counted, self.view(item).missing), (0, D("60")))
         self.enter(item, "GAIN", 40)
         self.assertEqual(self.view(item).missing, D("20"))
+
+    def test_header_names_each_number(self):
+        extra = {**self.MIRROR, "pays_with": "RESULT", "wanted_on": "2030-01-10"}
+        item = self.plan(**extra)
+        url = f"{DAILY}{item.id}/"
+        page = self.client.get(url)
+        self.assertContains(page, "Lucro até agora: <strong>R$\xa00,00")
+        self.assertContains(page, "no 17º mês do plano")
+        self.mark(item, 1)
+        self.enter(item, "GAIN", 5)
+        page = self.client.get(url)
+        for text in ("Lucro até agora: <strong>R$\xa05,00", "R$\xa0595,00 de lucro",
+                     "<span>Investido por você</span> <strong>R$\xa0100,00",
+                     "<span>Saldo hoje</span> <strong>R$\xa0105,00",
+                     "<span>Você queria comprar até</span> <strong>10/01/2030",
+                     "Neste plano, dá tempo"):  # fmt: skip
+            self.assertContains(page, text)
+        self.assertNotContains(page, ", até 10/01/2030")
+        page = self.client.get(DAILY)
+        self.assertContains(page, "ainda faltam R$\xa0595,00 de lucro")
+        self.assertContains(page, "Previsão de compra:")
+
+    def test_wanted_date_before_the_forecast_offers_changes(self):
+        item = self.plan(**self.MIRROR)
+        last = item.installments.get(number=6).date
+        for wanted, fits in ((last, True), (last - timedelta(days=1), False), (None, None)):
+            DailyItem.objects.update(wanted_on=wanted)
+            self.assertIs(self.view(item).outlook.fits, fits)
+        DailyItem.objects.update(wanted_on=last - timedelta(days=1))
+        page = self.client.get(f"{DAILY}{item.id}/")
+        self.assertContains(page, "não dá tempo")
+        self.assertContains(page, "editar/#id_wanted_on")
+        DailyItem.objects.update(wanted_on=None)
+        self.assertNotContains(self.client.get(f"{DAILY}{item.id}/"), "Você queria")
+
+    def test_header_in_loss_reached_and_without_plan(self):
+        item = self.plan(**self.MIRROR, pays_with="RESULT", price="50,00")
+        url = f"{DAILY}{item.id}/"
+        self.mark(item, 1)
+        self.enter(item, "LOSS", 10)
+        page = self.client.get(url)
+        self.assertContains(page, "Prejuízo até agora")
+        self.assertContains(page, "R$\xa060,00 de lucro</strong>, já contando o prejuízo")
+        self.enter(item, "GAIN", 60)
+        page = self.client.get(url)
+        self.assertContains(page, "Já dá para comprar</strong> Luminária")
+        self.assertNotContains(page, "Previsão de compra")
+        item = self.item(wanted_on="2030-01-10")
+        self.enter(item, "APPLIED", 100)
+        page = self.client.get(f"{DAILY}{item.id}/")
+        self.assertContains(page, "Você tem hoje: <strong>R$\xa0100,00")
+        self.assertNotContains(page, "Previsão de compra")
+        self.assertContains(page, "Você queria comprar até")
 
     def real(self, item):
         return self.client.get(f"{DAILY}{item.id}/").context["real"]

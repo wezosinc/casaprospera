@@ -5,14 +5,14 @@
 {% if amounts %}<p>{{ amounts|length }} aporte{{ amounts|length|pluralize }} de {{ amounts.0|brl }}{% if amounts.0 != amounts|last %}, o último de {{ amounts|last|brl }}{% endif %}.</p>{% endif %}
 {% if forecast.reached %}
 <p class="c-conta__answer">Dá para comprar <strong>{% include "web/_zona_quando.html" %}</strong></p>
-<p>{% if way.code == "ALL" %}Previsto: {{ forecast.value|brl }}. Paga {{ forecast.price|brl }} e {% if forecast.stays %}sobram {{ forecast.stays|brl }}{% else %}não sobra nada{% endif %}.{% else %}Previsto: lucro de {{ forecast.amount|brl }}. Paga {{ forecast.price|brl }}, e {{ forecast.stays|brl }} continuam investidos.{% endif %}{% if forecast.last.number > 1 %} Um passo antes, ainda faltariam {{ forecast.missing_before|brl }}.{% endif %}</p>
+<p>{% if way.code == "ALL" %}Nesse momento você teria {{ forecast.value|brl }}: paga {{ forecast.price|brl }} e {% if forecast.stays %}sobram {{ forecast.stays|brl }}{% else %}não sobra nada{% endif %}.{% else %}Nesse momento o lucro seria {{ forecast.amount|brl }}: paga {{ forecast.price|brl }}, e {{ forecast.stays|brl }} continuam investidos.{% endif %}{% if forecast.last.number > 1 %}{% if forecast.at_start or way.code != "ALL" %} No fim do mês anterior, ainda faltariam {{ forecast.missing_before|brl }}{% if way.code != "ALL" %} de lucro{% endif %}.{% endif %}{% endif %}</p>
 {% else %}
 <p class="c-conta__answer"><strong>Com este plano, não chega ao preço.</strong></p>
-<p>Previsto depois de {{ forecast.last.number }} {{ forecast.last.number|pluralize:"mês,meses" }}: {% if way.code != "ALL" %}lucro de {% endif %}{{ forecast.amount|brl }}. Faltariam {{ forecast.missing|brl }}.</p>
+<p>Depois de {{ forecast.last.number }} {{ forecast.last.number|pluralize:"mês,meses" }}, {% if way.code != "ALL" %}o lucro seria{% else %}você teria{% endif %} {{ forecast.amount|brl }}. Ainda faltariam {{ forecast.missing|brl }}.</p>
 {% endif %}
-{% if item.expected_return %}<p>Só guardando, sem retorno: {% if plain.reached %}{% include "web/_zona_quando.html" with forecast=plain %}{% else %}{{ plain.amount|brl }}, faltariam {{ plain.missing|brl }}{% endif %}.</p>{% endif %}
+{% if item.expected_return %}<p>Só guardando, sem retorno: {% if plain.reached %}daria {% include "web/_zona_quando.html" with forecast=plain %}{% else %}{{ plain.amount|brl }}, faltariam {{ plain.missing|brl }}{% endif %}.</p>{% endif %}
 {% if real %}{% with now=real.forecast %}
-<p class="c-conta__real"><strong>Com o que você já lançou:</strong> {% if now.reached %}{% include "web/_zona_quando.html" with forecast=now hide_number=True %}{% if real.delay is not None %}, {% if real.delay > 0 %}{{ real.delay }} {{ real.delay|pluralize:"mês,meses" }} depois do plano{% elif real.delay < 0 %}{{ real.early }} {{ real.early|pluralize:"mês,meses" }} antes do plano{% else %}no mesmo mês do plano{% endif %}{% endif %}{% else %}não chega ao preço, faltariam {{ now.missing|brl }}{% endif %}.{% if real.late %} Sem contar {{ real.late|join:", " }}, em atraso.{% endif %}{% if item.expected_return and not calculation.is_monthly %} Conta só os aportes que faltam, sem mais retorno.{% endif %}</p>
+<p class="c-conta__real"><strong>Com o que você já lançou:</strong> {% if now.reached %}dá para comprar {% include "web/_zona_quando.html" with forecast=now hide_number=True %}{% if real.delay is not None %}, {% if real.delay > 0 %}{{ real.delay }} {{ real.delay|pluralize:"mês,meses" }} depois do plano{% elif real.delay < 0 %}{{ real.early }} {{ real.early|pluralize:"mês,meses" }} antes do plano{% else %}no mesmo mês do plano{% endif %}{% endif %}{% else %}não chega ao preço, faltariam {{ now.missing|brl }}{% endif %}.{% if real.late %} Sem contar {{ real.late|join:", " }}, em atraso.{% endif %}{% if item.expected_return and not calculation.is_monthly %} Conta só os aportes que faltam, sem mais retorno.{% endif %}</p>
 {% endwith %}{% endif %}
 
 <h3 class="c-conta__title">Compare as formas de pagar</h3>
@@ -22,13 +22,13 @@
     <strong>{{ one.label }}</strong>
     {% if forecast.reached %}
     <span>{% include "web/_zona_quando.html" %}</span>
-    <span class="text-muted">Aportado: {{ forecast.applied|brl }}</span>
-    <span class="text-muted">Continua investido: {{ forecast.stays|brl }}</span>
+    <span class="text-muted">Total colocado por você: {{ forecast.applied|brl }}</span>
+    <span class="text-muted">Continua investido depois da compra: {{ forecast.stays|brl }}</span>
     {% else %}
     <span>Não chega ao preço: faltariam {{ forecast.missing|brl }}</span>
-    <span class="text-muted">Aportado: {{ forecast.applied|brl }}</span>
+    <span class="text-muted">Total colocado por você: {{ forecast.applied|brl }}</span>
     {% endif %}
-    {% if one.is_chosen %}<span class="text-pos">É o que o plano segue</span>{% elif can_choose %}<form method="post">
+    {% if one.is_chosen %}<span class="text-pos">Escolhida neste plano</span>{% elif can_choose %}<form method="post">
       {% csrf_token %}
       <input type="hidden" name="family_id" value="{{ family.id }}" />
       <input type="hidden" name="action" value="choose" />

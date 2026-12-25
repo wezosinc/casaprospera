@@ -345,7 +345,7 @@ def daily_item_view(request, family, member, item_id):
             "is_marking": bool(form and form.initial.get("installment_id")),
             "months": list_months(view.entries),
             "calculation": view.plan.calculation if view.plan else None,
-            "real": view.get_real_forecast(timezone.localdate()),
+            "real": view.real,
             "can_choose": view.can_change and not view.item.finished_on,
             "expense": expense,
         },

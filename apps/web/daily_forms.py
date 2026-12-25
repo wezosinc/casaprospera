@@ -61,7 +61,7 @@ class DailyItemForm(TokenForm):
         label="Quando terminar, redirecionar para", required=False, error_messages=CHOOSE
     )
     next_goal = _text("Se for outro destino, qual", 120, required=False)
-    wanted_on = DayField(label="Comprar até (opcional)", required=False)
+    wanted_on = DayField(label="Quero comprar até (opcional)", required=False)
     scope = forms.ChoiceField(
         label="Quem vê",
         choices=[("person", "Só eu"), ("family", "A família também")],

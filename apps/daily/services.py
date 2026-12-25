@@ -399,6 +399,15 @@ def save_installment(row: DailyInstallment, today: date) -> None:
 
 
 @dataclass(frozen=True)
+class Outlook:
+    """Mês previsto (None se não chega ao preço) e se é a tempo da data desejada."""
+
+    month: date | None
+    number: int | None
+    fits: bool | None
+
+
+@dataclass(frozen=True)
 class ItemView:
     item: DailyItem
     investments: list[InvestmentView]
@@ -409,6 +418,7 @@ class ItemView:
     plan: PlanView | None
     # Destino no fim, com o nome só se esta pessoa pode ver o outro objetivo.
     next_name: str
+    today: date
 
     @property
     def value(self) -> Decimal:
@@ -432,13 +442,46 @@ class ItemView:
         linked = (v.asset.result.gain for v in self.investments if v.asset and v.asset.result)
         return self.totals.result + sum(linked, ZERO)
 
-    def get_real_forecast(self, today: date) -> RealForecast | None:
+    @property
+    def loss(self) -> Decimal:
+        return max(-self.profit, ZERO)
+
+    @property
+    def invested(self) -> Decimal:
+        """O dinheiro da própria pessoa que está aqui, sem o lucro."""
+        return max(self.value - self.profit, ZERO)
+
+    @cached_property
+    def outlook(self) -> Outlook | None:
+        """A previsão ao lado da data que a pessoa quer. Sem plano, não há previsão.
+
+        Vale o que já foi lançado; sem lançamentos, vale o plano.
+        """
+        if not self.plan or self.item.finished_on or not self.missing:
+            return None
+        chosen = self.plan.calculation.chosen.forecast
+        forecast = self.real.forecast if self.real else chosen
+        if not forecast.reached:
+            return Outlook(None, None, False if self.item.wanted_on else None)
+        month, dates = forecast.last.month, [row.date for row in self.plan.rows]
+        # Logo depois de um aporte vale o dia dele; senão, o fim do mês.
+        day = add_months(month, 1) - timedelta(days=1)
+        if forecast.at_start:
+            day = max((d for d in dates if d.replace(day=1) == month), default=day)
+        return Outlook(
+            month,
+            count_months(min(dates), month) + 1,
+            day <= self.item.wanted_on if self.item.wanted_on else None,
+        )
+
+    @cached_property
+    def real(self) -> RealForecast | None:
         """Quando daria para comprar, do que foi lançado até hoje em diante."""
         if not self.plan or not self.entries or not self.missing or self.item.finished_on:
             return None
         open_rows = [view for view in self.plan.installments if not view.entry]
         late = [view.installment for view in open_rows if view.status == "atrasado"]
-        this_month = today.replace(day=1)
+        this_month = self.today.replace(day=1)
         return forecast_real(
             self.item,
             [view.installment for view in open_rows if view.installment not in late],
@@ -452,11 +495,14 @@ class ItemView:
                 for entry in self.entries
             ),
             last_number=max(row.number for row in self.plan.rows),
-            today=today,
+            today=self.today,
         )
 
     @property
     def missing(self) -> Decimal:
+        """Se só o lucro paga, um prejuízo também precisa ser recuperado."""
+        if self.item.pays_with != PaysWith.ALL and self.profit < 0:
+            return self.item.price - self.profit
         return max(self.item.price - self.counted, ZERO)
 
     @property
@@ -534,6 +580,7 @@ def describe_items(items, *, user, member: FamilyMember, today: date) -> list[It
                 can_change=can_change(item, user, member),
                 plan=get_plan(item, totals, today),
                 next_name=next_name,
+                today=today,
             )
         )
     return views

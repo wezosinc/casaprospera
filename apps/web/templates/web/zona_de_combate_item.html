@@ -9,15 +9,15 @@
     <div class="c-daily">
       <h2>{{ item.name }}</h2>
       {% if view.plan %}<p>Comprar <strong>{{ item.name }}</strong> investindo <strong>{{ item.planned_total|brl }}</strong> em <strong>{{ item.planned_count }}</strong> aporte{{ item.planned_count|pluralize }}{% if item.pays_with == "RESULT_MORE" %} e seguindo com {{ view.plan.extra_amount|brl }} por mês até o lucro pagar{% endif %}{% if item.expected_return is not None %}, esperando um retorno de <strong>{{ item.expected_return|percent }}</strong> {{ item.get_return_period_display }}{% endif %}.{% if view.next_name %} Quando terminar, redirecionar o investimento para <strong>{{ view.next_name }}</strong>.{% endif %}</p>{% endif %}
-      {% if not item.bought_on %}<p class="c-big">{{ view.counted|brl }} <span>de {{ item.price|brl }}{% if item.pays_with != "ALL" %}, só com o lucro{% endif %}</span></p>{% else %}<p class="c-big">{{ item.price|brl }}</p>{% endif %}
       {% if item.bought_on %}
-      <p class="text-pos">Comprado em {{ item.bought_on|date:"d/m/Y" }}. Usei {{ item.used_amount|brl }} e {% if view.value %}tenho {{ view.value|brl }} investidos{% else %}não tenho mais nada investido{% endif %}.</p>
+      <p class="text-pos">Comprado em {{ item.bought_on|date:"d/m/Y" }}. O preço era {{ item.price|brl }}, e {{ item.used_amount|brl }} saíram do investimento.</p>
+      <p>{% if view.value %}Continuam investidos: <strong>{{ view.value|brl }}</strong>{% else %}Não ficou nada investido.{% endif %}</p>
       {% if expense %}<p class="text-muted">Despesa: {{ expense.description }}, {{ expense.total_amount|brl }}</p>{% endif %}
       {% elif item.closed_on %}
-      <p>Encerrado em {{ item.closed_on|date:"d/m/Y" }}, sem comprar. {% if view.value %}Tenho {{ view.value|brl }} investidos.{% endif %}</p>
+      <p>Encerrado em {{ item.closed_on|date:"d/m/Y" }}, sem comprar.</p>
+      <p>{% if view.value %}Continuam investidos: <strong>{{ view.value|brl }}</strong>{% else %}Não ficou nada investido.{% endif %}</p>
       {% else %}
-      <progress class="c-daily-bar" max="100" value="{{ view.percent }}" aria-label="{{ view.percent }}% do preço"></progress>
-      <p>{% if view.missing %}Faltam <strong>{{ view.missing|brl }}</strong>{% if item.wanted_on %}, até {{ item.wanted_on|date:"d/m/Y" }}{% endif %}{% else %}<strong class="text-pos">Já dá para comprar</strong>{% endif %}</p>
+      {% include "web/_zona_situacao.html" %}
       {% endif %}
       <p class="text-muted">{% if item.is_private %}Só eu vejo{% else %}Da família{% endif %}</p>
       {% if view.can_change %}<div class="c-links">
@@ -55,24 +55,22 @@
   <section class="c-panel">
     <h2 class="c-panel__title">Planejamento</h2>
     <ul class="c-list">
-      <li><span>Investimento total planejado</span><strong>{{ plan.total|brl }}</strong></li>
-      <li><span>Já aportado</span><strong>{{ plan.applied|brl }}</strong></li>
-      {% if plan.expected_gain is not None %}<li><span>Retorno previsto até o último aporte, {{ item.expected_return|percent }} {{ item.get_return_period_display }}</span><strong>{{ plan.expected_gain|brl }}</strong></li>{% endif %}
-      <li><span>Retorno real até agora</span><strong class="{% if view.totals.result > 0 %}text-pos{% elif view.totals.result < 0 %}text-neg{% endif %}">{{ view.totals.result|brl }}</strong></li>
-      <li><span>Tenho hoje</span><strong>{{ view.value|brl }}</strong></li>
-      {% if not item.finished_on %}<li><span>Falta para o preço{% if item.pays_with != "ALL" %}, só com o lucro{% endif %}</span><strong>{{ view.missing|brl }}</strong></li>{% endif %}
+      <li><span>Total que você planejou investir</span><strong>{{ plan.total|brl }}</strong></li>
+      <li><span>Quanto você já colocou</span><strong>{{ plan.applied|brl }}</strong></li>
+      {% if plan.expected_gain is not None %}<li><span>Lucro previsto até o último aporte, com {{ item.expected_return|percent }} {{ item.get_return_period_display }}</span><strong>{{ plan.expected_gain|brl }}</strong></li>{% endif %}
+      <li><span>Lucro que você teve até agora{% if view.totals.result < 0 %} (prejuízo){% endif %}</span><strong class="{% if view.totals.result > 0 %}text-pos{% elif view.totals.result < 0 %}text-neg{% endif %}">{{ view.totals.result|brl }}</strong></li>
     </ul>
   </section>
 
   <section class="c-panel" id="aportes">
-    <h2 class="c-panel__title">Aportes: {{ plan.done_count }} de {{ plan.installments|length }}</h2>
+    <h2 class="c-panel__title">Aportes feitos: {{ plan.done_count }} de {{ plan.installments|length }}</h2>
     <ul class="c-list c-aportes">
       {% for one in plan.installments %}{% with row=one.installment %}
       <li>
         <strong>M{{ row.number }}</strong>
         <span>{{ row.date|date:"d/m/Y" }}</span>
         <span><span class="text-muted">planejado</span> {{ row.amount|brl }}</span>
-        <span>{% if one.entry %}<span class="text-muted">real</span> {{ one.entry.amount|brl }}{% endif %}</span>
+        <span>{% if one.entry %}<span class="text-muted">colocado</span> {{ one.entry.amount|brl }}{% endif %}</span>
         <span class="{% if one.status == "feito" %}text-pos{% elif one.status == "a fazer" %}text-muted{% endif %}">{{ one.status|capfirst }}</span>
         {% if view.can_change and not one.entry and not item.finished_on %}<span class="c-row-actions">{% if form %}<a href="?aporte={{ row.number }}#lancar" class="c-edit-link" aria-label="Marcar M{{ row.number }} como feito">Marcar como feito</a> {% endif %}<a href="{% url 'web:app_edit_daily_installment' item.id row.id %}" class="c-edit-link" aria-label="Alterar M{{ row.number }}">Alterar</a></span>{% endif %}
       </li>
@@ -96,7 +94,7 @@
 
   {% if view.entries %}
   <section class="c-panel">
-    <h2 class="c-panel__title">Resultado</h2>
+    <h2 class="c-panel__title">Resultado dos seus lançamentos</h2>
     <p>{% if view.totals.result > 0 %}Ganho de <strong class="text-pos">{{ view.totals.result|abs_brl }}</strong>{% elif view.totals.result < 0 %}Perda de <strong class="text-neg">{{ view.totals.result|abs_brl }}</strong>{% else %}Sem ganho nem perda{% endif %}{% if view.totals.percent is not None and view.totals.result %} ({{ view.totals.percent|percent }}){% endif %}</p>
     <ul class="c-list">
       <li><span>Coloquei</span><strong>{{ view.totals.applied|brl }}</strong></li>
@@ -106,14 +104,14 @@
       <li><span>Retirei</span><strong>{{ view.totals.withdrawn|brl }}</strong></li>
       {% if view.totals.moved_in %}<li><span>Redirecionado de outro objetivo</span><strong>{{ view.totals.moved_in|brl }}</strong></li>{% endif %}
       {% if view.totals.moved_out %}<li><span>Redirecionado para outro destino</span><strong>{{ view.totals.moved_out|brl }}</strong></li>{% endif %}
-      <li><span>Tenho</span><strong>{{ view.totals.value|brl }}</strong></li>
+      <li><span>Saldo hoje</span><strong>{{ view.totals.value|brl }}</strong></li>
     </ul>
     {% if view.totals.percent is not None and view.totals.result %}<p class="c-note">Percentual sobre o valor médio que ficou aplicado, no período todo.</p>{% endif %}
   </section>
   {% endif %}
 
   <section class="c-panel">
-    <h2 class="c-panel__title">Onde está</h2>
+    <h2 class="c-panel__title">Onde está investido</h2>
     <ul class="c-list c-wishes">
       {% for one in view.investments %}{% with investment=one.investment %}
       <li>
@@ -144,7 +142,7 @@
       {% for month in months %}
       <li>
         <span><strong>{{ month.month|date:"m/Y" }}</strong><br /><span class="text-muted">coloquei {{ month.applied|brl }}{% if month.withdrawn %} · retirei {{ month.withdrawn|brl }}{% endif %}{% if month.moved %} · redirecionado {{ month.moved|brl }}{% endif %} · {% if month.result > 0 %}<span class="text-pos">ganho de {{ month.result|abs_brl }}</span>{% elif month.result < 0 %}<span class="text-neg">perda de {{ month.result|abs_brl }}</span>{% else %}sem ganho nem perda{% endif %}</span></span>
-        <strong>{{ month.value|brl }}</strong>
+        <span><span class="text-muted">saldo no fim</span> <strong>{{ month.value|brl }}</strong></span>
       </li>
       {% endfor %}
     </ul>

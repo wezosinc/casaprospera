@@ -1693,3 +1693,33 @@ body.l-dashboard {
     content: attr(data-label);
   }
 }
+
+.c-zona-main {
+  margin-top: 0.75rem;
+  font-size: 1.15rem;
+}
+
+.c-zona-main strong {
+  font-size: 1.6rem;
+}
+
+.c-zona-facts {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.75rem 0;
+  list-style: none;
+}
+
+.c-zona-facts li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+
+.c-zona-facts span {
+  color: #9ca3af;
+}
+
+.c-zona-facts span::after {
+  content: ":";
+}

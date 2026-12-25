@@ -1,0 +1,31 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Esqueci minha senha — CasaPróspera edição {{ app_edition }}{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>Esqueci minha senha</h1>
+    <p class="c-home-card__tagline">Receba por e-mail um link para criar outra</p>
+  </header>
+
+  {% if form.errors %}
+    <div class="c-alert" role="alert">Informe um e-mail válido.</div>
+  {% endif %}
+
+  <form method="post" class="c-form">
+    {% csrf_token %}
+    <div class="c-form-group">
+      <label for="id_email">E-mail da sua conta</label>
+      <input type="email" name="email" id="id_email" class="c-input" maxlength="254" autocomplete="email" value="{{ form.email.value|default:'' }}" required autofocus />
+    </div>
+    <button type="submit" class="c-button is-block is-gradient">Enviar link</button>
+  </form>
+
+  <nav class="l-home-nav">
+    <a href="{% url 'web:app_login' %}" class="c-button is-block is-ghost-muted">
+      Voltar para o login
+    </a>
+  </nav>
+</section>
+{% endblock %}

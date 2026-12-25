@@ -1,0 +1,42 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Transferência — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p>Transferência entre contas</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main">
+  {% if error %}
+    <div class="c-alert" role="alert">{{ error }}</div>
+  {% endif %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Transferência entre contas</h2>
+    {% if accounts|length > 1 %}
+      <p class="c-note">Transferir não conta como receita nem despesa. O saldo das duas contas muda assim que você registra, mesmo com data futura.</p>
+      <form method="post" class="c-form">
+        {% csrf_token %}
+        <input type="hidden" name="family_id" value="{{ family.id }}" />
+        <input type="hidden" name="action" value="create_transfer" />
+        {{ form.token }}
+        <div class="c-grid-2">
+          {% for field in form.visible_fields %}
+            {% include "web/_field.html" %}
+          {% endfor %}
+        </div>
+        <button type="submit" class="c-button is-block is-gradient">Registrar transferência</button>
+      </form>
+    {% else %}
+      <p>Para transferir, a família precisa de duas contas ativas que não sejam cartão. {% if accounts %}Só há uma.{% else %}Ainda não há nenhuma.{% endif %}</p>
+      <a href="{% url 'web:app_accounts' %}" class="c-button is-gradient">Adicionar conta</a>
+    {% endif %}
+    <p class="c-note">Para pagar a fatura de um cartão, use <a href="{% url 'web:app_accounts' %}" class="c-clear-link">Contas e cartões</a>.</p>
+  </section>
+</main>
+{% endblock %}

@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Prepara o servidor antes do deploy: completa o arquivo de ambiente e copia o banco.
+# Qualquer falha interrompe o deploy com a versão atual ainda no ar.
+# Os logs do GitHub Actions podem ser públicos: não mostre valores nem dados.
+set -euo pipefail
+umask 077
+
+ENV_FILE="${ENV_FILE:-$HOME/.config/wefinanceiro/homolog.env}"
+BACKUP_DIR="${BACKUP_DIR:-$HOME/backups/wefinanceiro}"
+DB_CONTAINER="${DB_CONTAINER:-wefinanceiro-db}"
+WEB_CONTAINER="${WEB_CONTAINER:-wefinanceiro-web}"
+DATA_DIR="${DATA_DIR:-/opt/wefinanceiro/postgres_data}"
+# Com a chave pública do age neste arquivo, as cópias são criptografadas. Este
+# servidor só consegue criá-las: a chave que abre fica fora dele.
+BACKUP_KEY="${BACKUP_KEY:-$HOME/.config/wefinanceiro/backup.pub}"
+
+fail() {
+  echo "ERRO: $1" >&2
+  exit 1
+}
+
+prepare_key() {
+  if [[ ! -e "$ENV_FILE" ]]; then
+    local key
+    key="$(head -c 48 /dev/urandom | base64 -w0 | tr '+/' '-_')"
+    mkdir -p "$(dirname "$ENV_FILE")"
+    printf 'SECRET_KEY=%s\n' "$key" > "$ENV_FILE"
+    echo "Arquivo de ambiente criado com uma SECRET_KEY nova."
+  fi
+  grep -Eq '^SECRET_KEY=.{50,}$' "$ENV_FILE" ||
+    fail "o arquivo de ambiente não tem uma SECRET_KEY com 50 caracteres ou mais."
+  echo "SECRET_KEY conferida."
+}
+
+has_setting() {
+  grep -Eq "^[[:space:]]*(export[[:space:]]+)?$1=.+" "$ENV_FILE"
+}
+
+add_setting() {
+  # Só acrescenta: o que já está no arquivo nunca é alterado.
+  [[ -z "$(tail -c 1 "$ENV_FILE")" ]] || printf '\n' >> "$ENV_FILE"
+  printf '%s=%s\n' "$1" "$2" >> "$ENV_FILE"
+}
+
+# O docker-compose.yml não tem mais valores padrão para estas duas configurações. Em
+# uma instalação que contava com eles, guarda os valores que estão em uso agora.
+complete_settings() {
+  local containers name value
+  containers="$(docker ps -a --format '{{.Names}}')" || fail "o Docker não respondeu."
+  for name in POSTGRES_PASSWORD ALLOWED_HOSTS; do
+    has_setting "$name" && continue
+    value=""
+    if grep -Fxq "$WEB_CONTAINER" <<< "$containers"; then
+      value="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$WEB_CONTAINER" |
+        sed -n "s/^$name=//p")"
+    elif [[ "$name" == POSTGRES_PASSWORD ]] &&
+      ! grep -Fxq "$DB_CONTAINER" <<< "$containers" && is_first_install; then
+      value="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    fi
+    [[ "$value" =~ ^[A-Za-z0-9._,:@%+=/*-]+$ ]] ||
+      fail "defina $name no arquivo de ambiente do servidor."
+    add_setting "$name" "$value"
+    echo "$name acrescentada ao arquivo de ambiente."
+  done
+}
+
+is_first_install() {
+  # Sem permissão para listar a pasta, considera que ela tem dados.
+  [[ ! -e "$DATA_DIR" ]] && return 0
+  local content
+  content="$(ls -A "$DATA_DIR" 2>/dev/null)" && [[ -z "$content" ]]
+}
+
+backup_database() {
+  local containers running
+  # Se o Docker não responder, para aqui em vez de supor que não há banco.
+  containers="$(docker ps -a --format '{{.Names}}')" || fail "o Docker não respondeu."
+  if ! grep -Fxq "$DB_CONTAINER" <<< "$containers"; then
+    is_first_install || fail "há dados do banco, mas o container dele não existe."
+    echo "Primeira instalação: não há banco para copiar."
+    return
+  fi
+  running="$(docker inspect -f '{{.State.Running}}' "$DB_CONTAINER")"
+  [[ "$running" == "true" ]] || fail "o container do banco está parado."
+
+  mkdir -p "$BACKUP_DIR"
+  local target partial is_encrypted=0
+  target="$BACKUP_DIR/wefinanceiro-$(date +%Y%m%d-%H%M%S).dump"
+  partial="$target.incompleta"
+  if [[ -e "$BACKUP_KEY" ]]; then
+    is_encrypted=1
+    command -v age > /dev/null || fail "há uma chave para as cópias, mas falta o programa age."
+    target="$target.age"
+    # Fica na memória até ser criptografada, e não no disco.
+    partial="$(mktemp -p /dev/shm)" || fail "não foi possível usar a memória para a cópia."
+    # shellcheck disable=SC2064  # O nome do arquivo é fixado agora.
+    trap "rm -f '$partial' '$target.incompleta'" EXIT
+  fi
+  [[ ! -e "$target" ]] || fail "já existe uma cópia com este nome."
+  # shellcheck disable=SC2016  # As variáveis são as do container.
+  if ! docker exec "$DB_CONTAINER" \
+    sh -c 'exec pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$partial"; then
+    rm -f "$partial"
+    fail "não foi possível copiar o banco."
+  fi
+  if [[ ! -s "$partial" ]] ||
+    ! docker exec -i "$DB_CONTAINER" pg_restore --list < "$partial" > /dev/null; then
+    rm -f "$partial"
+    fail "a cópia do banco não pôde ser lida."
+  fi
+  if [[ "$is_encrypted" == 1 ]]; then
+    age -R "$BACKUP_KEY" -o "$target.incompleta" "$partial" ||
+      fail "não foi possível criptografar a cópia."
+    rm -f "$partial"
+    partial="$target.incompleta"
+  fi
+  mv "$partial" "$target"
+  echo "Banco copiado: $(basename "$target") ($(stat -c %s "$target") bytes)."
+  count_backups
+}
+
+count_backups() {
+  # Só avisa: apagar cópias é uma decisão de quem cuida do servidor.
+  local total
+  total="$(find "$BACKUP_DIR" -maxdepth 1 -name 'wefinanceiro-*.dump*' | wc -l)"
+  if ((total > 30)); then
+    echo "AVISO: há $total cópias do banco. Avalie apagar as mais antigas."
+  fi
+}
+
+prepare_key
+complete_settings
+backup_database

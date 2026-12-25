@@ -1,0 +1,21 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Convite — CasaPróspera edição {{ app_edition }}{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>Convite</h1>
+    <p class="c-home-card__tagline">Participar do núcleo {{ invitation.family.name }}</p>
+  </header>
+
+  <p><strong>{{ invitation.invited_by.get_username }}</strong> convidou você como {{ invitation.get_role_display }}. Aceite apenas se conhecer essa pessoa: os participantes veem os dados financeiros do núcleo.</p>
+  <p class="text-muted">Válido até {{ invitation.expires_at|date:"d/m/Y H:i" }}.</p>
+
+  <form method="post" class="c-form">
+    {% csrf_token %}
+    <button type="submit" class="c-button is-block is-gradient">Aceitar convite</button>
+    <a href="{% url 'web:app_dashboard' %}" class="c-button is-block is-ghost-muted">Agora não</a>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "web/base_dark.html" %}
+{% load static %}
+
+{% block title %}Editar lançamento — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p>Editar lançamento</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main">
+  {% if error %}
+    <div class="c-alert" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Editar lançamento</h2>
+    {% if fixed %}
+      <dl class="c-details">
+        {% for label, value in fixed %}
+          <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+        {% endfor %}
+      </dl>
+    {% endif %}
+    {% if note %}<p class="c-note">{{ note }}</p>{% endif %}
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="version" value="{{ tx.version }}" />
+      <input type="hidden" name="next" value="{{ back_url }}" />
+      <div class="c-grid-2">
+        {% for field in form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <div class="c-confirm__actions">
+        <a href="{{ back_url }}" class="c-button is-secondary">Cancelar</a>
+        <button type="submit" class="c-button is-gradient">Salvar alterações</button>
+      </div>
+    </form>
+    {% if tx.can_be_deleted %}
+      <p><a href="{% url 'web:app_delete_transaction' tx.id %}?next={{ back_url|urlencode:'' }}" class="c-danger-link">Excluir este lançamento</a></p>
+    {% endif %}
+  </section>
+
+  <section class="c-panel">
+    <h3>Alterações</h3>
+    <ul class="c-list c-history">
+      {% for change in history %}
+        <li>
+          <span class="text-muted">{{ change.created_at|date:"d/m/Y H:i" }} · {{ change.author }}</span>
+          {% for item in change.items %}
+            <span><strong>{{ item.label }}:</strong> {{ item.old }} → {{ item.new }}</span>
+          {% endfor %}
+        </li>
+      {% empty %}
+        <li class="text-muted">Nenhuma alteração desde o registro.</li>
+      {% endfor %}
+    </ul>
+  </section>
+</main>
+<script src="{% static 'web/js/lancamentos.js' %}" defer></script>
+{% endblock %}

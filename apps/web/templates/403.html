@@ -1,0 +1,16 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Acesso negado — CasaPróspera edição {{ app_edition }}{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>Acesso negado</h1>
+    <p class="c-home-card__tagline">{{ exception|default:"Você não tem permissão para fazer isso." }}</p>
+  </header>
+  <nav class="l-home-nav">
+    <a href="{% url 'web:app_dashboard' %}" class="c-button is-block is-gradient">Voltar ao painel</a>
+    {% include "web/_help_link.html" with css_class="c-button is-block is-ghost-muted" %}
+  </nav>
+</section>
+{% endblock %}

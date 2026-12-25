@@ -1,0 +1,43 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Criar senha nova — CasaPróspera edição {{ app_edition }}{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>Criar senha nova</h1>
+  </header>
+
+  {% if not validlink %}
+    <div class="c-alert" role="alert">Este link já foi usado ou venceu.</div>
+    <nav class="l-home-nav">
+      <a href="{% url 'web:app_password_reset' %}" class="c-button is-block is-gradient">
+        Pedir um link novo
+      </a>
+      <a href="{% url 'web:app_login' %}" class="c-button is-block is-ghost-muted">
+        Voltar para o login
+      </a>
+    </nav>
+  {% else %}
+  {% if form.errors %}
+    <div class="c-alert" role="alert">
+      {% for field in form %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}
+    </div>
+  {% endif %}
+
+  <form method="post" class="c-form">
+    {% csrf_token %}
+    <div class="c-form-group">
+      <label for="id_new_password1">Senha nova</label>
+      <input type="password" name="new_password1" id="id_new_password1" class="c-input" autocomplete="new-password" aria-describedby="regras-senha" required autofocus />
+    </div>
+    <div class="c-form-group">
+      <label for="id_new_password2">Repita a senha nova</label>
+      <input type="password" name="new_password2" id="id_new_password2" class="c-input" autocomplete="new-password" required />
+    </div>
+    <div id="regras-senha" class="c-password-rules">{{ form.new_password1.help_text }}</div>
+    <button type="submit" class="c-button is-block is-gradient">Salvar senha nova</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

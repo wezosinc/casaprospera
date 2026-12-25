@@ -1,0 +1,115 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Núcleos e Convites — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p>Núcleos Financeiros e Convites</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main">
+  {% if message %}
+    <div class="c-panel" style="border-color: #10b981; color: #a7f3d0;">{{ message }}</div>
+  {% endif %}
+
+  {% if error %}
+    <div class="c-alert">{{ error }}</div>
+  {% endif %}
+
+  <div class="c-grid-2">
+    <section class="c-panel">
+      <h3>Criar novo Núcleo Financeiro</h3>
+      <form method="post" class="c-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_family" />
+        <div class="c-form-group">
+          <label for="id_family_name">Nome do núcleo</label>
+          <input type="text" name="family_name" id="id_family_name" class="c-input" placeholder="Ex.: Casa, Viagem, Empresa" required />
+        </div>
+        <button type="submit" class="c-button is-block is-gradient">Criar Núcleo</button>
+      </form>
+    </section>
+
+    <section class="c-panel">
+      <h3>Convidar alguém para participar</h3>
+      {% if admin_families %}
+        <form method="post" class="c-form">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="invite_member" />
+          <div class="c-form-group">
+            <label for="id_family_id">Núcleo</label>
+            <select name="family_id" id="id_family_id" class="c-input" required>
+              {% for f in admin_families %}
+                <option value="{{ f.id }}">{{ f.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="c-form-group">
+            <label for="id_invite_email">E-mail do convidado</label>
+            <input type="email" name="email" id="id_invite_email" class="c-input" placeholder="pessoa@exemplo.com" required />
+          </div>
+          <div class="c-form-group">
+            <label for="id_invite_role">Papel</label>
+            <select name="role" id="id_invite_role" class="c-input">
+              <option value="MEMBER">Membro</option>
+              <option value="ADMIN">Administrador</option>
+              <option value="VIEWER">Visualizador</option>
+            </select>
+          </div>
+          <button type="submit" class="c-button is-block is-secondary">Gerar Convite</button>
+        </form>
+      {% else %}
+        <p class="text-muted">Só administradores de um núcleo podem convidar alguém.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  {% if my_invitations %}
+  <section class="c-panel">
+    <h3>Convites para você</h3>
+    {% include "web/_my_invitations.html" %}
+  </section>
+  {% endif %}
+
+  <section class="c-panel">
+    <h3>Meus Núcleos e Convites Pendentes</h3>
+    {% with menu=family_menu %}
+    <ul class="c-list">
+      {% for m in menu.members %}
+        <li>
+          <span><strong>{{ m.family.name }}</strong> <span class="text-muted">({{ m.get_role_display }})</span></span>
+          {% if m.family_id == menu.current.family_id %}<span class="text-pos">Atual</span>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    {% endwith %}
+    <ul class="c-list">
+      {% for inv in invitations %}
+        <li>
+          <span>{{ inv.family.name }} — <strong>{{ inv.email }}</strong> ({{ inv.get_role_display }})</span>
+          <span style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:center;">
+            {% if inv.is_expired %}
+              <span class="text-warn">Expirado</span>
+            {% else %}
+              <span class="text-muted">/app/convite/{{ inv.token }}/ · vale até {{ inv.expires_at|date:"d/m/Y H:i" }}</span>
+            {% endif %}
+            <form method="post" style="display:inline;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="cancel_invitation" />
+              <input type="hidden" name="invitation_id" value="{{ inv.id }}" />
+              <button type="submit" class="text-neg" style="background:none;border:none;cursor:pointer;font-size:0.8rem;">Cancelar</button>
+            </form>
+          </span>
+        </li>
+      {% empty %}
+        <li class="text-muted">Nenhum convite pendente.</li>
+      {% endfor %}
+    </ul>
+  </section>
+</main>
+{% endblock %}

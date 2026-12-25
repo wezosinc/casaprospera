@@ -1,0 +1,55 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}CasaPróspera edição {{ app_edition }} — Suite{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p class="c-home-card__tagline">Gestão Financeira Pessoal e Familiar</p>
+  </header>
+
+  {% if user.is_authenticated %}
+    <p class="c-user-greeting">Olá, {{ user.get_username }}</p>
+  {% endif %}
+
+  <nav class="l-home-nav" id="menu-principal">
+    {% if is_demo and not user.is_authenticated %}
+      {% include "web/_demo_enter.html" %}
+    {% else %}
+    <a href="{% url 'web:app_dashboard' %}" class="c-button is-block is-gradient">
+      Portal Financeiro
+    </a>
+    {% endif %}
+    {% if not is_demo %}
+    {% if not user.is_authenticated %}
+      <a href="{% url 'web:app_register' %}" class="c-button is-block is-ghost-muted">
+        Criar conta
+      </a>
+    {% endif %}
+    <a href="{% url 'web:gestor_dashboard' %}" class="c-button is-block is-secondary">
+      Portal do Gestor
+    </a>
+    {% if show_api_docs %}
+    <a href="/api/docs" class="c-button is-block is-secondary">
+      API Docs (Swagger)
+    </a>
+    {% endif %}
+    <a href="{% url 'web:plataforma_dashboard' %}" class="c-button is-block is-admin">
+      Plataforma (Admin)
+    </a>
+    {% endif %}
+    {% if user.is_authenticated %}
+      <form method="post" action="{% url 'web:app_logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="c-button is-block is-ghost-muted">
+          Sair
+        </button>
+      </form>
+    {% endif %}
+    {% include "web/_help_link.html" with css_class="c-button is-block is-ghost-muted" %}
+  </nav>
+
+  <p class="text-muted">Dúvidas, erros, pedidos e melhorias. A página é pública: não publique senhas nem dados financeiros.</p>
+</section>
+{% endblock %}

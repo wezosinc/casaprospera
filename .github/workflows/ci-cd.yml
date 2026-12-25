@@ -1,0 +1,56 @@
+name: CI/CD weFinanceiro
+
+on:
+  push:
+    branches: [homolog, main]
+  pull_request:
+    branches: [homolog, main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      DEBUG: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          clean: false
+          persist-credentials: false
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+
+      - name: Instalar dependências
+        run: uv sync --frozen
+
+      - name: Verificar projeto e rodar testes
+        run: |
+          uv run python manage.py check
+          uv run python manage.py test
+
+  deploy-homolog:
+    needs: test
+    if: >-
+      github.repository == 'wezosinc/casaprospera' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/homolog'
+    runs-on: [self-hosted, wefinanceiro]
+    environment: homolog
+    concurrency:
+      group: deploy-homolog
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          clean: false
+          persist-credentials: false
+
+      - name: Garantir a chave e copiar o banco
+        run: bash scripts/preparar_deploy.sh
+
+      - name: Subir containers Docker (Django + PostgreSQL)
+        # O arquivo fica fora da pasta do projeto, que muda se o repositório mudar de nome.
+        run: docker compose --env-file "$HOME/.config/wefinanceiro/homolog.env" up -d --build

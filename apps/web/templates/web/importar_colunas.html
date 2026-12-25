@@ -1,0 +1,41 @@
+{% extends "web/base_dark.html" %}
+{% load money %}
+
+{% block title %}Escolher colunas — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p>Importar extrato</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main">
+  {% include "web/_messages.html" %}
+  {% if error %}
+    <div class="c-alert" role="alert">{{ error }}</div>
+  {% endif %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">O que é cada coluna?</h2>
+    <p class="c-note">Não reconheci os nomes das colunas deste arquivo. Escolha a data, a descrição e o valor. {% if is_card %}Use a coluna do valor em reais. Se o arquivo separa créditos e compras, use as duas colunas no lugar do valor.{% else %}Se o arquivo separa entradas e saídas, use as duas últimas opções no lugar do valor.{% endif %}</p>
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="columns" />
+      <input type="hidden" name="packed" value="{{ packed }}" />
+      <div class="c-grid-2">
+        {% for field in form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <div class="c-confirm__actions">
+        <a href="{% url 'web:app_import' %}" class="c-button is-secondary">Cancelar</a>
+        <button type="submit" class="c-button is-gradient">Conferir lançamentos</button>
+      </div>
+    </form>
+  </section>
+</main>
+{% endblock %}

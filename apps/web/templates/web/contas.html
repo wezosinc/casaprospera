@@ -1,0 +1,121 @@
+{% extends "web/base_dark.html" %}
+{% load money static %}
+
+{% block title %}Contas — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p>Contas e Meios Financeiros</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main">
+  {% include "web/_messages.html" %}
+  {% if error %}
+    <div class="c-alert" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <div class="c-grid-2">
+    {% if can_write %}
+    <section class="c-panel">
+      <h3>Nova Conta</h3>
+      <form method="post" class="c-form">
+        {% csrf_token %}
+        <input type="hidden" name="family_id" value="{{ family.id }}" />
+        <input type="hidden" name="action" value="create_account" />
+        {% include "web/_field.html" with field=account_form.name %}
+        {% include "web/_field.html" with field=account_form.type %}
+        {% include "web/_field.html" with field=account_form.initial_balance %}
+        <fieldset id="card-fields" class="c-fieldset">
+          <legend>Só para cartão de crédito</legend>
+          {% include "web/_field.html" with field=account_form.closing_day %}
+          {% include "web/_field.html" with field=account_form.due_day %}
+          {% include "web/_field.html" with field=account_form.limit_amount %}
+        </fieldset>
+        <button type="submit" class="c-button is-block is-gradient">Adicionar Conta</button>
+      </form>
+    </section>
+    {% endif %}
+
+    <section class="c-panel">
+      <h3>Contas Ativas</h3>
+      <ul class="c-list">
+        {% for acc in accounts %}
+          <li>
+            <span>{{ acc.name }} <span class="text-muted">({{ acc.get_type_display }})</span></span>
+            <span class="c-row-actions">
+              <strong>{{ acc.current_balance|brl }}</strong>
+              {% if can_write %}<a href="{% url 'web:app_delete_account' acc.id %}" class="c-danger-link" aria-label="Remover {{ acc.name }}">Remover</a>{% endif %}
+            </span>
+          </li>
+        {% empty %}
+          <li class="text-muted">Nenhuma conta cadastrada.</li>
+        {% endfor %}
+      </ul>
+      {% if can_write and payment_accounts %}
+        <div class="c-links">
+          {% if payment_accounts|length > 1 %}<a href="{% url 'web:app_transfer' %}" class="c-button is-secondary is-inline">Transferir entre contas</a>{% endif %}
+          <a href="{% url 'web:app_import' %}" class="c-button is-secondary is-inline">Importar extrato ou fatura</a>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+
+  {% if can_write %}
+  {% for card in unconfigured_cards %}
+  <section class="c-panel">
+    <h3>Configurar cartão {{ card.name }}</h3>
+    <p class="text-muted">Informe o fechamento e o vencimento para lançar compras neste cartão.</p>
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="configure_card" />
+      <input type="hidden" name="account_id" value="{{ card.id }}" />
+      <div class="c-grid-2">
+        {% for field in card.form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <button type="submit" class="c-button is-block is-secondary">Salvar cartão</button>
+    </form>
+  </section>
+  {% endfor %}
+  {% endif %}
+
+  <section class="c-panel">
+    <h3>Faturas a pagar</h3>
+    <ul class="c-list">
+      {% for st in statements %}
+        <li style="flex-wrap:wrap; gap:0.75rem;">
+          <span>
+            <strong>{{ st.card_name }}</strong>
+            <span class="text-muted">(fatura {{ st.reference_month|date:"m/Y" }} · vence em {{ st.due_date|date:"d/m/Y" }})</span>
+          </span>
+          <strong class="text-neg">{{ st.open_amount|brl }}</strong>
+          {% if can_write and payment_accounts %}
+          <form method="post" class="c-inline-form">
+            {% csrf_token %}
+            <input type="hidden" name="family_id" value="{{ family.id }}" />
+            <input type="hidden" name="action" value="pay_statement" />
+            <input type="hidden" name="statement_id" value="{{ st.id }}" />
+            {% include "web/_field.html" with field=st.form.from_account_id hide_label=True %}
+            {% include "web/_field.html" with field=st.form.payment_date hide_label=True %}
+            <button type="submit" class="c-button is-secondary">Pagar</button>
+          </form>
+          {% endif %}
+        </li>
+      {% empty %}
+        <li class="text-muted">Nenhuma fatura em aberto.</li>
+      {% endfor %}
+    </ul>
+    {% if can_write and statements and not payment_accounts %}
+      <p class="text-muted">Cadastre uma conta que não seja cartão para pagar as faturas.</p>
+    {% endif %}
+  </section>
+</main>
+<script src="{% static 'web/js/contas.js' %}" defer></script>
+{% endblock %}

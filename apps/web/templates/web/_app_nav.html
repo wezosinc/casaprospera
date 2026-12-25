@@ -1,0 +1,65 @@
+{% load static %}
+{% with menu=family_menu nav=app_nav %}
+<nav class="c-appnav" aria-label="Principal">
+  {% for item in nav.items %}
+    <a href="{% url item.url %}" class="c-appnav__item"{% if item.current %} aria-current="{{ item.current }}"{% endif %}>
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="{{ item.icon }}" /></svg>
+      <span>{{ item.label }}</span>
+    </a>
+  {% endfor %}
+  {% if nav.new_transaction %}
+    <details class="c-menu c-menu--new" name="menu">
+      <summary class="c-menu__new"><span aria-hidden="true">+</span> Lançar</summary>
+      <div class="c-menu__panel">
+        {% for option in nav.new_transaction %}
+          <a href="{{ option.url }}">{{ option.label }}</a>
+        {% endfor %}
+      </div>
+    </details>
+  {% endif %}
+</nav>
+
+<nav class="c-topbar__menus" aria-label="Família e pessoa">
+  {% if menu.read_only %}<span class="c-badge">Somente leitura</span>{% endif %}
+  <details class="c-menu" name="menu">
+    <summary aria-label="Família: {{ menu.current.family.name|default:'nenhuma' }}{% if nav.invitations %}, com convite para você{% endif %}">
+      <span class="c-menu__name">{{ menu.current.family.name|default:"Família" }}</span>
+      {% if nav.invitations %}<span class="c-badge is-alert">Convite</span>{% endif %}
+    </summary>
+    <div class="c-menu__panel">
+      {% if menu %}
+        <p><strong>{{ menu.current.family.name }}</strong><br /><span class="text-muted">{{ menu.current.get_role_display }}</span></p>
+      {% endif %}
+      {% if menu.members|length > 1 %}
+        <form method="post" action="{% url 'web:app_select_family' %}" class="c-family-menu">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.path }}" />
+          <select name="family_id" class="c-input" aria-label="Família atual">
+            {% for m in menu.members %}
+              <option value="{{ m.family_id }}"{% if m.family_id == menu.current.family_id %} selected{% endif %}>{{ m.family.name }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="c-button is-secondary is-inline">Trocar</button>
+        </form>
+      {% endif %}
+      {% for invitation in nav.invitations %}
+        <a href="{% url 'web:app_accept_invite' invitation.token %}">Ver convite de {{ invitation.family.name }}</a>
+      {% endfor %}
+      {% if not is_demo %}<a href="{% url 'web:app_family' %}"{% if nav.section == 'family' %} aria-current="page"{% endif %}>Núcleos e convites</a>{% endif %}
+    </div>
+  </details>
+  <details class="c-menu" name="menu">
+    <summary aria-label="Sua conta: {{ nav.person }}"><span class="c-menu__name">{{ nav.person }}</span></summary>
+    <div class="c-menu__panel">
+      <p><strong>{{ nav.person }}</strong><br /><span class="text-muted">{{ user.get_username }}</span></p>
+      <a href="{% url 'web:suite' %}">Suite</a>
+      {% include "web/_help_link.html" %}
+      <form method="post" action="{% url 'web:app_logout' %}">
+        {% csrf_token %}
+        <button type="submit">Sair</button>
+      </form>
+    </div>
+  </details>
+</nav>
+<script src="{% static 'web/js/menu.js' %}" defer></script>
+{% endwith %}

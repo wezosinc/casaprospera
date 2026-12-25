@@ -1,0 +1,122 @@
+"""Demonstração pública: o que ela permite, a entrada sem senha e os limites."""
+
+from django.apps import apps
+from django.conf import settings
+from django.contrib.auth import get_user_model, login
+from django.http import Http404
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
+
+DEMO_USERNAME = "ana.demonstracao"
+
+# Só estas páginas abrem na demonstração. Uma página nova nasce bloqueada.
+ALLOWED_PAGES = frozenset(
+    f"web:{name}"
+    for name in (
+        "root",
+        "suite",
+        "login",
+        "logout",
+        "dashboard",
+        "app_login",
+        "app_logout",
+        "app_demo",
+        "app_dashboard",
+        "app_accounts",
+        "app_delete_account",
+        "app_categories",
+        "app_delete_category",
+        "app_planning",
+        "app_delete_budget",
+        "app_edit_goal",
+        "app_delete_goal",
+        "app_transactions",
+        "app_transfer",
+        "app_edit_transaction",
+        "app_delete_transaction",
+        "app_import",
+        "app_import_detail",
+        "app_undo_import",
+    )
+)
+
+# Continuam valendo com o limite de registros atingido.
+ALWAYS_ALLOWED = frozenset({"web:app_demo", "web:app_logout", "web:logout"})
+DELETE_PAGES = ("web:app_delete_", "web:app_undo_")
+
+# O banco fica na memória: sem limite, um visitante poderia derrubar a página.
+MAX_RECORDS = 10_000
+COUNTED_APPS = ("accounts", "catalog", "ledger", "planning", "integrations", "wealth")
+
+
+def count_records() -> int:
+    return sum(
+        model.objects.count()
+        for label in COUNTED_APPS
+        for model in apps.get_app_config(label).get_models()
+    )
+
+
+def _refuse(request, title, text):
+    return render(
+        request, "web/demo_bloqueado.html", {"title": title, "text": text}, status=403
+    )
+
+
+def _refuse_page(request):
+    return _refuse(
+        request,
+        "Indisponível na demonstração",
+        "Esta parte do sistema não pode ser usada na demonstração.",
+    )
+
+
+class DemoMiddleware:
+    """Recusa no servidor o que a demonstração não oferece."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        # Recusado antes de o corpo ser lido: o arquivo ocuparia a memória.
+        if request.content_type == "multipart/form-data":
+            response = _refuse(
+                request,
+                "Envio de arquivos indisponível",
+                "Na demonstração não é possível enviar arquivos. "
+                "Em Importar extrato há arquivos de exemplo prontos.",
+            )
+        else:
+            response = self.get_response(request)
+        response["X-Robots-Tag"] = "noindex, nofollow"
+        return response
+
+    def process_view(self, request, view, args, kwargs):
+        page = request.resolver_match.view_name
+        if page not in ALLOWED_PAGES:
+            return _refuse_page(request)
+        if request.method != "POST":
+            return None
+        # A entrada é só pelo botão, sem usuário nem senha.
+        if page == "web:app_login":
+            return _refuse_page(request)
+        if page in ALWAYS_ALLOWED or page.startswith(DELETE_PAGES):
+            return None
+        if count_records() >= MAX_RECORDS:
+            return _refuse(
+                request,
+                "A demonstração está cheia",
+                "Ela chegou ao limite de registros. Exclua algum lançamento ou volte "
+                "mais tarde: os dados iniciais são recriados de tempos em tempos.",
+            )
+        return None
+
+
+@require_POST
+def enter_demo_view(request):
+    """Entra com a pessoa inventada da demonstração."""
+    if not settings.DEMO:
+        raise Http404
+    user = get_user_model().objects.get(username=DEMO_USERNAME)
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    return redirect("web:app_dashboard")

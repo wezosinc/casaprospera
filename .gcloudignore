@@ -1,0 +1,11 @@
+# O que não vai para o Google Cloud com `gcloud run deploy --source .`
+.git
+.github
+.gcloudignore
+#!include:.gitignore
+.env.*
+env.*
+*.sqlite3
+*.sqlite3-*
+*.dump
+*backup*

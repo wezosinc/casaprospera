@@ -1,0 +1,42 @@
+{% extends "web/base_dark.html" %}
+{% load money %}
+
+{% block title %}Escolher fatura — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p>Importar extrato</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main">
+  {% include "web/_messages.html" %}
+  {% if error %}
+    <div class="c-alert" role="alert">{{ error }}</div>
+  {% endif %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">De qual fatura é este arquivo?</h2>
+    <p class="c-note">{{ filename }}, cartão {{ card.name }}. A fatura abaixo foi sugerida pelas datas das compras. Confira se é a mesma do banco: todas as compras do arquivo entram nela.</p>
+    {% if is_unsure %}<p class="c-note"><strong>Não consegui saber se as compras são os valores positivos ou os negativos.</strong> Veja os exemplos e escolha.</p>{% endif %}
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="statement" />
+      <input type="hidden" name="packed" value="{{ packed }}" />
+      <div class="c-grid-2">
+        {% for field in form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <div class="c-confirm__actions">
+        <a href="{% url 'web:app_import' %}" class="c-button is-secondary">Cancelar</a>
+        <button type="submit" class="c-button is-gradient">Conferir compras</button>
+      </div>
+    </form>
+  </section>
+</main>
+{% endblock %}

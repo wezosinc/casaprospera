@@ -1,0 +1,7 @@
+<div class="c-form-group">
+  <label for="{{ field.id_for_label }}"{% if hide_label %} class="u-visually-hidden"{% endif %}>{{ field.label }}</label>
+  {{ field }}
+  {% if field.errors %}
+    <p id="{{ field.auto_id }}_error" class="c-field-error">{{ field.errors|join:" " }}</p>
+  {% endif %}
+</div>

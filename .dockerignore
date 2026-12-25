@@ -1,0 +1,14 @@
+.git
+.github
+.venv
+.env
+.env.*
+env.*
+**/*.sqlite3
+**/*.sqlite3-*
+**/*.dump
+**/*backup*
+__pycache__/
+**/__pycache__/
+**/*.py[cod]
+staticfiles/

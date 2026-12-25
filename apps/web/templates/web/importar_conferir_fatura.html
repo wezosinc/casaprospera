@@ -1,0 +1,136 @@
+{% extends "web/base_dark.html" %}
+{% load money %}
+
+{% block title %}Conferir fatura — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p>Importar fatura</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main">
+  {% include "web/_messages.html" %}
+  {% if error %}
+    <div class="c-alert" role="alert">{{ error }}</div>
+  {% endif %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Conferir fatura {{ month|date:"m/Y" }} de {{ account.name }}</h2>
+    <p class="c-totals"><strong>Compras novas: {{ new_count }}</strong> · {{ expense|brl }}</p>
+    <p class="c-note">{{ filename }}. Vence em {{ due_date|date:"d/m/Y" }}. No arquivo, os valores {% if purchases_positive %}positivos{% else %}negativos{% endif %} são compras. Em dúvida: {{ doubtful }}. Já registradas: {{ recorded|length }}. Com erro: {{ errors|length }}.{% if ignored %} Linhas de saldo, total ou sem valor: {{ ignored }}.{% endif %} Nada foi gravado ainda.</p>
+    <form method="post" class="c-import-step">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="packed" value="{{ packed }}" />
+      <button type="submit" name="action" value="change" class="c-button is-secondary is-inline">Mudar a fatura ou os sinais</button>
+    </form>
+    {% if errors %}
+      <h3>Linhas com erro, que não serão importadas</h3>
+      <ul class="c-list">
+        {% for line, reason in errors %}
+          <li><span><strong>Linha {{ line }}</strong>: {{ reason }}</span></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if payments %}
+      <h3>Pagamentos, que não entram como compra nem receita</h3>
+      <ul class="c-list">
+        {% for item in payments %}
+          <li>
+            <span>{{ item.row.description }} <span class="text-muted">({{ item.row.day|date:"d/m/Y" }} · {% if item.is_recorded %}já registrado no sistema{% else %}não encontrei no sistema: se for o caso, registre em Contas{% endif %})</span></span>
+            <strong>{{ item.row.amount|brl }}</strong>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if refunds %}
+      <h3>Estornos e outros créditos, que não serão importados</h3>
+      <p class="c-note">O sistema ainda não abate estornos da fatura. Por isso, ela ficará {{ refunded|brl }} acima da fatura do banco.</p>
+      <ul class="c-list">
+        {% for item in refunds %}
+          <li>
+            <span>{{ item.row.description|default:"Sem descrição" }} <span class="text-muted">({{ item.row.day|date:"d/m/Y" }})</span></span>
+            <strong>{{ item.row.amount|brl }}</strong>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if recorded %}
+      <details class="c-form">
+        <summary>Já registradas, que não entram de novo ({{ recorded|length }})</summary>
+        <ul class="c-list">
+          {% for item in recorded %}
+            <li>
+              <span>{{ item.row.description|default:"Sem descrição" }} <span class="text-muted">({{ item.row.competence_date|date:"d/m/Y" }}{% if item.other_month %} · está na fatura {{ item.other_month|date:"m/Y" }}{% endif %})</span></span>
+              <strong>{{ item.row.amount|brl }}</strong>
+            </li>
+          {% endfor %}
+        </ul>
+      </details>
+    {% endif %}
+    {% if not listed %}
+      <p>Não há compras novas neste arquivo.</p>
+      <a href="{% url 'web:app_import' %}" class="c-button is-secondary is-inline">Enviar outro arquivo</a>
+    {% endif %}
+  </section>
+
+  {% if listed %}
+  <form method="post" class="c-form">
+    {% csrf_token %}
+    <input type="hidden" name="family_id" value="{{ family.id }}" />
+    <input type="hidden" name="packed" value="{{ packed }}" />
+    <section class="c-panel">
+      <h2 class="c-panel__title">Antes de gravar</h2>
+      <ul class="c-list">
+        <li><span>Já está na fatura do sistema</span> <strong>{{ before|brl }}</strong></li>
+        <li><span>Compras escolhidas abaixo</span> <strong>{{ chosen|brl }}</strong></li>
+        <li><span><strong>Fatura no sistema depois de importar</strong></span> <strong>{{ total|brl }}</strong></li>
+        {% if refunds %}<li><span>Total esperado no banco, com os estornos</span> <strong>{{ expected|brl }}</strong></li>{% endif %}
+      </ul>
+      {% if difference is not None %}
+        <p class="c-note" role="status">{% if difference == 0 %}<strong>Confere com o total do banco.</strong>{% else %}<strong>Diferença de {{ difference|brl }} em relação ao banco.</strong> Veja as linhas em dúvida, com erro ou não importadas. Você pode importar mesmo assim.{% endif %}</p>
+      {% endif %}
+      <p class="c-note">A categoria padrão vale para as compras sem uma categoria própria.</p>
+      <div class="c-grid-2">
+        {% for field in form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <div class="c-import-step">
+        <button type="submit" name="action" value="review" class="c-button is-secondary is-inline">Atualizar totais</button>
+      </div>
+    </section>
+    <section class="c-panel">
+      <h2 class="c-panel__title">O que fazer com cada compra</h2>
+      {% if doubtful %}<p class="c-note">As linhas marcadas em amarelo parecem já estar lançadas e não serão importadas, a menos que você mude a escolha.</p>{% endif %}
+      <ul class="c-list c-import">
+        {% for item in listed %}
+          <li{% if item.match != "new" %} class="is-doubtful"{% endif %}>
+            <span>
+              <strong>{{ item.row.description|default:"Sem descrição" }}</strong>
+              <span class="text-muted">({{ item.row.competence_date|date:"d/m/Y" }}{% if item.row.competence_date != item.row.day %} · compra de {{ item.row.day|date:"d/m/Y" }}{% endif %})</span>
+              <strong class="text-neg">{{ item.row.amount|brl }}</strong>
+              {% if item.found %}
+                <br /><span class="text-muted">Parece o lançamento "{{ item.found.description }}" de {{ item.found.competence_date|date:"d/m/Y" }}{% if item.other_month %}, que está na fatura {{ item.other_month|date:"m/Y" }}{% endif %}</span>
+              {% endif %}
+            </span>
+            <select name="{{ item.name }}" class="c-input" aria-label="O que fazer com {{ item.row.description|default:'a linha sem descrição' }}, {{ item.row.amount|brl }}">
+              {% for value, label in item.options %}<option value="{{ value }}"{% if value == item.selected %} selected{% endif %}>{{ label }}</option>{% endfor %}
+              <optgroup label="Categorias">{% for value, label in item.categories %}<option value="{{ value }}"{% if value == item.selected %} selected{% endif %}>{{ label }}</option>{% endfor %}</optgroup>
+            </select>
+          </li>
+        {% endfor %}
+      </ul>
+      <div class="c-confirm__actions">
+        <a href="{% url 'web:app_import' %}" class="c-button is-secondary">Cancelar</a>
+        <button type="submit" name="action" value="confirm" class="c-button is-gradient">Importar na fatura {{ month|date:"m/Y" }}</button>
+      </div>
+    </section>
+  </form>
+  {% endif %}
+</main>
+{% endblock %}

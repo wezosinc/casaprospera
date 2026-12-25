@@ -1,0 +1,69 @@
+{% extends "web/base_dark.html" %}
+{% load money %}
+
+{% block title %}Importar extrato — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p>Importar extrato</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main">
+  {% include "web/_messages.html" %}
+  {% if error %}
+    <div class="c-alert" role="alert">{{ error }}</div>
+  {% endif %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Importar extrato ou fatura</h2>
+    {% if is_demo %}
+      <p class="c-note">Na demonstração não é possível enviar arquivos. Escolha um arquivo inventado para ver como funciona: você confere tudo antes de gravar.</p>
+      <form method="post" class="c-form">
+        {% csrf_token %}
+        <input type="hidden" name="family_id" value="{{ family.id }}" />
+        <input type="hidden" name="action" value="send" />
+        <button type="submit" name="example" value="account" class="c-button is-block is-gradient">Usar o extrato de exemplo</button>
+        <button type="submit" name="example" value="card" class="c-button is-block is-secondary">Usar a fatura de exemplo</button>
+      </form>
+    {% elif accounts and categories %}
+      <p class="c-note">Envie em CSV o extrato da conta ou a fatura do cartão, exportados no site ou no app do banco, com até {{ max_lines }} lançamentos. Você confere tudo antes de gravar. O arquivo não fica guardado.</p>
+      <p class="c-note">Um cartão só aparece aqui depois que você informa, em <a href="{% url 'web:app_accounts' %}" class="c-clear-link">Contas</a>, os dias de fechamento e vencimento.</p>
+      <form method="post" enctype="multipart/form-data" class="c-form">
+        {% csrf_token %}
+        <input type="hidden" name="family_id" value="{{ family.id }}" />
+        <input type="hidden" name="action" value="send" />
+        <div class="c-grid-2">
+          {% for field in form %}
+            {% include "web/_field.html" %}
+          {% endfor %}
+        </div>
+        <button type="submit" class="c-button is-block is-gradient">Conferir lançamentos</button>
+      </form>
+    {% elif not accounts %}
+      <p>Para importar um extrato, adicione primeiro uma conta ou configure um cartão.</p>
+      <a href="{% url 'web:app_accounts' %}" class="c-button is-gradient">Adicionar conta</a>
+    {% else %}
+      <p>Para importar, escolha primeiro as categorias.</p>
+      <a href="{% url 'web:app_categories' %}" class="c-button is-gradient">Ir para Categorias</a>
+    {% endif %}
+  </section>
+
+  {% if imports %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Últimas importações</h2>
+    <ul class="c-list">
+      {% for record in imports %}
+        <li>
+          <span><strong>{{ record.filename }}</strong> <span class="text-muted">({{ record.imported_at|date:"d/m/Y H:i" }} · {{ record.account_name }} · {{ record.rows_count }} gravado{{ record.rows_count|pluralize }})</span></span>
+          <span class="c-row-actions"><a href="{% url 'web:app_import_detail' record.id %}" class="c-edit-link" aria-label="Ver importação {{ record.filename }}">Ver</a></span>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</main>
+{% endblock %}

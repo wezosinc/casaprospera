@@ -1,0 +1,138 @@
+from functools import cache
+
+from django.conf import settings
+from django.urls import reverse
+
+from apps.accounts.models import Account
+from apps.accounts.services import list_cash_accounts
+from apps.governance.services import (
+    can_write,
+    list_invitations_for,
+    list_memberships,
+)
+
+
+def discussions(request):
+    """Disponibiliza o endereço de ajuda e sugestões em todas as páginas."""
+    return {"discussions_url": settings.DISCUSSIONS_URL}
+
+
+# Item do menu: endereço, nome, ícone e páginas que fazem parte dele.
+SECTIONS = (
+    (
+        "app_dashboard",
+        "Início",
+        "M4 11 12 4l8 7v9h-5v-6H9v6H4z",
+        ("app_dashboard",),
+    ),
+    (
+        "app_transactions",
+        "Lançamentos",
+        "M4 6h16M4 12h16M4 18h10",
+        (
+            "app_transactions",
+            "app_transfer",
+            "app_import",
+            "app_import_detail",
+            "app_undo_import",
+            "app_edit_transaction",
+            "app_delete_transaction",
+        ),
+    ),
+    (
+        "app_accounts",
+        "Contas e cartões",
+        "M3 6h18v12H3zM3 10h18M7 15h4",
+        ("app_accounts", "app_delete_account"),
+    ),
+    (
+        "app_planning",
+        "Planejamento",
+        "M5 20V11M12 20V4M19 20v-6",
+        (
+            "app_planning",
+            "app_delete_budget",
+            "app_edit_goal",
+            "app_delete_goal",
+            "app_categories",
+            "app_delete_category",
+        ),
+    ),
+)
+
+
+def family_menu(request):
+    """Dados do menu; só consulta o banco se o template usar."""
+
+    @cache
+    def build_family():
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            return None
+        memberships = list_memberships(user)
+        if not memberships:
+            return None
+        return {
+            "current": memberships[0],
+            "read_only": not can_write(memberships[0]),
+            "members": sorted(memberships, key=lambda m: m.family.name.lower()),
+        }
+
+    def build_nav():
+        user = request.user
+        page = request.resolver_match.url_name
+        return {
+            "items": [
+                {
+                    "url": f"web:{url}",
+                    "label": label,
+                    "icon": icon,
+                    # "true" marca a seção quando a página é uma das internas.
+                    "current": ("page" if page == url else "true")
+                    if page in pages
+                    else "",
+                }
+                for url, label, icon, pages in SECTIONS
+            ],
+            "section": "family" if page == "app_family" else "",
+            "person": user.first_name or user.get_username(),
+            "invitations": list_invitations_for(user),
+            "new_transaction": _new_transaction_options(build_family()),
+        }
+
+    return {"family_menu": build_family, "app_nav": build_nav}
+
+
+def _new_transaction_options(menu) -> list[dict]:
+    """O que a pessoa pode lançar na família atual; vazio para quem só visualiza."""
+    if menu is None or menu["read_only"]:
+        return []
+    form = reverse("web:app_transactions") + "?novo={}#novo"
+    options = [
+        {"url": form.format("despesa"), "label": "Despesa"},
+        {"url": form.format("receita"), "label": "Receita"},
+    ]
+    family_id = menu["current"].family_id
+    if Account.objects.filter(
+        family_id=family_id, type=Account.AccountType.CREDIT_CARD, is_active=True
+    ).exists():
+        options.append({"url": form.format("cartao"), "label": "Compra no cartão"})
+    cash_accounts = list_cash_accounts(family_id).count()
+    if cash_accounts > 1:
+        options.append({"url": reverse("web:app_transfer"), "label": "Transferência"})
+    if cash_accounts:
+        options.append({"url": reverse("web:app_import"), "label": "Importar extrato ou fatura"})
+    return options
+
+
+def demo(request):
+    """Indica às páginas que esta é a demonstração pública."""
+    return {"is_demo": settings.DEMO}
+
+
+def app_version(request):
+    """Edição e versão técnica mostradas no rodapé."""
+    return {
+        "app_edition": settings.APP_EDITION,
+        "app_version": settings.APP_VERSION,
+    }

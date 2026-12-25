@@ -1,0 +1,13 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Lançamento não encontrado — CasaPróspera edição {{ app_edition }}{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>Lançamento não encontrado</h1>
+    <p class="c-home-card__tagline">Ele pode ter sido excluído ou não ser da família atual. Nada foi salvo.</p>
+  </header>
+  <a href="{{ back_url }}" class="c-button is-block is-gradient">Voltar aos lançamentos</a>
+</section>
+{% endblock %}

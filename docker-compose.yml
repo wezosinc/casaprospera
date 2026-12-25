@@ -1,0 +1,53 @@
+# Fixo: sem ele, o nome viria da pasta e o deploy criaria outro projeto.
+name: wefinanceiro
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: wefinanceiro-db
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-wefinanceiro}
+      POSTGRES_USER: ${POSTGRES_USER:-wefinanceiro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no arquivo de ambiente do servidor}
+    volumes:
+      - /opt/wefinanceiro/postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wefinanceiro}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: .
+    container_name: wefinanceiro-web
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8050:8000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      DEBUG: ${DEBUG:-0}
+      SECRET_KEY: ${SECRET_KEY:?defina SECRET_KEY no arquivo de ambiente do servidor}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?defina ALLOWED_HOSTS no arquivo de ambiente do servidor}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
+      HTTPS: ${HTTPS:-0}
+      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_PORT: ${EMAIL_PORT:-}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-}
+      EMAIL_USE_SSL: ${EMAIL_USE_SSL:-}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
+      POSTGRES_DB: ${POSTGRES_DB:-wefinanceiro}
+      # APP_DB_*: usuário sem poderes de administrador, criado por
+      # scripts/proteger_banco.sh. Sem ele, vale o administrador, como antes.
+      POSTGRES_USER: ${APP_DB_USER:-${POSTGRES_USER:-wefinanceiro}}
+      POSTGRES_PASSWORD: ${APP_DB_PASSWORD:-${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no arquivo de ambiente do servidor}}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432

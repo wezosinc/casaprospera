@@ -1,0 +1,111 @@
+{% extends "web/base_dark.html" %}
+{% load money %}
+
+{% block title %}Dashboard — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p>Sistema de Gestão Financeira Pessoal e Familiar</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main">
+  {% include "web/_messages.html" %}
+
+  {% if not family %}
+    <div class="c-dashboard-header">
+      <h2>Você ainda não participa de uma família</h2>
+    </div>
+    {% if my_invitations %}
+      <section class="c-panel">
+        <h3>Convites para você</h3>
+        {% include "web/_my_invitations.html" %}
+      </section>
+    {% endif %}
+    <section class="c-panel">
+      <h3>Criar uma família</h3>
+      <p class="text-muted">É o espaço das suas finanças. Pode ser só seu, e você convida outras pessoas quando quiser.</p>
+      <form method="post" action="{% url 'web:app_family' %}" class="c-form c-form--first">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_family" />
+        <div class="c-form-group">
+          <label for="id_family_name">Nome da família</label>
+          <input type="text" name="family_name" id="id_family_name" class="c-input" maxlength="120" placeholder="Ex.: Família Silva" required />
+        </div>
+        <button type="submit" class="c-button is-gradient">Criar família</button>
+      </form>
+    </section>
+  {% else %}
+    <div class="c-dashboard-header">
+      <h2>{{ family.name }}</h2>
+      <span>Referência: {{ today|date:"m/Y" }}</span>
+    </div>
+
+    {% if read_only_empty %}
+      <p class="c-panel">Ainda não há lançamentos nesta família. Você tem acesso somente para visualizar.</p>
+    {% endif %}
+
+    {% if first_steps %}
+      {% include "web/_first_steps.html" %}
+    {% endif %}
+
+    {% if has_data %}
+    <div class="c-grid-4">
+      <div class="c-kpi-card">
+        <p class="c-kpi-card__label">Visão de Caixa</p>
+        <p class="c-kpi-card__value">{{ cash_total|brl }}</p>
+      </div>
+      <div class="c-kpi-card">
+        <p class="c-kpi-card__label">Fluxo do Mês</p>
+        <p class="c-kpi-card__value {% if month_net >= 0 %}text-pos{% else %}text-neg{% endif %}">{{ month_net|brl }}</p>
+        <p class="c-kpi-card__sub">Receitas {{ month_income|brl }} · Despesas {{ month_expense|brl }}</p>
+      </div>
+      <div class="c-kpi-card">
+        <p class="c-kpi-card__label">Compromissos Futuros</p>
+        <p class="c-kpi-card__value text-warn">{{ pending_total|brl }}</p>
+      </div>
+      <div class="c-kpi-card">
+        <p class="c-kpi-card__label">Patrimônio Líquido</p>
+        <p class="c-kpi-card__value text-info">{{ net_worth.net_worth|brl }}</p>
+        <p class="c-kpi-card__sub">Ativos {{ net_worth.total_assets|brl }} · Dívidas {{ net_worth.total_liabilities|brl }}</p>
+      </div>
+    </div>
+
+    <div class="c-grid-2">
+      <section class="c-panel">
+        <h3>Contas e Meios Financeiros</h3>
+        <ul class="c-list">
+          {% for acc in accounts_data %}
+            <li>
+              <span>{{ acc.name }} <span class="text-muted">({{ acc.type }})</span></span>
+              <strong>{{ acc.balance|brl }}</strong>
+            </li>
+          {% empty %}
+            <li class="text-muted">Nenhuma conta cadastrada.</li>
+          {% endfor %}
+        </ul>
+      </section>
+
+      <section class="c-panel">
+        <h3>Objetivos e Metas</h3>
+        <ul class="c-list">
+          {% for g in goals %}
+            <li>
+              <span>{{ g.name }}</span>
+              <strong>{{ g.current_amount|brl }} / {{ g.target_amount|brl }}</strong>
+            </li>
+          {% empty %}
+            <li class="text-muted">Nenhum objetivo cadastrado.</li>
+          {% endfor %}
+        </ul>
+        <a href="{% url 'web:app_planning' %}" class="c-clear-link">Ver orçamento e metas</a>
+      </section>
+    </div>
+    {% endif %}
+  {% endif %}
+</main>
+{% endblock %}

@@ -1,0 +1,146 @@
+from django.contrib.auth.views import LoginView, LogoutView
+from django.urls import path
+from django.views.generic import RedirectView, TemplateView
+
+from apps.governance.forms import LoginForm
+
+from .demo import enter_demo_view
+from .import_views import import_detail_view, import_view, undo_import_view
+from .views import (
+    ResetConfirmView,
+    ResetRequestView,
+    accept_invite_view,
+    accounts_view,
+    categories_view,
+    confirm_view,
+    dashboard,
+    delete_account_view,
+    delete_budget_view,
+    delete_category_view,
+    delete_goal_view,
+    delete_transaction_view,
+    edit_goal_view,
+    edit_transaction_view,
+    familia_view,
+    gestor_dashboard,
+    planning_view,
+    plataforma_dashboard,
+    register_view,
+    resend_confirmation_view,
+    select_family_view,
+    suite_hub,
+    transactions_view,
+    transfer_view,
+)
+
+app_name = "web"
+
+urlpatterns = [
+    path("", RedirectView.as_view(pattern_name="web:suite", permanent=False), name="root"),
+    path("suite/", suite_hub, name="suite"),
+    # Portal 1: Financeiro (Usuário / Família)
+    path("app/", dashboard, name="app_dashboard"),
+    path(
+        "app/login/",
+        LoginView.as_view(
+            template_name="web/login.html",
+            authentication_form=LoginForm,
+            next_page="web:app_dashboard",
+            extra_context={"portal_subtitle": "Portal Financeiro"},
+        ),
+        name="app_login",
+    ),
+    path("app/demonstracao/", enter_demo_view, name="app_demo"),
+    path("app/criar-conta/", register_view, name="app_register"),
+    path(
+        "app/confirmar/<str:uidb64>/<str:token>/", confirm_view, name="app_confirm"
+    ),
+    path(
+        "app/reenviar-confirmacao/", resend_confirmation_view, name="app_resend"
+    ),
+    path("app/esqueci-senha/", ResetRequestView.as_view(), name="app_password_reset"),
+    path(
+        "app/esqueci-senha/enviado/",
+        TemplateView.as_view(template_name="web/senha_enviada.html"),
+        name="app_password_reset_sent",
+    ),
+    path(
+        "app/senha-nova/<str:uidb64>/<str:token>/",
+        ResetConfirmView.as_view(),
+        name="app_password_reset_confirm",
+    ),
+    path("app/contas/", accounts_view, name="app_accounts"),
+    path("app/categorias/", categories_view, name="app_categories"),
+    path("app/planejamento/", planning_view, name="app_planning"),
+    path(
+        "app/planejamento/orcamento/<uuid:budget_id>/remover/",
+        delete_budget_view,
+        name="app_delete_budget",
+    ),
+    path(
+        "app/planejamento/meta/<uuid:goal_id>/editar/",
+        edit_goal_view,
+        name="app_edit_goal",
+    ),
+    path(
+        "app/planejamento/meta/<uuid:goal_id>/excluir/",
+        delete_goal_view,
+        name="app_delete_goal",
+    ),
+    path("app/lancamentos/", transactions_view, name="app_transactions"),
+    path("app/lancamentos/importar/", import_view, name="app_import"),
+    path(
+        "app/lancamentos/importar/<uuid:import_id>/",
+        import_detail_view,
+        name="app_import_detail",
+    ),
+    path(
+        "app/lancamentos/importar/<uuid:import_id>/desfazer/",
+        undo_import_view,
+        name="app_undo_import",
+    ),
+    path("app/lancamentos/transferencia/", transfer_view, name="app_transfer"),
+    path(
+        "app/lancamentos/<uuid:tx_id>/editar/",
+        edit_transaction_view,
+        name="app_edit_transaction",
+    ),
+    path(
+        "app/lancamentos/<uuid:tx_id>/excluir/",
+        delete_transaction_view,
+        name="app_delete_transaction",
+    ),
+    path(
+        "app/contas/<uuid:account_id>/remover/",
+        delete_account_view,
+        name="app_delete_account",
+    ),
+    path(
+        "app/categorias/<uuid:category_id>/remover/",
+        delete_category_view,
+        name="app_delete_category",
+    ),
+    path("app/familia/", familia_view, name="app_family"),
+    path("app/familia/trocar/", select_family_view, name="app_select_family"),
+    path("app/convite/<uuid:token>/", accept_invite_view, name="app_accept_invite"),
+    path("app/logout/", LogoutView.as_view(next_page="web:suite"), name="app_logout"),
+    # Portal 2: Gestor / Consultor
+    path("gestor/", gestor_dashboard, name="gestor_dashboard"),
+    path(
+        "gestor/login/",
+        LoginView.as_view(
+            template_name="web/login.html",
+            authentication_form=LoginForm,
+            next_page="web:gestor_dashboard",
+            extra_context={"portal_subtitle": "Portal do Gestor"},
+        ),
+        name="gestor_login",
+    ),
+    # Portal 3: Plataforma / Admin
+    path("plataforma/", plataforma_dashboard, name="plataforma_dashboard"),
+    # Compatibilidade com rotas anteriores
+    path("dashboard/", RedirectView.as_view(pattern_name="web:app_dashboard", permanent=False), name="dashboard"),
+    path("login/", RedirectView.as_view(pattern_name="web:app_login", permanent=False), name="login"),
+    path("register/", RedirectView.as_view(pattern_name="web:app_register", permanent=False), name="register"),
+    path("logout/", LogoutView.as_view(next_page="web:suite"), name="logout"),
+]

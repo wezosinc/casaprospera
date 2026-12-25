@@ -1,0 +1,97 @@
+{% extends "web/base_dark.html" %}
+{% load money %}
+
+{% block title %}Conferir extrato — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p>Importar extrato</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main">
+  {% include "web/_messages.html" %}
+  {% if error %}
+    <div class="c-alert" role="alert">{{ error }}</div>
+  {% endif %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Conferir extrato de {{ account.name }}</h2>
+    <p class="c-totals"><strong>Novos: {{ new_count }}</strong> · Entradas {{ income|brl }} · Saídas {{ expense|brl }}</p>
+    <p class="c-note">{{ filename }}{% if first_day %}, de {{ first_day|date:"d/m/Y" }} a {{ last_day|date:"d/m/Y" }} (dia/mês/ano){% endif %}. Em dúvida: {{ doubtful }}. Já registrados: {{ recorded|length }}. Com erro: {{ errors|length }}.{% if ignored %} Linhas de saldo ou sem valor: {{ ignored }}.{% endif %} Nada foi gravado ainda.</p>
+    {% if errors %}
+      <h3>Linhas com erro, que não serão importadas</h3>
+      <ul class="c-list">
+        {% for line, reason in errors %}
+          <li><span><strong>Linha {{ line }}</strong>: {{ reason }}</span></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if recorded %}
+      <details class="c-form">
+        <summary>Já registrados, que não entram de novo ({{ recorded|length }})</summary>
+        <ul class="c-list">
+          {% for item in recorded %}
+            <li>
+              <span>{{ item.row.description|default:"Sem descrição" }} <span class="text-muted">({{ item.row.day|date:"d/m/Y" }})</span></span>
+              <strong>{{ item.row.amount|brl }}</strong>
+            </li>
+          {% endfor %}
+        </ul>
+      </details>
+    {% endif %}
+    {% if not listed %}
+      <p>Não há lançamentos novos neste arquivo.</p>
+      <a href="{% url 'web:app_import' %}" class="c-button is-secondary is-inline">Enviar outro arquivo</a>
+    {% endif %}
+  </section>
+
+  {% if listed %}
+  <form method="post" class="c-form">
+    {% csrf_token %}
+    <input type="hidden" name="family_id" value="{{ family.id }}" />
+    <input type="hidden" name="action" value="confirm" />
+    <input type="hidden" name="packed" value="{{ packed }}" />
+    <section class="c-panel">
+      <h2 class="c-panel__title">Antes de gravar</h2>
+      <p class="c-note">A categoria padrão vale para as linhas sem uma categoria própria.</p>
+      <div class="c-grid-2">
+        {% for field in form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+    </section>
+    <section class="c-panel">
+      <h2 class="c-panel__title">O que fazer com cada linha</h2>
+      {% if doubtful %}<p class="c-note">As linhas marcadas em amarelo parecem já estar lançadas e não serão importadas, a menos que você mude a escolha.</p>{% endif %}
+      <ul class="c-list c-import">
+        {% for item in listed %}
+          <li{% if item.match != "new" %} class="is-doubtful"{% endif %}>
+            <span>
+              <strong>{{ item.row.description|default:"Sem descrição" }}</strong>
+              <span class="text-muted">({{ item.row.day|date:"d/m/Y" }} · {% if item.kind == "INCOME" %}Entrada{% else %}Saída{% endif %})</span>
+              <strong class="{% if item.kind == 'INCOME' %}text-pos{% else %}text-neg{% endif %}">{{ item.row.amount|brl }}</strong>
+              {% if item.found %}
+                <br /><span class="text-muted">{% if item.match == "transfer" %}Parece a transferência{% else %}Parece o lançamento{% endif %} "{{ item.found.description }}" de {{ item.found.competence_date|date:"d/m/Y" }}</span>
+              {% endif %}
+            </span>
+            <select name="{{ item.name }}" class="c-input" aria-label="O que fazer com {{ item.row.description|default:'a linha sem descrição' }}, {{ item.row.amount|brl }}">
+              {% for value, label in item.options %}<option value="{{ value }}"{% if value == item.selected %} selected{% endif %}>{{ label }}</option>{% endfor %}
+              {% if item.transfers %}<optgroup label="Transferência entre contas">{% for value, label in item.transfers %}<option value="{{ value }}"{% if value == item.selected %} selected{% endif %}>{{ label }}</option>{% endfor %}</optgroup>{% endif %}
+              <optgroup label="Categorias">{% for value, label in item.categories %}<option value="{{ value }}"{% if value == item.selected %} selected{% endif %}>{{ label }}</option>{% endfor %}</optgroup>
+            </select>
+          </li>
+        {% endfor %}
+      </ul>
+      <div class="c-confirm__actions">
+        <a href="{% url 'web:app_import' %}" class="c-button is-secondary">Cancelar</a>
+        <button type="submit" class="c-button is-gradient">Importar</button>
+      </div>
+    </section>
+  </form>
+  {% endif %}
+</main>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  {% if is_demo %}<meta name="robots" content="noindex, nofollow" />{% endif %}
+  <title>{% block title %}CasaPróspera edição {{ app_edition }}{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{% static 'web/img/icone.svg' %}" />
+  <link rel="stylesheet" href="{% static 'web/css/suite-dark.css' %}" />
+</head>
+<body class="{% block body_class %}l-home{% endblock %}">
+  {% if is_demo %}<p class="c-demo-notice" role="note"><strong>Demonstração:</strong> não use dados reais. Tudo é apagado de tempos em tempos.</p>{% endif %}
+  {% block content %}{% endblock %}
+  <footer class="c-footer">CasaPróspera edição {{ app_edition }}{% if app_version %} · versão {{ app_version }}{% endif %}</footer>
+</body>
+</html>

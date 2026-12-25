@@ -1,0 +1,28 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Confira seu e-mail — CasaPróspera edição {{ app_edition }}{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>Confira seu e-mail</h1>
+    <p class="c-home-card__tagline">Falta só um passo para ativar sua conta</p>
+  </header>
+
+  {% if sent %}
+    <p>Enviamos um link de confirmação para <strong>{{ email }}</strong>. Abra o link e informe a senha que você acabou de escolher.</p>
+    <p class="text-muted">Se não encontrar a mensagem, confira a caixa de spam.</p>
+  {% else %}
+    <div class="c-alert">Seu cadastro foi salvo, mas não conseguimos enviar o e-mail agora. Tente pela página de reenvio em alguns instantes.</div>
+  {% endif %}
+
+  <nav class="l-home-nav">
+    <a href="{% url 'web:app_resend' %}" class="c-button is-block is-secondary">
+      Reenviar confirmação
+    </a>
+    <a href="{% url 'web:app_login' %}" class="c-button is-block is-ghost-muted">
+      Ir para o login
+    </a>
+  </nav>
+</section>
+{% endblock %}

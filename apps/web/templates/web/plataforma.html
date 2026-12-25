@@ -1,0 +1,39 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Plataforma — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span> — Plataforma</h1>
+    <p>Administração Global</p>
+  </div>
+  <nav class="c-topbar__nav">
+    <a href="{% url 'web:suite' %}">Suite</a>
+    <a href="/admin/">Django Admin</a>
+    {% include "web/_help_link.html" %}
+    <form method="post" action="{% url 'web:app_logout' %}">
+      {% csrf_token %}
+      <button type="submit">Sair</button>
+    </form>
+  </nav>
+</header>
+
+<main class="l-dashboard-main">
+  <div class="c-grid-4">
+    <div class="c-kpi-card">
+      <p class="c-kpi-card__label">Usuários</p>
+      <p class="c-kpi-card__value">{{ total_users }}</p>
+    </div>
+    <div class="c-kpi-card">
+      <p class="c-kpi-card__label">Famílias / Núcleos</p>
+      <p class="c-kpi-card__value">{{ total_families }}</p>
+    </div>
+    <div class="c-kpi-card">
+      <p class="c-kpi-card__label">Lançamentos</p>
+      <p class="c-kpi-card__value">{{ total_transactions }}</p>
+    </div>
+  </div>
+</main>
+{% endblock %}

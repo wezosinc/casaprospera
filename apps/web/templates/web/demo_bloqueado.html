@@ -1,0 +1,20 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}{{ title }} — CasaPróspera edição {{ app_edition }}{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>{{ title }}</h1>
+    <p class="c-home-card__tagline">{{ text }}</p>
+  </header>
+  <nav class="l-home-nav">
+    {% if user.is_authenticated %}
+      <a href="{% url 'web:app_dashboard' %}" class="c-button is-block is-gradient">Voltar ao painel</a>
+    {% else %}
+      {% include "web/_demo_enter.html" %}
+    {% endif %}
+    {% include "web/_help_link.html" with css_class="c-button is-block is-ghost-muted" %}
+  </nav>
+</section>
+{% endblock %}

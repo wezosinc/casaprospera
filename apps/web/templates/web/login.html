@@ -1,0 +1,73 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Entrar — CasaPróspera edição {{ app_edition }}{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p class="c-home-card__tagline">Acesse sua gestão financeira</p>
+  </header>
+
+  {% include "web/_messages.html" %}
+  {% if form.errors %}
+    <div class="c-alert" role="alert">{{ form.non_field_errors.0|default:"Usuário ou senha inválidos." }}</div>
+  {% endif %}
+
+  {% if is_demo %}
+  <nav class="l-home-nav">
+    {% include "web/_demo_enter.html" %}
+    <a href="{% url 'web:suite' %}" class="c-button is-block is-ghost-muted">Voltar para Suite</a>
+    {% include "web/_help_link.html" with css_class="c-button is-block is-ghost-muted" %}
+  </nav>
+  {% else %}
+  <form method="post" class="c-form">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}" />
+
+    <div class="c-form-group">
+      <label for="id_username">Usuário</label>
+      <input
+        type="text"
+        name="username"
+        id="id_username"
+        class="c-input"
+        required
+        autofocus
+      />
+    </div>
+
+    <div class="c-form-group">
+      <label for="id_password">Senha</label>
+      <input
+        type="password"
+        name="password"
+        id="id_password"
+        class="c-input"
+        required
+      />
+    </div>
+
+    <a href="{% url 'web:app_password_reset' %}" class="c-clear-link">Esqueci minha senha</a>
+
+    <button type="submit" class="c-button is-block is-gradient">
+      Entrar
+    </button>
+
+    <a href="{% url 'web:app_register' %}" class="c-button is-block is-secondary">
+      Criar conta
+    </a>
+
+    <a href="{% url 'web:app_resend' %}" class="c-button is-block is-ghost-muted">
+      Reenviar confirmação de e-mail
+    </a>
+
+    <a href="{% url 'web:suite' %}" class="c-button is-block is-ghost-muted">
+      Voltar para Suite
+    </a>
+
+    {% include "web/_help_link.html" with css_class="c-button is-block is-ghost-muted" %}
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

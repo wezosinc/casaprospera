@@ -61,7 +61,7 @@
       <button type="submit" class="c-button is-secondary is-touch">Calcular</button>
     </form>
     {% if plans %}
-      <ul class="c-list">
+      <ul class="c-list c-wishes">
         <li><span><strong>Como está hoje</strong></span><span>{% if current.months %}{{ current.months }} {{ current.months|pluralize:"mês,meses" }} · {{ current.interest|brl }} de juros{% else %}<span class="text-warn">Não acaba com as parcelas de hoje</span>{% endif %}</span></li>
         {% for row in plans %}
         <li>

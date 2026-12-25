@@ -184,6 +184,13 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# Em desenvolvimento e nos testes, os nomes ficam simples e não é preciso collectstatic.
+if not DEBUG:
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "config.storage.HashedStaticFilesStorage"},
+    }
+
 
 # Página pública para dúvidas, erros, pedidos e melhorias.
 DISCUSSIONS_URL = "https://github.com/wezosinc/casaprospera/discussions"

@@ -12,7 +12,7 @@ from config.settings import read_version
 
 class VersionTests(TestCase):
     def test_footer_on_public_signed_in_and_manager_pages(self):
-        text = f"CasaPróspera 27 · versão {read_version()}</footer>"
+        text = f"CasaPróspera edição 27 · versão {read_version()}</footer>"
         for url in ("/suite/", "/app/login/", "/gestor/login/", "/app/esqueci-senha/"):
             with self.subTest(url=url):
                 self.assertContains(self.client.get(url), text, count=1)
@@ -34,4 +34,12 @@ class VersionTests(TestCase):
             self.assertEqual(read_version(), "")
         with self.settings(APP_VERSION=""):
             page = self.client.get("/suite/")
-        self.assertContains(page, "CasaPróspera 27</footer>")
+        self.assertContains(page, "CasaPróspera edição 27</footer>")
+
+    def test_edition_is_beside_the_brand_and_in_the_title(self):
+        for url in ("/suite/", "/app/login/", "/app/criar-conta/"):
+            page = self.client.get(url)
+            self.assertContains(
+                page, 'CasaPróspera <span class="c-edition">edição 27</span></h1>', msg_prefix=url
+            )
+            self.assertRegex(page.content.decode(), r"<title>[^<]*CasaPróspera edição 27[^<]*</title>")

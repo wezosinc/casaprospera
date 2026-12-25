@@ -226,6 +226,13 @@ body.l-dashboard {
   font-weight: 700;
 }
 
+/* Edição (ano) ao lado da marca */
+.c-edition {
+  color: #34d399;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
 .c-topbar__brand p {
   font-size: 0.75rem;
   color: var(--text-muted);
@@ -460,6 +467,10 @@ body.l-dashboard {
 }
 
 @media (min-width: 900px) and (max-width: 1240px) {
+  .c-topbar .c-edition {
+    display: block;
+  }
+
   html {
     scroll-padding-top: 9rem;
   }

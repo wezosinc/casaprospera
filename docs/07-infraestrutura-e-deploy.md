@@ -40,7 +40,7 @@ Para usar o `docker compose` à mão no servidor, informe o mesmo arquivo: `dock
 
 ## Docker e PostgreSQL
 
-Em container, a aplicação roda com Gunicorn, e o WhiteNoise serve os arquivos estáticos. O processo usa o usuário `app` (UID 10001), sem privilégios e sem permissão para alterar o código.
+Em container, a aplicação roda com Gunicorn, e o WhiteNoise serve os arquivos estáticos. O nome de cada um leva um código do conteúdo (por exemplo, `suite-dark.<código>.css`), para o navegador não usar o estilo de uma versão anterior. O processo usa o usuário `app` (UID 10001), sem privilégios e sem permissão para alterar o código.
 
 
 O projeto utiliza `Dockerfile` + `docker-compose.yml` com:

@@ -1,12 +1,12 @@
 {% extends "web/base_dark.html" %}
 
-{% block title %}{{ title }} — CasaPróspera{% endblock %}
+{% block title %}{{ title }} — CasaPróspera edição {{ app_edition }}{% endblock %}
 {% block body_class %}l-dashboard{% endblock %}
 
 {% block content %}
 <header class="c-topbar">
   <div class="c-topbar__brand">
-    <h1>CasaPróspera</h1>
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
     <p>{{ title }}</p>
   </div>
   {% include "web/_app_nav.html" %}

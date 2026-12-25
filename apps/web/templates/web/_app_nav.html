@@ -3,7 +3,7 @@
 <nav class="c-appnav" aria-label="Principal">
   {% for item in nav.items %}
     <a href="{% url item.url %}" class="c-appnav__item"{% if item.current %} aria-current="{{ item.current }}"{% endif %}>
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="{{ item.icon }}" /></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="{{ item.icon }}" /></svg>
       <span>{{ item.label }}</span>
     </a>
   {% endfor %}

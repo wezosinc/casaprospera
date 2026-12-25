@@ -48,7 +48,11 @@ class DailyItemForm(TokenForm):
     return_period = forms.ChoiceField(
         label="Esse retorno é",
         required=False,
-        choices=DailyItem.ReturnPeriod.choices,
+        choices=[
+            (DailyItem.ReturnPeriod.MONTH, "ao mês (rende todo mês)"),
+            (DailyItem.ReturnPeriod.TOTAL, "no total (uma vez só, no plano inteiro)"),
+        ],
+        initial=DailyItem.ReturnPeriod.MONTH,
         error_messages=CHOOSE,
     )
     pays_with = forms.ChoiceField(

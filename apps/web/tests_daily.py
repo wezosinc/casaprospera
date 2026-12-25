@@ -578,6 +578,101 @@ class ForecastTests(PlanTestCase):
         item = self.plan(price="630,01", expected_return="5")
         self.assertFalse(self.view(item).plan.calculation.chosen.forecast.reached)
 
+    # O caso relatado: 5% de 1.800 são 90 de lucro, e o preço é 150.
+    BEDROOM = {
+        "price": "150,00", "planned_total": "1.800,00", "planned_monthly": "600,00",
+        "planned_count": "", "expected_return": "5", "return_period": "TOTAL",
+        "pays_with": "RESULT", "wanted_on": "",
+    }  # fmt: skip
+
+    def test_total_return_below_the_price_explains_and_offers_ways_out(self):
+        item = self.plan(**self.BEDROOM)
+        outlook = self.view(item).outlook
+        self.assertEqual((outlook.month, outlook.fits), (None, None))
+        self.assertEqual((outlook.forecast.amount, outlook.forecast.missing), (D("90"), D("60")))
+        found = {out.code: out for out in outlook.ways_out}
+        self.assertEqual(
+            {code: (o.forecast.last.number, o.forecast.at_start) for code, o in found.items()},
+            {"MONTH": (3, False), "ALL": (1, True), "TOTAL": (5, False)},
+        )
+        self.assertEqual(found["TOTAL"].changes["planned_total"], D("3000.00"))
+        self.assertEqual(found["TOTAL"].forecast.amount, D("150.00"))
+        page = self.client.get(f"{DAILY}{item.id}/")
+        for text in ("Com 5,00% no total, R$\xa01.800,00 rendem R$\xa090,00 de lucro.",
+                     "R$\xa060,00 a menos</strong> que o preço, de R$\xa0150,00", "3º mês"):  # fmt: skip
+            self.assertContains(page, text)
+        self.assertNotContains(page, "#id_wanted_on")
+        # Cada saída abre o formulário preenchido e, salva, chega mesmo ao preço.
+        for out in found.values():
+            edit = f"{DAILY}{item.id}/editar/?{out.query}"
+            page = self.client.get(edit)
+            self.assertContains(page, "ainda não foi salva")
+            initial = page.context["form"].initial
+            typed = {name: str(initial[name] or "") for name in self.BEDROOM}
+            self.edit(item, **typed)
+            saved = self.view(item).outlook
+            self.assertEqual(saved.month, out.forecast.last.month, out.code)
+            self.edit(item, **self.BEDROOM)
+        self.assertIsNone(self.view(item).outlook.month)
+
+    def test_monthly_return_reaches_without_a_wanted_date(self):
+        item = self.plan(**{**self.BEDROOM, "return_period": "MONTH"})
+        forecast = self.view(item).outlook.forecast
+        self.assertEqual([m.end for m in forecast.months], [D("630"), D("1291.5"), D("1986.08")])
+        self.assertEqual(forecast.amount, D("186.08"))
+
+    def test_bad_suggestion_is_ignored(self):
+        item = self.plan(**self.BEDROOM)
+        page = self.client.get(
+            f"{DAILY}{item.id}/editar/?return_period=X&planned_total=abc&pays_with=1&name=z"
+        )
+        self.assertNotContains(page, "ainda não foi salva")
+        self.assertEqual(page.context["form"].initial["planned_total"], "1.800,00")
+
+    def test_ways_out_in_other_cases(self):
+        def codes(**extra):
+            item = self.plan(**{**self.BEDROOM, **extra})
+            self.assertEqual(self.client.get(f"{DAILY}{item.id}/").status_code, 200)
+            return [out.code for out in self.view(item).outlook.ways_out]
+
+        self.assertEqual(codes(expected_return=""), ["ALL"])
+        self.assertEqual(codes(expected_return="0"), ["ALL"])
+        self.assertEqual(codes(expected_return="", pays_with="ALL", price="2.000,00"), ["TOTAL"])
+        self.assertEqual(codes(price="900.000,00"), ["MONTH"])
+        # Nem com 120 aportes chegaria, e o total não é sugerido.
+        self.assertEqual(codes(price="900.000,00", expected_return="0,01"), [])
+
+    def test_total_return_still_counts_after_the_first_entry(self):
+        """Lançar um aporte não apaga da previsão o retorno que ainda não veio."""
+        item = self.plan(**{**self.BEDROOM, "price": "90,00"})
+        self.mark(item, 1, 600)
+        real = self.real(item)
+        self.assertEqual((real.coming_gain, real.forecast.amount), (D("90"), D("90")))
+        self.assertEqual((real.forecast.reached, real.delay), (True, 0))
+        # O que já rendeu sai do que falta render, e não é contado duas vezes.
+        self.enter(item, "GAIN", 40)
+        real = self.real(item)
+        self.assertEqual((real.coming_gain, real.forecast.amount), (D("50"), D("90")))
+        self.enter(item, "LOSS", 60)
+        real = self.real(item)
+        self.assertEqual((real.coming_gain, real.forecast.amount), (D("90"), D("70")))
+        self.assertContains(self.client.get(f"{DAILY}{item.id}/"), "Com o que você já lançou e")
+
+    def test_total_return_is_not_expected_after_the_plan_ends(self):
+        start = date(TODAY.year - 1, TODAY.month, 1).isoformat()
+        item = self.plan(**{**self.BEDROOM, "price": "90,00"}, planned_from=start)
+        for number in (1, 2, 3):
+            self.mark(item, number, 600)
+        real = self.real(item)
+        self.assertEqual((real.coming_gain, real.forecast.reached), (0, False))
+
+    def test_new_form_starts_with_the_return_per_month(self):
+        page = self.client.get(DAILY)
+        self.assertContains(page, '<option value="MONTH" selected>ao mês (rende todo mês)')
+        item = self.plan(**self.BEDROOM)
+        page = self.client.get(f"{DAILY}{item.id}/editar/")
+        self.assertContains(page, '<option value="TOTAL" selected>no total (uma vez só')
+
     def test_monthly_amount_and_total_give_the_count(self):
         item = self.plan(planned_total="650,00", planned_monthly="100,00", planned_count="")
         rows = [row.amount for row in item.installments.all()]

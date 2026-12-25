@@ -1,0 +1,14 @@
+{# Por que não chega ao preço e o que, mudado, chegaria. Recebe forecast, ways_out e is_real. #}
+{% load money %}
+<p>{% if is_real %}Com o que você já lançou e os aportes que faltam, {% if item.pays_with == "ALL" %}você teria {{ forecast.amount|brl }}{% elif forecast.amount < 0 %}ainda haveria prejuízo{% else %}o lucro seria {{ forecast.amount|brl }}{% endif %}.{% elif item.pays_with == "ALL" %}Investindo {{ forecast.applied|brl }}, {% if item.expected_return %}com {{ item.expected_return|percent }} {{ item.get_return_period_display }}{% else %}sem retorno{% endif %}, você teria {{ forecast.amount|brl }}.{% elif not item.expected_return %}Só o lucro paga esta compra, e o plano está sem retorno. Por isso, o lucro fica em {{ forecast.amount|brl }}.{% elif item.return_period == "TOTAL" %}Com {{ item.expected_return|percent }} no total, {{ forecast.applied|brl }} rendem {{ forecast.amount|brl }} de lucro.{% else %}Com {{ item.expected_return|percent }} ao mês, depois de {{ forecast.last.number }} {{ forecast.last.number|pluralize:"mês,meses" }} o lucro seria {{ forecast.amount|brl }}.{% endif %} São <strong>{{ forecast.missing|brl }} a menos</strong> que o preço, de {{ forecast.price|brl }}.</p>
+{% if ways_out %}
+<p>O que faria chegar, com os seus números:</p>
+<ul class="c-zona-out">
+  {% for out in ways_out %}
+  <li>
+    <span>{% if out.code == "MONTH" %}Se os {{ item.expected_return|percent }} forem <strong>ao mês</strong>, e não no total{% elif out.code == "ALL" %}Se <strong>tudo</strong> pagar a compra, e não só o lucro{% elif out.code == "MORE" %}Se você <strong>continuar aportando</strong> até o lucro pagar{% else %}Se você investir <strong>{{ out.changes.planned_total|brl }} no total</strong>{% if item.expected_return %}, com o mesmo retorno{% endif %}{% endif %}: dá para comprar {% include "web/_zona_quando.html" with forecast=out.forecast hide_number=is_real %}.</span>
+    {% if can_open %}<a href="{% url 'web:app_edit_daily' item.id %}?{{ out.query }}" class="c-button is-secondary is-touch" aria-label="Ver no formulário: {% if out.code == "MONTH" %}retorno ao mês{% elif out.code == "ALL" %}tudo paga a compra{% elif out.code == "MORE" %}continuar aportando{% else %}{{ out.changes.planned_total|brl }} no total{% endif %}">Ver no formulário</a>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% elif can_open %}<p>Para chegar ao preço, <a href="{% url 'web:app_edit_daily' item.id %}#id_planned_total" class="c-clear-link">mude os valores do plano</a>.</p>{% endif %}

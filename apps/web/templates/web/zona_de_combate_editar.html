@@ -5,6 +5,7 @@
 {% block page %}
   <section class="c-panel">
     <h2 class="c-panel__title">{{ title }}</h2>
+    {% if is_suggested %}<p class="c-note" role="status">A mudança já está preenchida aqui embaixo, mas ainda não foi salva. Confira e toque em Salvar.</p>{% endif %}
     {% include "web/_zona_form.html" with action="edit_item" submit_label="Salvar" %}
   </section>
 {% endblock %}

@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.services import list_cash_accounts
-from apps.daily.forecast import PlannedRow, calculate, split_total
+from apps.daily.forecast import calculate, list_planned_rows
 from apps.daily.models import DailyEntry, DailyInstallment, DailyInvestment, DailyItem
 from apps.daily.services import (
     buy_item,
@@ -41,7 +41,6 @@ from apps.daily.services import (
 from apps.governance.services import can_write
 from apps.ledger.models import Transaction
 from apps.ledger.money import format_amount, format_brl
-from apps.ledger.services import add_months
 from apps.wealth.investments import list_assets
 from apps.wealth.models import Asset
 
@@ -114,12 +113,23 @@ def _preview(form) -> dict:
     if not data.get("planned_total"):
         return {"preview_note": "Preencha o plano para ver em quantos meses dá para comprar."}
     item = DailyItem(**{name: data[name] for name in CALCULATION_FIELDS})
-    amounts = split_total(item.planned_total, item.planned_count, item.planned_monthly)
-    rows = [
-        PlannedRow(number, add_months(item.planned_from, number - 1), amount)
-        for number, amount in enumerate(amounts, start=1)
-    ]
+    rows = list_planned_rows(item)
+    amounts = [row.amount for row in rows]
     return {"calculation": calculate(item, rows), "item": item, "amounts": amounts}
+
+
+def _get_suggested(request) -> dict:
+    """Mudança escolhida na tela do objetivo, para conferir no formulário antes de salvar."""
+    suggested = {}
+    for name in ("return_period", "pays_with", "planned_total"):
+        if value := request.GET.get(name):
+            try:
+                suggested[name] = DailyItemForm.base_fields[name].clean(value)
+            except ValidationError:
+                continue
+    if "planned_total" in suggested:
+        suggested["planned_total"] = format_amount(suggested["planned_total"])
+    return suggested
 
 
 def _answer_preview(request, family, form):
@@ -365,6 +375,7 @@ def edit_daily_view(request, family, member, item_id):
         "others": others,
         "keep": str(item.next_item_id or "") if item.next_item_id not in known else "",
     }
+    suggested = _get_suggested(request) if request.method == "GET" else {}
     form = _build_form(
         request,
         DailyItemForm,
@@ -381,6 +392,7 @@ def edit_daily_view(request, family, member, item_id):
             "expected_return": _format_optional(item.expected_return),
             "scope": "person" if item.is_private else "family",
             "next_item": item.next_item_id or (OTHER_PLACE if item.next_goal else ""),
+            **suggested,
         },
     )
     error, preview = None, {}
@@ -402,6 +414,7 @@ def edit_daily_view(request, family, member, item_id):
             "error": error,
             "title": f"Alterar {item.name}",
             "back_url": _item_url(item),
+            "is_suggested": bool(suggested),
             **preview,
         },
     )

@@ -11,7 +11,8 @@ o preço é arredondado para o centavo mais próximo, como em uma calculadora.
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, ROUND_UP, Decimal
+from urllib.parse import urlencode
 
 from apps.ledger.services import add_months
 
@@ -21,6 +22,8 @@ ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
 MAX_MONTHS = 600
 MAX_INSTALLMENTS = 120
+# O que cabe no campo do total.
+MAX_TOTAL = Decimal(10) ** 12
 PaysWith = DailyItem.PaysWith
 
 
@@ -102,18 +105,20 @@ def run_forecast(
     gain: Decimal = ZERO,
     skip_return: bool = False,
     last_number: int = 0,
+    until: int = 1,
 ) -> Forecast:
     """Para no primeiro momento em que dá para comprar, ou no limite de meses.
 
     `extra` é o aporte de cada mês depois do plano. `value` e `gain` são o que já
-    existe hoje. `skip_return` deixa de fora o retorno do primeiro mês.
+    existe hoje. `skip_return` deixa de fora o retorno do primeiro mês. `until` é o
+    mês em que o retorno no total entra, se for depois do último aporte que falta.
     """
     planned, labels = defaultdict(lambda: ZERO), defaultdict(list)
     for row in rows:
         number = count_months(first, row.date) + 1
         planned[number] += row.amount
         labels[number].append(f"M{row.number}")
-    last = max(planned, default=1)
+    last = max(until, *planned) if planned else until
     next_label = max((row.number for row in rows), default=last_number)
     extra = extra if monthly else ZERO
     limit = last
@@ -167,8 +172,26 @@ class Way:
 
 
 @dataclass(frozen=True)
+class WayOut:
+    """Uma mudança no plano que chega ao preço, já calculada com os números da pessoa."""
+
+    code: str
+    changes: dict
+    forecast: Forecast
+
+    @property
+    def query(self) -> str:
+        """Abre o formulário com a mudança preenchida, sem gravar."""
+        return urlencode(
+            {k: str(v).replace(".", ",") if k == "planned_total" else v for k, v in self.changes.items()}
+        )
+
+
+@dataclass(frozen=True)
 class Calculation:
     ways: list[Way]
+    # Só quando o plano não chega ao preço.
+    ways_out: list[WayOut]
     # Para comparar: só guardando, sem retorno.
     plain: Forecast
     is_monthly: bool
@@ -201,21 +224,94 @@ def forecast_way(item: DailyItem, rows, code: str, *, rate: Decimal | None) -> F
     )
 
 
+PLAN_FIELDS = (
+    "price", "planned_total", "planned_monthly", "planned_count", "planned_from",
+    "expected_return", "return_period", "pays_with",
+)  # fmt: skip
+
+
+def find_ways_out(item: DailyItem, run, *, can_raise: bool) -> list[WayOut]:
+    """Mudanças que, sozinhas, fazem o plano chegar ao preço.
+
+    Usa só o que a pessoa digitou: nunca sugere um retorno. `run` refaz a conta com
+    o plano mudado. A data desejada não entra, porque não muda a conta.
+    """
+    is_monthly = item.return_period == DailyItem.ReturnPeriod.MONTH
+    options = []
+    if item.expected_return and not is_monthly:
+        options.append(("MONTH", {"return_period": DailyItem.ReturnPeriod.MONTH.value}))
+    if item.pays_with != PaysWith.ALL:
+        options.append(("ALL", {"pays_with": PaysWith.ALL.value}))
+    if item.expected_return and is_monthly and item.pays_with == PaysWith.RESULT:
+        options.append(("MORE", {"pays_with": PaysWith.RESULT_MORE.value}))
+    if can_raise and (total := _get_needed_total(item)):
+        options.append(("TOTAL", {"planned_total": total}))
+    found = []
+    for code, changes in options:
+        values = {name: getattr(item, name) for name in PLAN_FIELDS}
+        forecast = run(DailyItem(**{**values, **changes}))
+        if forecast.reached:
+            found.append(WayOut(code, changes, forecast))
+    return found
+
+
+def _get_needed_total(item: DailyItem) -> Decimal | None:
+    """Quanto investir para chegar ao preço no fim do plano, com o mesmo retorno no total."""
+    rate = item.expected_return or ZERO
+    if rate and item.return_period == DailyItem.ReturnPeriod.MONTH:
+        return None
+    part = rate / 100 + (1 if item.pays_with == PaysWith.ALL else 0)
+    if not part:
+        return None
+    total = (item.price / part).quantize(CENT, ROUND_UP)
+    if total <= item.planned_total or total > MAX_TOTAL:
+        return None
+    return total
+
+
+def list_planned_rows(item: DailyItem) -> list[PlannedRow]:
+    """Os aportes como o plano digitado os cria, um por mês."""
+    count = item.planned_count
+    if item.planned_monthly:
+        count = -int(-item.planned_total // item.planned_monthly)
+    amounts = split_total(item.planned_total, count, item.planned_monthly)
+    return [
+        PlannedRow(number, add_months(item.planned_from, number - 1), amount)
+        for number, amount in enumerate(amounts, start=1)
+    ]
+
+
+def _find_plan_ways_out(item: DailyItem, rows) -> list[WayOut]:
+    def run(changed):
+        its_rows = rows
+        if changed.planned_total != item.planned_total:
+            its_rows = list_planned_rows(changed)
+        return forecast_way(changed, its_rows, changed.pays_with, rate=changed.expected_return)
+
+    monthly = item.planned_monthly
+    needed = _get_needed_total(item)
+    fits = not (monthly and needed) or needed <= monthly * MAX_INSTALLMENTS
+    return find_ways_out(item, run, can_raise=fits)
+
+
 def calculate(item: DailyItem, rows) -> Calculation:
     rate = item.expected_return
     is_monthly = bool(rate) and item.return_period == DailyItem.ReturnPeriod.MONTH
+    ways = [
+        Way(
+            code,
+            PaysWith(code).label,
+            code == item.pays_with,
+            forecast_way(item, rows, code, rate=rate),
+        )
+        for code in PaysWith.values
+        # Sem retorno ao mês, continuar aportando não diz quando o lucro chega.
+        if is_monthly or code != PaysWith.RESULT_MORE or code == item.pays_with
+    ]
+    is_reached = next(way for way in ways if way.is_chosen).forecast.reached
     return Calculation(
-        ways=[
-            Way(
-                code,
-                PaysWith(code).label,
-                code == item.pays_with,
-                forecast_way(item, rows, code, rate=rate),
-            )
-            for code in PaysWith.values
-            # Sem retorno ao mês, continuar aportando não diz quando o lucro chega.
-            if is_monthly or code != PaysWith.RESULT_MORE or code == item.pays_with
-        ],
+        ways=ways,
+        ways_out=[] if is_reached else _find_plan_ways_out(item, rows),
         plain=forecast_way(item, rows, PaysWith.ALL, rate=None),
         is_monthly=is_monthly,
     )
@@ -227,6 +323,8 @@ class RealForecast:
     # Meses a mais (ou a menos) que o plano; None se um dos dois não chega.
     delay: int | None
     late: list[str]
+    # Retorno no total que ainda não foi lançado.
+    coming_gain: Decimal
 
     @property
     def early(self) -> int:
@@ -234,24 +332,39 @@ class RealForecast:
 
 
 def forecast_real(
-    item: DailyItem, rows, late, plan: Forecast, *, value, gain, skip_return, last_number, today: date
-) -> RealForecast:
-    """Do saldo de hoje em diante, com os aportes que faltam. Os atrasados não contam."""
+    item: DailyItem, plan_rows, open_rows, late, plan: Forecast,
+    *, value, gain, skip_return, today: date,
+) -> RealForecast:  # fmt: skip
+    """Do saldo de hoje em diante, com os aportes que faltam. Os atrasados não contam.
+
+    O retorno no total é o do plano menos o lucro já lançado, no fim do mês do último
+    aporte. Depois desse mês, só vale o que foi lançado.
+    """
     is_monthly = item.return_period == DailyItem.ReturnPeriod.MONTH
+    until = count_months(today, max(row.date for row in plan_rows)) + 1
+    coming = ZERO
+    if not is_monthly and until >= 1:
+        total = sum((row.amount for row in plan_rows), ZERO) - sum(
+            (row.amount for row in late), ZERO
+        )
+        expected = round_cents(total * (item.expected_return or ZERO) / 100)
+        coming = max(expected - max(gain, ZERO), ZERO)
     goes_on = item.pays_with == PaysWith.RESULT_MORE
     forecast = run_forecast(
         item.price,
         today.replace(day=1),
-        rows,
+        open_rows,
         only_gain=item.pays_with != PaysWith.ALL,
         monthly=(item.expected_return or ZERO) if is_monthly else ZERO,
+        total_gain=coming,
+        until=until if coming else 1,
         extra=get_extra(item) if goes_on else ZERO,
         value=value,
         gain=gain,
         skip_return=skip_return,
-        last_number=last_number,
+        last_number=max(row.number for row in plan_rows),
     )
     delay = None
     if forecast.reached and plan.reached:
         delay = count_months(plan.last.month, forecast.last.month)
-    return RealForecast(forecast, delay, [f"M{row.number}" for row in late])
+    return RealForecast(forecast, delay, [f"M{row.number}" for row in late], coming)

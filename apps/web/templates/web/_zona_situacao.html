@@ -19,8 +19,9 @@
   <li><span>Investido por você</span> <strong>{{ view.invested|brl }}</strong></li>
   <li><span>Saldo hoje</span> <strong>{{ view.value|brl }}</strong></li>
   {% endif %}
-  {% if view.outlook %}<li><span>Previsão de compra</span> <strong>{% if view.outlook.month %}{{ view.outlook.month|date:"m/Y" }}, no {{ view.outlook.number }}º mês do plano{% else %}não chega ao preço{% endif %}</strong></li>{% endif %}
+  {% if view.outlook %}<li><span>Previsão de compra</span> <strong>{% if view.outlook.month %}{{ view.outlook.month|date:"m/Y" }}, no {{ view.outlook.number }}º mês do plano{% else %}não chega ao preço com este plano{% endif %}</strong></li>{% endif %}
   {% if item.wanted_on %}<li><span>Você queria comprar até</span> <strong>{{ item.wanted_on|date:"d/m/Y" }}</strong></li>{% endif %}
 </ul>
 {% if view.outlook.fits %}<p class="text-pos">Neste plano, dá tempo.</p>
-{% elif view.outlook.fits is False or view.outlook and not view.outlook.month %}<p>{% if view.outlook.month %}Neste plano, não dá tempo.{% else %}Com este plano, o valor não chega ao preço.{% endif %}{% if view.can_change %} Você pode mudar <a href="{% url 'web:app_edit_daily' item.id %}#id_wanted_on" class="c-clear-link">a data</a>, <a href="{% url 'web:app_edit_daily' item.id %}#id_planned_total" class="c-clear-link">os aportes</a> ou <a href="#calculo" class="c-clear-link">a forma de pagar</a>.{% endif %}</p>{% endif %}
+{% elif view.outlook and not view.outlook.month %}{% include "web/_zona_por_que.html" with forecast=view.outlook.forecast ways_out=view.outlook.ways_out is_real=view.outlook.is_real can_open=view.can_change %}
+{% elif view.outlook.fits is False %}<p>Neste plano, não dá tempo.{% if view.can_change %} Você pode mudar <a href="{% url 'web:app_edit_daily' item.id %}#id_wanted_on" class="c-clear-link">a data</a>, <a href="{% url 'web:app_edit_daily' item.id %}#id_planned_total" class="c-clear-link">os aportes</a> ou <a href="#calculo" class="c-clear-link">a forma de pagar</a>.{% endif %}</p>{% endif %}

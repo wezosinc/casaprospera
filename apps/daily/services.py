@@ -25,11 +25,14 @@ from .forecast import (
     MAX_INSTALLMENTS,
     ZERO,
     Calculation,
+    Forecast,
     PaysWith,
     PlannedRow,
     RealForecast,
+    WayOut,
     calculate,
     count_months,
+    find_ways_out,
     forecast_real,
     forecast_way,
     get_extra,
@@ -405,6 +408,10 @@ class Outlook:
     month: date | None
     number: int | None
     fits: bool | None
+    # Para explicar a conta quando não chega, e o que mudaria isso.
+    forecast: Forecast
+    ways_out: list[WayOut]
+    is_real: bool
 
 
 @dataclass(frozen=True)
@@ -462,7 +469,12 @@ class ItemView:
         chosen = self.plan.calculation.chosen.forecast
         forecast = self.real.forecast if self.real else chosen
         if not forecast.reached:
-            return Outlook(None, None, False if self.item.wanted_on else None)
+            ways_out = self.plan.calculation.ways_out
+            if self.real:
+                ways_out = find_ways_out(
+                    self.item, lambda item: self._run_real(item).forecast, can_raise=False
+                )
+            return Outlook(None, None, None, forecast, ways_out, bool(self.real))
         month, dates = forecast.last.month, [row.date for row in self.plan.rows]
         # Logo depois de um aporte vale o dia dele; senão, o fim do mês.
         day = add_months(month, 1) - timedelta(days=1)
@@ -472,6 +484,9 @@ class ItemView:
             month,
             count_months(min(dates), month) + 1,
             day <= self.item.wanted_on if self.item.wanted_on else None,
+            forecast,
+            [],
+            bool(self.real),
         )
 
     @cached_property
@@ -479,11 +494,16 @@ class ItemView:
         """Quando daria para comprar, do que foi lançado até hoje em diante."""
         if not self.plan or not self.entries or not self.missing or self.item.finished_on:
             return None
+        return self._run_real(self.item)
+
+    def _run_real(self, item: DailyItem) -> RealForecast:
+        """`item` é este ou uma cópia com o plano mudado, para comparar."""
         open_rows = [view for view in self.plan.installments if not view.entry]
         late = [view.installment for view in open_rows if view.status == "atrasado"]
         this_month = self.today.replace(day=1)
         return forecast_real(
-            self.item,
+            item,
+            self.plan.rows,
             [view.installment for view in open_rows if view.installment not in late],
             late,
             self.plan.calculation.chosen.forecast,
@@ -494,7 +514,6 @@ class ItemView:
                 entry.date >= this_month and entry.kind in (Kind.GAIN, Kind.LOSS)
                 for entry in self.entries
             ),
-            last_number=max(row.number for row in self.plan.rows),
             today=self.today,
         )
 

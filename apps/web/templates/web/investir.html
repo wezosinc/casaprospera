@@ -1,18 +1,39 @@
 {% extends "web/pilar_base.html" %}
 {% load money %}
 
-{% block page_title %}Investir{% endblock %}
+{% block page_title %}Patrimônio{% endblock %}
 
 {% block page %}
   <section class="c-panel">
     <h2 class="c-panel__title">Patrimônio líquido</h2>
-    <p class="c-big">{{ net_worth.net_worth|brl }}</p>
+    {% if now %}
+    <p class="c-big">{{ now.net|brl }}</p>
     <ul class="c-list">
-      <li><span>O que a família tem</span><strong>{{ net_worth.total_assets|brl }}</strong></li>
-      <li><span>O que a família deve</span><strong>{{ net_worth.total_liabilities|brl }}</strong></li>
+      <li><span>O que a família tem</span><strong>{{ now.owned|brl }}</strong></li>
+      <li><span>O que a família deve</span><strong>{{ now.owed|brl }}</strong></li>
+      {% if start %}<li><span>Ponto de partida, em {{ start.month|date:"m/Y" }}</span><strong>{{ start.net|brl }}</strong></li>
+      <li><span>Mudança desde então</span><strong class="{% if growth >= 0 %}text-pos{% else %}text-neg{% endif %}">{{ growth|brl }}</strong></li>{% endif %}
     </ul>
-    <p class="c-note">Conta o saldo das contas, as faturas a pagar e as <a href="{% url 'web:app_debts' %}" class="c-clear-link">dívidas</a>. O cadastro de bens e investimentos ainda não está nesta página.</p>
+    {% else %}
+    <p>Ainda sem dados. Comece por uma <a href="{% url 'web:app_accounts' %}" class="c-clear-link">conta</a>, um <a href="{% url 'web:app_investments' %}" class="c-clear-link">investimento</a> ou um <a href="{% url 'web:app_goods' %}" class="c-clear-link">bem</a>.</p>
+    {% endif %}
+    <p class="c-note">Contas + investimentos + bens − <a href="{% url 'web:app_debts' %}" class="c-clear-link">dívidas</a> e compras no cartão ainda não pagas. O valor guardado nas metas não entra, porque esse dinheiro já está nas contas ou nos investimentos.</p>
   </section>
+
+  {% if history|length > 1 %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Mês a mês</h2>
+    <ul class="c-list c-wishes">
+      {% for item in history %}
+      <li>
+        <span><strong>{{ item.month|date:"m/Y" }}</strong>{% if item.month == this_month %} <span class="c-badge">Hoje</span>{% endif %}<br /><span class="text-muted">tem {{ item.owned|brl }} · deve {{ item.owed|brl }}</span></span>
+        <span><strong>{{ item.net|brl }}</strong>{% if item.change is not None %}<br /><span class="{% if item.change >= 0 %}text-pos{% else %}text-neg{% endif %}">{% if item.change >= 0 %}+{% endif %}{{ item.change|brl }}</span>{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="c-note">Cada mês mostra o último dia dele. Bens, investimentos e dívidas entram na primeira data informada: cadastrar algo muda o patrimônio daquele mês, sem ser ganho nem perda. Os saldos antigos das dívidas são aproximados.</p>
+  </section>
+  {% endif %}
 
   <div class="c-grid-2">
     {% for item in months %}

@@ -19,6 +19,16 @@ from .dream_views import (
     my_moment_view,
     panel_view,
 )
+from .invest_views import (
+    asset_view,
+    delete_asset_movement_view,
+    delete_asset_value_view,
+    delete_asset_view,
+    edit_asset_view,
+    goods_view,
+    invest_view,
+    investments_view,
+)
 from .pillar_views import (
     annual_bills_view,
     bank_check_view,
@@ -32,7 +42,6 @@ from .pillar_views import (
     edit_annual_bill_view,
     edit_debt_view,
     hour_value_view,
-    invest_view,
     month_summary_view,
     pay_annual_bill_view,
     pay_debt_view,
@@ -158,6 +167,21 @@ urlpatterns = [
         name="app_committed_income",
     ),
     path("app/planejamento/investir/", invest_view, name="app_invest"),
+    path("app/planejamento/investir/investimentos/", investments_view, name="app_investments"),
+    path("app/planejamento/investir/bens/", goods_view, name="app_goods"),
+    path("app/planejamento/investir/<uuid:asset_id>/", asset_view, name="app_asset"),
+    path("app/planejamento/investir/<uuid:asset_id>/editar/", edit_asset_view, name="app_edit_asset"),
+    path("app/planejamento/investir/<uuid:asset_id>/excluir/", delete_asset_view, name="app_delete_asset"),
+    path(
+        "app/planejamento/investir/<uuid:asset_id>/movimentos/<uuid:record_id>/excluir/",
+        delete_asset_movement_view,
+        name="app_delete_asset_movement",
+    ),
+    path(
+        "app/planejamento/investir/<uuid:asset_id>/valores/<uuid:record_id>/excluir/",
+        delete_asset_value_view,
+        name="app_delete_asset_value",
+    ),
     path("app/dica/<slug:key>/", dismiss_tip_view, name="app_dismiss_tip"),
     path("app/planejamento/reserva/", reserve_view, name="app_reserve"),
     path(

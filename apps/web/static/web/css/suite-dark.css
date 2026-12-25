@@ -1545,3 +1545,17 @@ body.l-dashboard {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.c-soon {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.c-soon h2 {
+  font-size: 0.95rem;
+}
+
+.c-soon ul {
+  padding-left: 1.2rem;
+}

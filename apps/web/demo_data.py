@@ -3,6 +3,7 @@
 import random
 from datetime import date, timedelta
 from decimal import Decimal
+from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -30,7 +31,8 @@ from apps.planning.annual import save_bill
 from apps.planning.models import AnnualBill, Wish
 from apps.planning.services import upsert_budget
 from apps.wealth.debts import save_debt
-from apps.wealth.models import FinancialGoal, Liability
+from apps.wealth.investments import create_asset, record_movement, record_value
+from apps.wealth.models import Asset, FinancialGoal, Liability
 from apps.wealth.services import save_goal
 
 from .demo import DEMO_USERNAME
@@ -149,6 +151,26 @@ NOTES = (
     (False, "STRENGTH", "Sei consertar quase tudo em casa", "", "Casa com quintal", True),
 )
 
+INVESTED_DAYS = 150
+# (nome, tipo, onde, primeiro depósito, resgate, meta, histórico em dias atrás)
+INVESTMENTS = (
+    (
+        "Tesouro da reserva", "TREASURY", "Corretora Exemplo", 4000, "NOW",
+        "Reserva de emergência",
+        ((90, "APPLIED", 1000), (60, "VALUE", 5130), (0, "VALUE", 5240)),
+    ),
+    (
+        "CDB da entrada da casa", "FIXED_INCOME", "Banco Exemplo", 3000, "DATE", None,
+        ((75, "VALUE", 3075), (0, "VALUE", 3160)),
+    ),
+    (
+        "Fundo de ações", "FUNDS", "Corretora Exemplo", 1500, "NOW", None,
+        ((60, "INCOME", 12.5), (30, "REDEEMED", 300), (0, "VALUE", 1140)),
+    ),
+)
+# (nome, tipo, valores em dias atrás)
+GOODS = (("Carro da família", "VEHICLE", ((150, 41000), (0, 39500))),)
+
 
 def _money(value) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.01"))
@@ -179,6 +201,7 @@ class _DemoFamily:
         self._pay_statements()
         self._plan()
         self._dream()
+        self._invest()
 
     def _create_people(self) -> None:
         users = get_user_model().objects
@@ -358,6 +381,10 @@ class _DemoFamily:
                 ),
                 self.today,
             )
+        # As dívidas já existiam no começo da história.
+        Liability.objects.filter(family_id=self.family_id).update(
+            registered_on=self.months[0]
+        )
         save_check(
             family_id=self.family_id,
             account_id=self.savings.id,
@@ -423,6 +450,55 @@ class _DemoFamily:
                 plan=plan,
                 dream=dreams.get(title),
             )
+
+    def _invest(self) -> None:
+        goals = dict(
+            FinancialGoal.objects.filter(family_id=self.family_id).values_list("name", "id")
+        )
+        dream = Dream.objects.get(family_id=self.family_id, title="Casa com quintal")
+        for name, kind, place, applied, liquidity, goal, history in INVESTMENTS:
+            is_dated = liquidity == Asset.Liquidity.DATE
+            asset = create_asset(
+                Asset(
+                    family_id=self.family_id,
+                    name=name,
+                    type=Asset.AssetType.INVESTMENT,
+                    kind=kind,
+                    institution=place,
+                    liquidity=liquidity,
+                    available_from=add_months(self.today, 14) if is_dated else None,
+                    goal_id=goals.get(goal),
+                    dream_id=None if goal else dream.id,
+                ),
+                today=self.today,
+                applied=_money(applied),
+                applied_on=self.today - timedelta(days=INVESTED_DAYS),
+            )
+            ids = {"asset_id": asset.id, "family_id": self.family_id, "today": self.today}
+            for days, what, amount in history:
+                day, amount = self.today - timedelta(days=days), _money(amount)
+                if what == "VALUE":
+                    record_value(**ids, day=day, value=amount)
+                else:
+                    record_movement(
+                        **ids, movement_id=uuid4(), kind=what, day=day, amount=amount
+                    )
+        for name, kind, values in GOODS:
+            (days, value), *later = values
+            asset = create_asset(
+                Asset(family_id=self.family_id, name=name, type=kind),
+                today=self.today,
+                value=_money(value),
+                value_on=self.today - timedelta(days=days),
+            )
+            for days, value in later:
+                record_value(
+                    asset_id=asset.id,
+                    family_id=self.family_id,
+                    day=self.today - timedelta(days=days),
+                    value=_money(value),
+                    today=self.today,
+                )
 
 
 # (dias atrás, descrição, valor), com os sinais de cada tipo de arquivo.

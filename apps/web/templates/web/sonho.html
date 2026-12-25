@@ -72,6 +72,8 @@
     </div>{% endif %}
   </section>
 
+  {% if invested %}<p class="c-panel">Já há <strong>{{ invested|brl }}</strong> em <a href="{% url 'web:app_investments' %}" class="c-clear-link">investimentos</a> ligados a este sonho ou às metas dele.</p>{% endif %}
+
   {% if notes %}
   <section class="c-panel">
     <h2 class="c-panel__title">O que ajuda e o que cuidar</h2>

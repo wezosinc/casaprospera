@@ -76,6 +76,20 @@ Referências: [Contabilizei](https://www.contabilizei.com.br/contabilidade-onlin
 
 **Painel.** Dois números por área, só com o que é da família, cada um com a explicação de como é calculado.
 
-## Ainda não existe
+## Investimentos e patrimônio
 
-Cadastro de bens e investimentos nas telas, evolução do patrimônio, contas que se repetem todo mês e plano de 12 meses.
+São da família: todos os membros veem, e quem só visualiza não altera. Nada movimenta contas nem cria lançamentos.
+
+**Valor.** O último informado, mais o que foi aplicado e menos o que foi resgatado depois dele. O valor de um dia já inclui os movimentos registrados até ali. Sem valor informado, vale a soma dos movimentos.
+
+**Resultado.** Ganho = último valor informado + resgates + rendimentos recebidos na conta − depósitos − valor inicial. Vai do começo até o último valor informado; movimentos posteriores esperam o próximo valor. Se não há depósito informado até o primeiro valor, a conta começa nele.
+
+**Percentual.** Ganho ÷ valor médio aplicado (método Dietz modificado): o valor inicial mais cada depósito, menos cada resgate ou rendimento recebido, na proporção do tempo restante até o fim. É do período todo, não ao ano, e sem impostos. Não aparece sem um valor posterior ao começo, nem quando o valor médio é menor que 10% do que foi aplicado.
+
+**Resgatar rápido.** "A qualquer momento", ou "a partir de uma data" quando ela já chegou.
+
+**Sem contar duas vezes.** Se o investimento diz que o dinheiro já está em uma conta cadastrada, o patrimônio conta só a conta; se ela for desativada, volta a contar o investimento. O valor guardado nas metas e na reserva nunca entra no patrimônio. Cada investimento tem um destino só, meta ou sonho da família, e não é somado ao valor guardado da meta: a página mostra os dois lado a lado. Se o dinheiro saiu de uma conta cadastrada, essa saída precisa ser lançada.
+
+**Patrimônio mês a mês.** No último dia de cada mês: contas ativas (saldo inicial + pago até o dia) + bens e investimentos − dívidas − compras no cartão feitas até o dia e ainda não pagas, com todas as parcelas. O mês atual é o patrimônio de hoje. Bens, investimentos e dívidas entram na primeira data informada; o saldo inicial de uma conta, no mês do cadastro ou do primeiro lançamento. O saldo de uma dívida antes do primeiro pagamento é o maior já informado, por isso é aproximado.
+
+O que ficou para depois está em [A fazer](11-a-fazer.md).

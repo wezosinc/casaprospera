@@ -82,6 +82,13 @@ SECTIONS = (
             "app_wishes",
             "app_decide_wish",
             "app_invest",
+            "app_investments",
+            "app_goods",
+            "app_asset",
+            "app_edit_asset",
+            "app_delete_asset",
+            "app_delete_asset_movement",
+            "app_delete_asset_value",
             "app_annual_bills",
             "app_edit_annual_bill",
             "app_pay_annual_bill",
@@ -123,11 +130,18 @@ PILLARS = (
             ("app_committed_income", "Renda comprometida"),
         ),
     ),
-    ("Investir", (("app_invest", "Investir"),)),
+    (
+        "Investir",
+        (
+            ("app_invest", "Patrimônio"),
+            ("app_investments", "Investimentos"),
+            ("app_goods", "Casa, carro e outros bens"),
+        ),
+    ),
 )
 
 # Páginas internas (alterar, pagar, excluir) que mantêm o pilar marcado.
-INNER_PAGES = {"Sonhos": "_dream", "Planejar": "annual_bill", "Controlar": "_debt"}
+INNER_PAGES = {"Sonhos": "_dream", "Planejar": "annual_bill", "Controlar": "_debt", "Investir": "_asset"}
 
 
 def family_menu(request):

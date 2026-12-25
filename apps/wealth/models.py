@@ -13,19 +13,116 @@ class Asset(models.Model):
         BUSINESS = "BUSINESS", "Participação em Negócio"
         OTHER = "OTHER", "Outro"
 
+    class InvestmentKind(models.TextChoices):
+        FIXED_INCOME = "FIXED_INCOME", "Renda fixa"
+        TREASURY = "TREASURY", "Tesouro"
+        STOCKS = "STOCKS", "Ações"
+        FUNDS = "FUNDS", "Fundos"
+        PENSION = "PENSION", "Previdência"
+        OTHER = "OTHER", "Outros"
+
+    class Liquidity(models.TextChoices):
+        NOW = "NOW", "Sim, a qualquer momento"
+        DATE = "DATE", "Só a partir de uma data"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     family_id = models.UUIDField(db_index=True)
     name = models.CharField(max_length=120)
     type = models.CharField(max_length=16, choices=AssetType.choices)
     current_value = models.DecimalField(max_digits=15, decimal_places=2)
+    # Só em investimentos:
+    kind = models.CharField(
+        max_length=16, choices=InvestmentKind.choices, blank=True, default="", db_default=""
+    )
+    institution = models.CharField(max_length=120, blank=True, default="", db_default="")
+    code = models.CharField(
+        max_length=40,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="Código do investimento, se a pessoa quiser guardar.",
+    )
+    liquidity = models.CharField(
+        max_length=8, choices=Liquidity.choices, blank=True, default="", db_default=""
+    )
+    available_from = models.DateField(null=True, blank=True)
+    account_id = models.UUIDField(
+        null=True,
+        blank=True,
+        help_text="Conta que já tem este dinheiro: o patrimônio conta só a conta.",
+    )
+    # Um destino só, para o mesmo dinheiro não servir inteiro a dois planos.
+    goal_id = models.UUIDField(null=True, blank=True)
+    dream_id = models.UUIDField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         verbose_name = "Ativo"
         verbose_name_plural = "Ativos"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(goal_id__isnull=True) | models.Q(dream_id__isnull=True),
+                name="asset_has_one_purpose",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.name} ({self.current_value})"
+
+    @property
+    def is_investment(self) -> bool:
+        return self.type == self.AssetType.INVESTMENT
+
+    @property
+    def kind_label(self) -> str:
+        return self.get_kind_display() or self.InvestmentKind.OTHER.label
+
+    def can_redeem_on(self, day) -> bool:
+        if self.liquidity == self.Liquidity.DATE:
+            return self.available_from is not None and self.available_from <= day
+        return self.liquidity == self.Liquidity.NOW
+
+
+class AssetMovement(models.Model):
+    """Dinheiro que entrou ou saiu de um investimento. Não movimenta contas."""
+
+    class Kind(models.TextChoices):
+        APPLIED = "APPLIED", "Apliquei"
+        REDEEMED = "REDEEMED", "Resgatei"
+        INCOME = "INCOME", "Recebi rendimento na conta"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    asset = models.ForeignKey(Asset, on_delete=models.CASCADE, related_name="movements")
+    date = models.DateField()
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    amount = models.DecimalField(max_digits=15, decimal_places=2)
+    transaction_id = models.UUIDField(null=True, blank=True, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Movimento de investimento"
+        verbose_name_plural = "Movimentos de investimentos"
+
+
+class AssetValue(models.Model):
+    """Quanto um investimento ou bem valia no fim de um dia."""
+
+    class Source(models.TextChoices):
+        TYPED = "TYPED", "Informado pela pessoa"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    asset = models.ForeignKey(Asset, on_delete=models.CASCADE, related_name="values")
+    date = models.DateField()
+    value = models.DecimalField(max_digits=15, decimal_places=2)
+    source = models.CharField(max_length=16, choices=Source.choices, default=Source.TYPED)
+    recorded_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Valor de um bem"
+        verbose_name_plural = "Valores de bens"
+        constraints = [
+            models.UniqueConstraint(fields=["asset", "date"], name="one_asset_value_per_day")
+        ]
 
 
 class Liability(models.Model):
@@ -81,6 +178,9 @@ class Liability(models.Model):
         null=True, blank=True, help_text="Dia a que o saldo devedor se refere."
     )
     settled_on = models.DateField(null=True, blank=True)
+    registered_on = models.DateField(
+        null=True, blank=True, help_text="Dia do cadastro, para o patrimônio mês a mês."
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

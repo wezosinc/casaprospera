@@ -1,0 +1,92 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}{{ asset.name }}{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">{{ asset.name }}</h2>
+    <p class="c-big">{{ view.value|brl }}{% if view.last_value %} <span>{% if view.is_estimate %}estimado: valor de {{ view.last_value.date|date:"d/m/Y" }}, mais o que entrou e menos o que saiu depois{% else %}valor de {{ view.last_value.date|date:"d/m/Y" }}{% endif %}</span>{% endif %}</p>
+    {% if asset.is_investment %}
+    <p class="text-muted">{{ asset.kind_label }}{% if asset.institution %} · {{ asset.institution }}{% endif %}{% if asset.code %} · {{ asset.code }}{% endif %}</p>
+    {% if asset.liquidity %}<p class="c-note">{% if asset.liquidity == "NOW" %}Dá para resgatar a qualquer momento.{% elif view.can_redeem_now %}Já pode ser resgatado, desde {{ asset.available_from|date:"d/m/Y" }}.{% else %}Só pode ser resgatado a partir de {{ asset.available_from|date:"d/m/Y" }}.{% endif %}</p>{% endif %}
+    {% if purpose %}<p class="c-note">{{ purpose.0 }}: {{ purpose.1 }}</p>{% endif %}
+    {% if account %}<p class="c-note">Este dinheiro já está na conta {{ account.name }}: o patrimônio conta só a conta.</p>{% endif %}
+    {% else %}<p class="text-muted">{{ asset.get_type_display }}</p>{% endif %}
+    {% if can_write %}<div class="c-links">
+      <a href="{% url 'web:app_edit_asset' asset.id %}" class="c-button is-secondary is-touch">Alterar</a>
+      <a href="{% url 'web:app_delete_asset' asset.id %}" class="c-danger-link">Excluir</a>
+    </div>{% endif %}
+  </section>
+
+  {% if asset.is_investment %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Resultado</h2>
+    {% with r=view.result %}{% if r %}
+    <p>{% if r.gain >= 0 %}Ganho de{% else %}Perda de{% endif %} <strong class="{% if r.gain >= 0 %}text-pos{% else %}text-neg{% endif %}">{{ r.gain|abs_brl }}</strong>{% if r.percent is not None %} ({{ r.percent|percent }}){% endif %}, de {{ r.start|date:"d/m/Y" }} a {{ r.end|date:"d/m/Y" }}</p>
+    <ul class="c-list">
+      {% if r.opening %}<li><span>Já havia em {{ r.start|date:"d/m/Y" }}</span><strong>{{ r.opening|brl }}</strong></li>{% endif %}
+      <li><span>Aplicado</span><strong>{{ r.applied|brl }}</strong></li>
+      {% if r.redeemed %}<li><span>Resgatado</span><strong>{{ r.redeemed|brl }}</strong></li>{% endif %}
+      {% if r.income %}<li><span>Rendimentos recebidos na conta</span><strong>{{ r.income|brl }}</strong></li>{% endif %}
+      <li><span>Valor em {{ r.end|date:"d/m/Y" }}</span><strong>{{ view.last_value.value|brl }}</strong></li>
+    </ul>
+    <p class="c-note">{% if r.percent is not None %}O percentual é o ganho dividido pelo valor médio que ficou aplicado, contando os dias de cada depósito e retirada. Vale para o período todo, não por ano, e não desconta impostos.{% else %}Sem percentual: ficou pouco dinheiro aplicado na maior parte do tempo, e o número enganaria.{% endif %}</p>
+    {% else %}<p class="text-muted">O resultado aparece quando houver um valor informado em um dia depois do começo.</p>{% endif %}{% endwith %}
+  </section>
+  {% endif %}
+
+  {% if can_write %}
+  <div class="c-grid-2">
+    <section class="c-panel">
+      <h2 class="c-panel__title">Atualizar o valor</h2>
+      <p class="c-note">{% if asset.is_investment %}O total que aparece no banco ou na corretora, já com os depósitos e resgates do dia.{% else %}Se foi vendido, informe zero.{% endif %}</p>
+      <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="record_value" />
+      {{ value_form.token }}
+      <div class="c-grid-2">
+        {% for field in value_form.visible_fields %}{% include "web/_field.html" %}{% endfor %}
+      </div>
+      <button type="submit" class="c-button is-block is-gradient">Guardar valor</button>
+    </form>
+    </section>
+    {% if asset.is_investment %}
+    <section class="c-panel">
+      <h2 class="c-panel__title">Registrar movimento</h2>
+      <p class="c-note">Nenhum dinheiro é movimentado e nenhum lançamento é criado. Se escolher um que já existe, o valor pode ficar em branco.</p>
+      <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="record_movement" />
+      {{ movement_form.token }}
+      <div class="c-grid-2">
+        {% for field in movement_form.visible_fields %}{% if field.name != "closed" %}{% include "web/_field.html" %}{% endif %}{% endfor %}
+      </div>
+      <div class="c-choices"><label>{{ movement_form.closed }} {{ movement_form.closed.label }}</label></div>
+      <button type="submit" class="c-button is-block is-gradient">Registrar</button>
+    </form>
+    </section>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="c-grid-2">
+    {% if asset.is_investment %}<section class="c-panel">
+    <h2 class="c-panel__title">Movimentos</h2>
+    <ul class="c-list">
+      {% for item in movements %}<li><span>{{ item.date|date:"d/m/Y" }} · {{ item.get_kind_display }} {{ item.amount|brl }}</span>{% if can_write %}<a href="{% url 'web:app_delete_asset_movement' asset.id item.id %}" class="c-danger-link" aria-label="Excluir registro de {{ item.date|date:"d/m/Y" }}, {{ item.amount|brl }}">Excluir</a>{% endif %}</li>
+      {% empty %}<li class="text-muted">Nenhum registro.</li>{% endfor %}
+    </ul>
+    </section>{% endif %}
+    <section class="c-panel">
+    <h2 class="c-panel__title">Valores informados</h2>
+    <ul class="c-list">
+      {% for item in values %}<li><span>{{ item.date|date:"d/m/Y" }} · {{ item.value|brl }}</span>{% if can_write %}<a href="{% url 'web:app_delete_asset_value' asset.id item.id %}" class="c-danger-link" aria-label="Excluir registro de {{ item.date|date:"d/m/Y" }}, {{ item.value|brl }}">Excluir</a>{% endif %}</li>
+      {% empty %}<li class="text-muted">Nenhum registro.</li>{% endfor %}
+    </ul>
+    </section>
+  </div>
+  <p class="c-note"><a href="{{ list_url }}" class="c-clear-link">Voltar para a lista</a></p>
+{% endblock %}

@@ -16,6 +16,7 @@ O **weFinanceiro** nasce com o objetivo de ir além de uma planilha de receitas 
 8. [Privacidade e LGPD](docs/08-privacidade-lgpd.md) — Plano de Pseudonimização (reversível) e Anonimização (irreversível).
 9. [Demonstração no Cloud Run](docs/09-demonstracao-cloud-run.md) — Versão pública com dados inventados.
 10. [Pilares do Planejamento](docs/10-pilares-do-planejamento.md) — Planejar, controlar, analisar e investir, e como cada número é calculado.
+11. [A fazer](docs/11-a-fazer.md) — O que ficou para depois e o que cada item precisa antes.
 
 ## Rodar no seu computador
 

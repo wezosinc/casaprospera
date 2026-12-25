@@ -12,7 +12,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q, Sum
 from django.http import Http404
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect, render, resolve_url
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone, translation
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -1364,7 +1364,7 @@ def transfer_view(request):
 
 def _back_url(request, list_url) -> str:
     """Volta à lista como a pessoa a deixou; só aceita endereços da própria lista."""
-    default = reverse(list_url)
+    default = resolve_url(list_url)
     target = request.POST.get("next") or request.GET.get("next") or ""
     path, _, _ = target.partition("?")
     return target if path == default else default

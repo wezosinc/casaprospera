@@ -1,0 +1,79 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Investimentos{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Investimentos</h2>
+    {% if portfolio.open %}
+    <p class="c-big">{{ portfolio.total|brl }}{% if portfolio.gain is not None %} <span>{% if portfolio.gain >= 0 %}ganho de{% else %}perda de{% endif %} {{ portfolio.gain|abs_brl }} até o último valor de cada um</span>{% endif %}</p>
+    {% endif %}
+    <ul class="c-list c-wishes">
+      {% for view, purpose in views %}{% with asset=view.asset r=view.result %}
+      <li>
+        <span>
+          <strong>{{ asset.name }}</strong> · {{ view.value|brl }}{% if view.is_estimate %} <span class="c-badge">Estimado</span>{% endif %}<br />
+          <span class="text-muted">{{ asset.kind_label }}{% if asset.institution %} · {{ asset.institution }}{% endif %}{% if purpose %} · {{ purpose.0 }}: {{ purpose.1 }}{% endif %}</span><br />
+          {% if r %}{% if r.gain >= 0 %}Ganho de{% else %}Perda de{% endif %} <strong class="{% if r.gain >= 0 %}text-pos{% else %}text-neg{% endif %}">{{ r.gain|abs_brl }}</strong>{% if r.percent is not None %} ({{ r.percent|percent }}){% endif %} <span class="text-muted">de {{ r.start|date:"d/m/Y" }} a {{ r.end|date:"d/m/Y" }}</span>{% else %}<span class="text-muted">Informe um novo valor outro dia para ver o resultado.</span>{% endif %}
+        </span>
+        <span class="c-row-actions"><a href="{% url 'web:app_asset' asset.id %}" class="c-edit-link" aria-label="Ver {{ asset.name }}">{% if can_write %}Ver e atualizar{% else %}Ver{% endif %}</a></span>
+      </li>
+      {% endwith %}{% empty %}<li class="text-muted">Nenhum investimento cadastrado.</li>{% endfor %}
+    </ul>
+    {% if portfolio.open %}<p class="c-note">O percentual é o ganho dividido pelo valor médio que ficou aplicado, contando os dias de cada depósito e retirada. Vale para o período todo, não por ano, e não desconta impostos.</p>{% endif %}
+  </section>
+
+  {% if portfolio.open %}
+  <div class="c-grid-2">
+    <section class="c-panel"><h3>Por tipo</h3><ul class="c-list">{% for share in portfolio.by_kind %}<li><span>{{ share.label }}</span><strong>{{ share.value|brl }} <span class="text-muted">{{ share.percent|percent }}</span></strong></li>{% endfor %}</ul></section>
+    <section class="c-panel"><h3>Quando dá para usar</h3><ul class="c-list">{% for share in portfolio.by_liquidity %}<li><span>{{ share.label }}</span><strong>{{ share.value|brl }} <span class="text-muted">{{ share.percent|percent }}</span></strong></li>{% endfor %}</ul></section>
+  </div>
+  {% endif %}
+
+  {% if goals %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Nas metas</h2>
+    <ul class="c-list">
+      {% for item in goals %}<li><span><strong>{{ item.goal.name }}</strong><br />{{ item.linked|brl }} em investimentos, de {{ item.goal.current_amount|brl }} guardados{% if item.is_over %}<br /><span class="text-warn">Os investimentos já passam do valor guardado na meta.</span> <a href="{% if item.goal.reserve_months %}{% url 'web:app_reserve' %}{% else %}{% url 'web:app_planning' %}{% endif %}" class="c-clear-link">Atualizar a meta</a>{% endif %}</span></li>{% endfor %}
+    </ul>
+    <p class="c-note">Cada investimento serve a uma meta ou a um sonho só. O valor guardado da meta é o que você digitou nela: o sistema não soma os investimentos por cima.</p>
+  </section>
+  {% endif %}
+
+  {% if can_write %}
+  <section class="c-panel" id="novo">
+    <h2 class="c-panel__title">Novo investimento</h2>
+    <p class="c-note">Não lembra quanto aplicou? Preencha só quanto vale hoje: o resultado conta a partir de agora. Nenhum lançamento é criado; se o dinheiro saiu de uma conta cadastrada, lance essa saída para ele não contar duas vezes.</p>
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="create_investment" />
+      {{ form.token }}
+      <div class="c-grid-2">
+        {% for field in form.visible_fields %}{% include "web/_field.html" %}{% endfor %}
+      </div>
+      <button type="submit" class="c-button is-block is-gradient">Adicionar investimento</button>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if portfolio.closed %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Encerrados</h2>
+    <ul class="c-list">
+      {% for view in portfolio.closed %}{% with r=view.result %}<li><span>{{ view.asset.name }}{% if r %}<br />{% if r.gain >= 0 %}Ganho de{% else %}Perda de{% endif %} <strong class="{% if r.gain >= 0 %}text-pos{% else %}text-neg{% endif %}">{{ r.gain|abs_brl }}</strong>{% if r.percent is not None %} ({{ r.percent|percent }}){% endif %}{% endif %}</span><a href="{% url 'web:app_asset' view.asset.id %}" class="c-edit-link" aria-label="Ver {{ view.asset.name }}">Ver</a></li>{% endwith %}{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="c-soon" aria-labelledby="em-breve">
+    <h2 id="em-breve">Em breve</h2>
+    <ul>
+      <li>Valor atualizado sozinho, sem digitar</li>
+      <li>Ligação com a sua corretora</li>
+      <li>Conta dos impostos</li>
+      <li>Sugestões de onde investir (em estudo)</li>
+    </ul>
+  </section>
+{% endblock %}

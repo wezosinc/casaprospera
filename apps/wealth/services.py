@@ -28,15 +28,17 @@ def get_net_worth_summary(*, family_id: UUID) -> NetWorthSummary:
     """Visão Patrimonial: consolida caixa + ativos - passivos (inclui faturas a pagar)."""
     cash_balance = Decimal("0.00")
     credit_card_debt = Decimal("0.00")
-    for acc in Account.objects.filter(family_id=family_id, is_active=True):
+    accounts = list(Account.objects.filter(family_id=family_id, is_active=True))
+    for acc in accounts:
         cash_balance += acc.initial_balance + get_settled_entries_sum(acc.id)
         if acc.type == Account.AccountType.CREDIT_CARD:
             credit_card_debt -= get_unsettled_entries_sum(acc.id)
 
     assets_total = to_cents(
-        Asset.objects.filter(family_id=family_id).aggregate(
-            total=Sum("current_value")
-        )["total"]
+        Asset.objects.filter(family_id=family_id)
+        # O que já está no saldo de uma conta conta por ela.
+        .exclude(account_id__isnull=False, account_id__in=[acc.id for acc in accounts])
+        .aggregate(total=Sum("current_value"))["total"]
     )
 
     liabilities_total = to_cents(

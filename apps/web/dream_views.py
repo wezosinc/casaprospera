@@ -23,6 +23,7 @@ from apps.dreams.services import (
 )
 from apps.governance.services import can_write
 from apps.ledger.money import format_amount
+from apps.wealth.investments import get_linked_total
 from apps.wealth.models import FinancialGoal
 
 from .dream_forms import OTHER_YEAR, BirthYearForm, DreamForm, NoteForm, StepForm
@@ -193,6 +194,11 @@ def dream_view(request, family, member, dream_id):
             "dream": dream,
             "form": form,
             "error": error,
+            "invested": get_linked_total(
+                family.id,
+                dream_id=dream.id,
+                goal_ids=[dream.goal_id, *(item.step.goal_id for item in view.steps)],
+            ),
             "age_text": _describe_age(request.user, dream.target_year),
             "notes": [
                 (note, names.get(note.owner_id, ""))

@@ -226,6 +226,8 @@ def save_debt(debt: Liability, today: date) -> Liability:
     before = Liability.objects.filter(id=debt.id).values_list(
         "outstanding_balance", flat=True
     ).first()
+    if before is None:
+        debt.registered_on = today
     if before != debt.outstanding_balance:
         debt.balance_date = today
     debt.original_amount = max(debt.original_amount or ZERO, debt.outstanding_balance)

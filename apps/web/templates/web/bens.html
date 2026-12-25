@@ -1,0 +1,31 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Casa, carro e outros bens{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Casa, carro e outros bens</h2>
+    {% if views %}<p class="c-big">{{ total|brl }}</p>{% endif %}
+    <ul class="c-list">
+      {% for view in views %}<li><span><strong>{{ view.asset.name }}</strong><br /><span class="text-muted">{{ view.asset.get_type_display }}{% if view.last_value %} · valor de {{ view.last_value.date|date:"d/m/Y" }}{% endif %}</span></span><span class="c-row-actions"><strong>{% if view.value %}{{ view.value|brl }}{% else %}Vendido ou sem valor{% endif %}</strong> <a href="{% url 'web:app_asset' view.asset.id %}" class="c-edit-link" aria-label="Ver {{ view.asset.name }}">{% if can_write %}Ver e atualizar{% else %}Ver{% endif %}</a></span></li>
+      {% empty %}<li class="text-muted">Nenhum bem cadastrado.</li>{% endfor %}
+    </ul>
+    <p class="c-note">Use um valor aproximado, de quanto conseguiria vendendo hoje. Se o bem é financiado, cadastre o valor todo aqui e o que falta pagar em <a href="{% url 'web:app_debts' %}" class="c-clear-link">Dívidas</a>.</p>
+  </section>
+  {% if can_write %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Novo bem</h2>
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="create_good" />
+      {{ form.token }}
+      <div class="c-grid-2">
+        {% for field in form.visible_fields %}{% include "web/_field.html" %}{% endfor %}
+      </div>
+      <button type="submit" class="c-button is-block is-gradient">Adicionar bem</button>
+    </form>
+  </section>
+  {% endif %}
+{% endblock %}

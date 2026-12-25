@@ -38,7 +38,7 @@ from apps.planning.cost import FIXED, NEEDED, UNMARKED, WANTED, get_cost_of_livi
 from apps.planning.models import AnnualBill, Wish
 from apps.planning.reserve import get_reserve, get_reserve_progress, save_reserve
 from apps.planning.services import get_budget_vs_actual
-from apps.planning.summary import get_month_destination, get_month_summary
+from apps.planning.summary import get_month_summary
 from apps.planning.wishes import add_wish, decide, wait_longer
 from apps.wealth.debts import (
     HIGHEST_RATE,
@@ -55,7 +55,6 @@ from apps.wealth.debts import (
 )
 from apps.wealth.debts import list_payment_options as list_debt_payment_options
 from apps.wealth.models import FinancialGoal, Liability
-from apps.wealth.services import get_net_worth_summary
 
 from .pillar_forms import (
     AnnualBillForm,
@@ -543,23 +542,6 @@ def decide_wish_view(request, family, member, wish_id):
     ):
         messages.success(request, f"'{wish.name}' saiu da lista.")
     return redirect("web:app_wishes")
-
-
-@family_page
-def invest_view(request, family, member):
-    """Patrimônio e destino do que sobrou. O cadastro de bens e dívidas virá depois."""
-    this_month = timezone.localdate().replace(day=1)
-    months = [add_months(this_month, -1), this_month]
-    return render(
-        request,
-        "web/investir.html",
-        {
-            "family": family,
-            "net_worth": get_net_worth_summary(family_id=family.id),
-            "months": [get_month_destination(family.id, m) for m in months],
-            "this_month": this_month,
-        },
-    )
 
 
 @require_POST

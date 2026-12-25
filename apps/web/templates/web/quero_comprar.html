@@ -1,0 +1,70 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Quero comprar{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Quero comprar</h2>
+    <ul class="c-list c-wishes">
+      {% for row in waiting %}
+        <li>
+          <span>
+            <strong>{{ row.wish.name }}</strong> · {{ row.wish.price|brl }}<br />
+            {% if row.is_ready %}<span class="c-badge">Hora de decidir</span>{% else %}<span class="text-muted">Esperando até {{ row.wish.wait_until|date:"d/m/Y" }}</span>{% endif %}
+            <br /><span class="text-muted">{% if not row.category %}Sem categoria{% elif not row.budget %}{{ row.category }}: sem orçamento neste mês{% elif row.over %}{{ row.category }}: comprando agora, o orçamento do mês passa {{ row.over|brl }}{% else %}{{ row.category }}: comprando agora, restam {{ row.after|brl }} no orçamento do mês{% endif %}</span>
+          </span>
+          {% if can_write %}
+          <div class="c-wishes__actions">
+            <a href="{% url 'web:app_transactions' %}?novo=despesa&amp;desejo={{ row.wish.id }}#novo" class="c-button is-inline {% if row.is_ready %}is-gradient{% else %}is-secondary{% endif %}" aria-label="Comprar {{ row.wish.name }}">Comprar</a>
+            <form method="post" action="{% url 'web:app_decide_wish' row.wish.id %}" class="c-wishes__wait">
+              {% csrf_token %}
+              <input type="hidden" name="family_id" value="{{ family.id }}" />
+              <input type="hidden" name="action" value="wait" />
+              <input type="number" name="days" min="1" max="365" required class="c-input" aria-label="Esperar {{ row.wish.name }} por mais quantos dias" placeholder="Dias" />
+              <button type="submit" class="c-button is-secondary is-inline">Esperar mais</button>
+            </form>
+            <form method="post" action="{% url 'web:app_decide_wish' row.wish.id %}">
+              {% csrf_token %}
+              <input type="hidden" name="family_id" value="{{ family.id }}" />
+              <input type="hidden" name="action" value="drop" />
+              <button type="submit" class="c-button is-secondary is-inline" aria-label="Desistir de {{ row.wish.name }}">Desistir</button>
+            </form>
+          </div>
+          {% endif %}
+        </li>
+      {% empty %}
+        <li class="text-muted">Nada na lista. Coloque aqui o que deu vontade de comprar e decida alguns dias depois.</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  {% if can_write %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Colocar na lista</h2>
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="add_wish" />
+      {{ form.token }}
+      <div class="c-grid-2">
+        {% for field in form.visible_fields %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <button type="submit" class="c-button is-block is-gradient">Colocar na lista</button>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if decided %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Já decididos</h2>
+    <ul class="c-list">
+      {% for wish in decided %}
+        <li><span>{{ wish.name }} <span class="text-muted">· {{ wish.price|brl }}</span></span><span class="text-muted">{{ wish.get_status_display }} em {{ wish.decided_on|date:"d/m/Y" }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+{% endblock %}

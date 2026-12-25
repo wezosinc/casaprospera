@@ -18,7 +18,8 @@
   {% if error %}
     <div class="c-alert" role="alert">{{ error }}</div>
   {% endif %}
-  {% include "web/_planning_tabs.html" with tab="planning" %}
+  {% include "web/_planning_tabs.html" %}
+  {% include "web/_tip.html" %}
 
   <section class="c-panel">
     <h2 class="c-panel__title">Orçamento de {{ month|date:"m/Y" }}</h2>

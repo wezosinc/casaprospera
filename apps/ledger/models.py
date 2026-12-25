@@ -261,3 +261,27 @@ class TransactionChange(models.Model):
         verbose_name = "Alteração de Lançamento"
         verbose_name_plural = "Alterações de Lançamento"
         ordering = ["-created_at", "id"]
+
+
+class BalanceCheck(models.Model):
+    """Saldo real de uma conta em um dia, para comparar com o do sistema."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    family_id = models.UUIDField(db_index=True)
+    account_id = models.UUIDField()
+    date = models.DateField()
+    bank_balance = models.DecimalField(max_digits=15, decimal_places=2)
+    created_by_member_id = models.UUIDField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Conferência de saldo"
+        verbose_name_plural = "Conferências de saldo"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account_id", "date"], name="one_balance_check_per_day"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.date:%d/%m/%Y}: {self.bank_balance}"

@@ -1,0 +1,65 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Resumo do mês{% endblock %}
+
+{% block page %}
+  {% if summary.is_within_budget or summary.goals_reached %}
+  <section class="c-panel c-cheer" aria-label="Conquistas">
+    <span class="c-cheer__icon" aria-hidden="true">★</span>
+    <div>
+      <h2 class="c-panel__title">Parabéns!</h2>
+      <ul>
+        {% if summary.is_within_budget %}<li>Todos os orçamentos de {{ summary.month|date:"m/Y" }} ficaram dentro do previsto.</li>{% endif %}
+        {% for goal in summary.goals_reached %}<li>Meta alcançada: <strong>{{ goal.name }}</strong>.</li>{% endfor %}
+      </ul>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Resumo de {{ summary.month|date:"m/Y" }}{% if not summary.is_complete %} <span class="c-badge">Mês em andamento</span>{% endif %}</h2>
+    <nav class="c-pagination c-months" aria-label="Mês do resumo">
+      <a href="?mes={{ previous_month|date:'Y-m' }}" class="c-button is-secondary is-inline" rel="prev">← {{ previous_month|date:"m/Y" }}</a>
+      {% if next_month %}<a href="?mes={{ next_month|date:'Y-m' }}" class="c-button is-secondary is-inline" rel="next">{{ next_month|date:"m/Y" }} →</a>{% endif %}
+    </nav>
+    {% if not summary.is_complete %}<p class="c-note">O mês ainda não acabou: os números vão mudar, e a comparação só vale por inteiro no fim.</p>{% endif %}
+    <div class="c-table-wrap">
+      <table class="c-table">
+        <thead>
+          <tr><th scope="col"><span class="u-visually-hidden">Período</span></th><th scope="col">Entrou</th><th scope="col">Saiu</th><th scope="col">Sobrou</th></tr>
+        </thead>
+        <tbody>
+          <tr class="is-main"><th scope="row">{{ summary.month|date:"m/Y" }}</th><td>{{ summary.totals.income|brl }}</td><td>{{ summary.totals.expense|brl }}</td><td class="{% if summary.totals.left >= 0 %}text-pos{% else %}text-warn{% endif %}">{{ summary.totals.left|brl }}</td></tr>
+          {% if summary.previous %}<tr><th scope="row">{{ previous_month|date:"m/Y" }}</th><td>{{ summary.previous.income|brl }}</td><td>{{ summary.previous.expense|brl }}</td><td>{{ summary.previous.left|brl }}</td></tr>{% endif %}
+          {% if summary.average_months > 1 %}<tr><th scope="row">Média de {{ summary.average_months }} meses</th><td>{{ summary.average.income|brl }}</td><td>{{ summary.average.expense|brl }}</td><td>{{ summary.average.left|brl }}</td></tr>{% endif %}
+        </tbody>
+      </table>
+    </div>
+    <p class="c-note">Vale a data de cada lançamento, pago ou não, como no orçamento. No Início, o fluxo do mês mostra só o que já foi pago.{% if summary.average_months > 1 %} A média é dos {{ summary.average_months }} meses anteriores.{% endif %}</p>
+  </section>
+
+  <div class="c-grid-2">
+    <section class="c-panel">
+      <h3>O que mais mudou desde {{ previous_month|date:"m/Y" }}</h3>
+      <ul class="c-list">
+        {% for row in changes %}
+          <li><span><strong>{{ row.name }}</strong> <span class="text-muted">de {{ row.change.before|brl }} para {{ row.change.now|brl }}</span></span><strong>{{ row.change.difference|signed_brl }}</strong></li>
+        {% empty %}
+          <li class="text-muted">Nada para comparar ainda.</li>
+        {% endfor %}
+      </ul>
+    </section>
+    <section class="c-panel">
+      <h3>Acima do orçamento</h3>
+      <ul class="c-list">
+        {% for row in exceeded %}
+          <li><span><strong>{{ row.name }}</strong> <span class="text-muted">previsto {{ row.item.planned_amount|brl }}</span></span><strong class="text-warn">{{ row.amount|brl }} a mais</strong></li>
+        {% empty %}
+          <li class="text-muted">Nenhuma categoria passou do orçamento.</li>
+        {% endfor %}
+      </ul>
+      <a href="{% url 'web:app_planning' %}?mes={{ summary.month|date:'Y-m' }}" class="c-clear-link">Ver o orçamento do mês</a>
+    </section>
+  </div>
+{% endblock %}

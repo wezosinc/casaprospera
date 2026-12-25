@@ -1,0 +1,30 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Investir{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Patrimônio líquido</h2>
+    <p class="c-big">{{ net_worth.net_worth|brl }}</p>
+    <ul class="c-list">
+      <li><span>O que a família tem</span><strong>{{ net_worth.total_assets|brl }}</strong></li>
+      <li><span>O que a família deve</span><strong>{{ net_worth.total_liabilities|brl }}</strong></li>
+    </ul>
+    <p class="c-note">Conta o saldo das contas e as faturas a pagar. O cadastro de bens, investimentos e empréstimos ainda não está nesta página.</p>
+  </section>
+
+  <div class="c-grid-2">
+    {% for item in months %}
+    <section class="c-panel">
+      <h3>O que sobrou em {{ item.month|date:"m/Y" }}{% if item.month == this_month %} <span class="c-badge">Mês em andamento</span>{% endif %}</h3>
+      <ul class="c-list">
+        <li><span>Sobrou</span><strong>{{ item.left|brl }}</strong></li>
+        <li><span>Foi para a poupança</span><strong>{{ item.saved|brl }}</strong></li>
+        <li><span>{% if item.kept >= 0 %}Ficou nas outras contas{% else %}Saiu do que já havia nas outras contas{% endif %}</span><strong>{{ item.kept|abs_brl }}</strong></li>
+      </ul>
+    </section>
+    {% endfor %}
+  </div>
+  <p class="c-note">"Sobrou" é o que entrou menos o que saiu, pela data de cada lançamento. Para a poupança contam as transferências, menos o que voltou dela.</p>
+{% endblock %}

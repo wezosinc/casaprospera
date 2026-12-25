@@ -1,14 +1,18 @@
 """Formulários das páginas dos quatro pilares."""
 
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django import forms
 
+from apps.ledger.money import parse_amount
 from apps.planning.reserve import MAX_MONTHS
+from apps.planning.wishes import MAX_DAYS
 
 from .forms import (
+    CASH_ACCOUNT_ERRORS,
     ERRORS,
     MONEY_ATTRS,
+    DayField,
     FinanceForm,
     ParsedField,
     _parse_not_negative,
@@ -78,7 +82,20 @@ class ReserveForm(FinanceForm):
         return cleaned
 
 
-class AnnualBillForm(FinanceForm):
+class TokenForm(FinanceForm):
+    """`token` identifica o formulário: um clique repetido não cria outro item."""
+
+    token = forms.UUIDField(label="Formulário", required=False, widget=forms.HiddenInput)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["token"].initial = uuid4
+
+    def clean_token(self):
+        return self.cleaned_data["token"] or uuid4()
+
+
+class AnnualBillForm(TokenForm):
     name = forms.CharField(
         label="Nome",
         max_length=120,
@@ -122,3 +139,60 @@ class AnnualPaymentForm(FinanceForm):
 
     def clean_transactions(self):
         return [UUID(value) for value in self.cleaned_data["transactions"]]
+
+
+class DaysField(forms.IntegerField):
+    def __init__(self, **kwargs):
+        limits = f"Escolha de 1 a {MAX_DAYS} dias."
+        super().__init__(
+            min_value=1,
+            max_value=MAX_DAYS,
+            error_messages=dict.fromkeys(
+                ("required", "invalid", "min_value", "max_value"), limits
+            ),
+            widget=forms.NumberInput(attrs={"min": 1, "max": MAX_DAYS}),
+            **kwargs,
+        )
+
+
+class WishForm(TokenForm):
+    name = forms.CharField(
+        label="O que é",
+        max_length=120,
+        error_messages=ERRORS,
+        widget=forms.TextInput(attrs={"placeholder": "Ex.: Fone de ouvido"}),
+    )
+    price = _money_field("Quanto custa (R$)")
+    category_id = forms.ChoiceField(
+        label="Categoria (opcional)", required=False, error_messages=CATEGORY_ERRORS
+    )
+    days = DaysField(label="Quantos dias quer esperar")
+
+    def __init__(self, *args, categories, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["category_id"].choices = _category_choices(categories, "Sem categoria")
+
+    def clean_category_id(self):
+        value = self.cleaned_data["category_id"]
+        return UUID(value) if value else None
+
+
+class WaitForm(FinanceForm):
+    days = DaysField(label="Esperar mais quantos dias")
+
+
+class BankCheckForm(FinanceForm):
+    account_id = forms.ChoiceField(label="Conta", error_messages=CASH_ACCOUNT_ERRORS)
+    bank_balance = ParsedField(
+        label="Saldo no banco (R$)",
+        parser=parse_amount,
+        widget=forms.TextInput(attrs=MONEY_ATTRS),
+    )
+    date = DayField(label="Data desse saldo")
+
+    def __init__(self, *args, accounts, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["account_id"].choices = [
+            ("", "Escolha uma conta"),
+            *((str(a.id), a.name) for a in accounts),
+        ]

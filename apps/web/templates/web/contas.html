@@ -56,8 +56,10 @@
           <li class="text-muted">Nenhuma conta cadastrada.</li>
         {% endfor %}
       </ul>
+      {% if payment_accounts and last_checks %}<p class="c-note">Conferidas com o banco: {% for acc in payment_accounts %}{% with check=last_checks|get:acc.id %}{% if check %}<span class="u-nowrap">{{ acc.name }} em {{ check.date|date:"d/m/Y" }}.</span> {% endif %}{% endwith %}{% endfor %}</p>{% endif %}
       {% if can_write and payment_accounts %}
         <div class="c-links">
+          <a href="{% url 'web:app_bank_check' %}" class="c-button is-secondary is-inline">Conferir com o banco</a>
           {% if payment_accounts|length > 1 %}<a href="{% url 'web:app_transfer' %}" class="c-button is-secondary is-inline">Transferir entre contas</a>{% endif %}
           <a href="{% url 'web:app_import' %}" class="c-button is-secondary is-inline">Importar extrato ou fatura</a>
         </div>

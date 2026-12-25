@@ -11,6 +11,8 @@ from apps.governance.services import (
     list_memberships,
 )
 
+from .tips import get_tip
+
 
 def discussions(request):
     """Disponibiliza o endereço de ajuda e sugestões em todas as páginas."""
@@ -58,6 +60,11 @@ SECTIONS = (
             "app_delete_category",
             "app_cost_of_living",
             "app_reserve",
+            "app_summary",
+            "app_bank_check",
+            "app_wishes",
+            "app_decide_wish",
+            "app_invest",
             "app_annual_bills",
             "app_edit_annual_bill",
             "app_pay_annual_bill",
@@ -74,10 +81,16 @@ PILLARS = (
             ("app_planning", "Orçamento e metas"),
             ("app_reserve", "Reserva"),
             ("app_annual_bills", "Contas anuais"),
+            ("app_wishes", "Quero comprar"),
             ("app_categories", "Categorias"),
         ),
     ),
-    ("Analisar", (("app_cost_of_living", "Custo de vida"),)),
+    ("Controlar", (("app_bank_check", "Conferir com o banco"),)),
+    (
+        "Analisar",
+        (("app_summary", "Resumo do mês"), ("app_cost_of_living", "Custo de vida")),
+    ),
+    ("Investir", (("app_invest", "Investir"),)),
 )
 
 
@@ -98,6 +111,7 @@ def family_menu(request):
             "members": sorted(memberships, key=lambda m: m.family.name.lower()),
         }
 
+    @cache
     def build_nav():
         user = request.user
         page = request.resolver_match.url_name
@@ -160,6 +174,20 @@ def _new_transaction_options(menu) -> list[dict]:
     if cash_accounts:
         options.append({"url": reverse("web:app_import"), "label": "Importar extrato ou fatura"})
     return options
+
+
+def tip(request):
+    """Dica da página atual; só consulta o banco se o template usar."""
+
+    @cache
+    def build():
+        # Na demonstração a conta é de todos: dispensar tiraria a dica dos outros.
+        match = request.resolver_match
+        if match is None or not request.user.is_authenticated:
+            return None
+        return get_tip(request.user, match.url_name)
+
+    return {"tip": build}
 
 
 def demo(request):

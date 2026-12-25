@@ -1,3 +1,4 @@
+import uuid
 from datetime import date
 from decimal import Decimal
 from unittest import mock
@@ -6,11 +7,14 @@ from django.urls import reverse
 
 from apps.catalog.models import Category, CategoryGroup
 from apps.governance.models import FamilyMember
-from apps.ledger.models import CreditCardStatement, Transaction
-from apps.ledger.services import SplitInput, record_income_or_expense
+from apps.ledger.models import BalanceCheck, CreditCardStatement, Transaction
+from apps.ledger.services import SplitInput, record_income_or_expense, record_transfer
 from apps.planning.cost import get_cost_of_living
-from apps.planning.models import AnnualBill
+from apps.planning.models import AnnualBill, Wish
 from apps.wealth.models import FinancialGoal
+from apps.web.context_processors import PILLARS
+from apps.web.models import DismissedTip
+from apps.web.tips import TIPS
 from apps.web.tests_planning import PLANNING, PlanningTestCase
 
 CATEGORIES = "/app/categorias/"
@@ -330,3 +334,223 @@ class AnnualBillTests(PillarTestCase):
         self.assertEqual(self.add().status_code, 403)
         for page in ("editar", "pagar", "excluir"):
             self.assertEqual(self.client.post(f"{BILLS}{bill.id}/{page}/", {}).status_code, 403)
+
+
+SUMMARY = f"{PLANNING}resumo/"
+
+
+class MonthSummaryTests(PillarTestCase):
+    def earn(self, day, amount):
+        return self.spend(day, amount, self.salary, tx_type=Transaction.Type.INCOME)
+
+    def summary(self, month="2026-11"):
+        return self.client.get(f"{SUMMARY}?mes={month}").context["summary"]
+
+    def test_totals_previous_month_and_average(self):
+        for month, income, expense in ((8, 1000, 100), (9, 1000, 400), (10, 1300, 700), (11, 900, 950)):
+            self.earn(date(2026, month, 5), income)
+            self.spend(date(2026, month, 28), expense)
+        summary = self.client.get(SUMMARY).context["summary"]
+        self.assertEqual((summary.month, summary.is_complete), (date(2026, 11, 1), True))
+        self.assertEqual(summary.totals.left, -50)
+        self.assertEqual(summary.previous.left, 600)
+        self.assertEqual((summary.average.income, summary.average.expense), (1100, 400))
+        self.assertEqual([c.difference for c in summary.changes], [250])
+
+    def test_new_family_and_current_month(self):
+        self.assertIsNone(self.summary().previous)
+        self.spend(date(2026, 12, 2), 10)
+        page = self.client.get(f"{SUMMARY}?mes=2026-12")
+        self.assertContains(page, "Mês em andamento")
+        self.assertIsNone(page.context["summary"].previous)
+        self.assertEqual(page.context["changes"], [])
+        self.assertEqual(self.summary("2027-05").month, date(2026, 12, 1))
+        self.assertEqual(self.client.get(f"{SUMMARY}?mes=x").status_code, 200)
+
+    def test_card_payment_is_not_an_expense(self):
+        self.buy(competence_date="2026-11-05")
+        self.pay(CreditCardStatement.objects.get(), payment_date="2026-11-17")
+        self.assertEqual(self.summary().totals.expense, 300)
+
+    def test_achievements_only_in_a_complete_month_within_budget(self):
+        self.budget(month=date(2026, 11, 1), amount=100)
+        self.budget(month=date(2026, 12, 1), amount=100)
+        self.spend(date(2026, 11, 3), 100)
+        self.goal(current_amount=1000, reached_on=date(2026, 11, 9))
+        page = self.client.get(SUMMARY)
+        self.assertContains(page, "dentro do previsto")
+        self.assertContains(page, "Meta alcançada")
+        self.assertNotContains(self.client.get(f"{SUMMARY}?mes=2026-12"), "Parabéns")
+        self.spend(date(2026, 11, 4), 1)
+        page = self.client.get(SUMMARY)
+        self.assertNotContains(page, "dentro do previsto.")
+        self.assertContains(page, "R$\xa01,00 a mais")
+
+    def test_only_this_family(self):
+        self.spend(date(2026, 11, 4), 500, self.foreign, self.other)
+        self.assertEqual(self.summary().totals.expense, 0)
+
+
+CHECK = f"{PLANNING}conferir/"
+
+
+class BankCheckTests(PillarTestCase):
+    def check(self, balance="1.000,00", day="2026-12-20", account=None):
+        data = {"account_id": str((account or self.checking).id), "bank_balance": balance}
+        return self.client.post(CHECK, {"action": "check_balance", "date": day, **data})
+
+    def test_difference_follows_the_transactions(self):
+        self.assertContains(self.check(), "Tudo certo")
+        self.assertContains(self.check("950,00"), "a menos no banco")
+        self.assertEqual(BalanceCheck.objects.count(), 1)
+        count = Transaction.objects.count()
+        self.spend(date(2026, 12, 19), 50)
+        self.assertContains(self.client.get(f"{CHECK}?conta={self.checking.id}"), "Tudo certo")
+        self.assertEqual(Transaction.objects.count(), count + 1)
+
+    def test_helps_to_find_the_difference(self):
+        self.spend(date(2026, 12, 18), 30)
+        self.spend(date(2026, 12, 10), 80, status=Transaction.Status.PENDING)
+        self.spend(date(2026, 12, 19), 5)
+        result = self.check("1.000,00", day="2026-12-18").context["result"]
+        self.assertEqual((result.system_balance, result.difference), (970, 30))
+        for found, amount in (
+            (result.same_amount, -30),
+            (result.pending, -80),
+            (result.after, -5),
+            (result.recent, -30),
+        ):
+            self.assertEqual([entry.amount for entry in found], [amount])
+
+    def test_negative_balance_and_last_check_in_accounts(self):
+        self.assertEqual(self.check("-10,00").context["result"].difference, -1010)
+        self.assertContains(self.client.get("/app/contas/"), "Corrente em 20/12/2026")
+
+    def test_refuses_future_card_foreign_and_viewer(self):
+        foreign = self.account(self.other, "Alheia", "CHECKING")
+        self.assertContains(self.check(day="2026-12-21"), "Use uma data até hoje")
+        for account in (self.card, foreign):
+            self.assertContains(self.check(account=account), "Escolha uma conta ativa")
+        BalanceCheck.objects.create(
+            family_id=self.other.id,
+            account_id=foreign.id,
+            date=TODAY,
+            bank_balance=1,
+            created_by_member_id=foreign.id,
+        )
+        self.assertIsNone(self.client.get(f"{CHECK}?conta={foreign.id}").context["result"])
+        self.assertEqual(self.client.get(f"{CHECK}?conta=x&data=y").status_code, 200)
+        self.view_as_viewer()
+        self.assertEqual(self.check().status_code, 403)
+        self.assertNotContains(self.client.get(CHECK), "Conferir uma conta")
+
+
+WISHES = f"{PLANNING}quero-comprar/"
+
+
+class WishTests(PillarTestCase):
+    def add(self, **extra):
+        data = {"name": "Fone", "price": "200,00", "days": 7, "category_id": str(self.category.id)}
+        return self.client.post(WISHES, {"action": "add_wish", **data, **extra})
+
+    def decide(self, wish, action, **extra):
+        return self.client.post(f"{WISHES}{wish.id}/", {"action": action, **extra})
+
+    def test_wait_and_effect_on_the_budget(self):
+        self.budget(amount=150)
+        token = str(uuid.uuid4())
+        page = self.add(token=token)
+        self.assertContains(page, "Esperando até 27/12/2026")
+        self.assertContains(page, "o orçamento do mês passa R$\xa050,00")
+        self.assertContains(self.add(token=token), "já estava na lista")
+        wish = Wish.objects.get()
+        self.decide(wish, "wait", days=30)
+        wish.refresh_from_db()
+        self.assertEqual(wish.wait_until, date(2027, 1, 19))
+        Wish.objects.update(wait_until=TODAY)
+        self.assertContains(self.client.get(WISHES), "Hora de decidir")
+        self.assertContains(self.decide(wish, "wait", days=0), "Escolha de 1 a 365 dias")
+
+    def test_buying_opens_the_form_and_only_then_leaves_the_list(self):
+        self.add()
+        wish = Wish.objects.get()
+        page = self.client.get(f"/app/lancamentos/?novo=despesa&desejo={wish.id}")
+        form = page.context["form"]
+        values = {name: form[name].value() for name in form.fields}
+        self.assertEqual((values["description"], values["amount"]), ("Fone", "200,00"))
+        self.assertEqual(str(values["category_id"]), str(self.category.id))
+        data = {**values, "action": "create_tx", "wish_id": str(wish.id)}
+        data |= {"account_id": str(self.checking.id), "installments": "1"}
+        self.client.post("/app/lancamentos/", {**data, "amount": "x"})
+        wish.refresh_from_db()
+        self.assertEqual(wish.status, Wish.Status.WAITING)
+        self.assertRedirects(self.client.post("/app/lancamentos/", data), WISHES)
+        wish.refresh_from_db()
+        self.assertEqual((wish.status, wish.decided_on), (Wish.Status.BOUGHT, TODAY))
+        self.decide(wish, "drop")
+        wish.refresh_from_db()
+        self.assertEqual(wish.status, Wish.Status.BOUGHT)
+
+    def test_give_up_foreign_and_viewer(self):
+        self.add()
+        wish = Wish.objects.get()
+        foreign = Wish.objects.create(
+            family_id=self.other.id, name="Alheio", price=1, wait_until=TODAY
+        )
+        self.assertEqual(self.decide(foreign, "drop").status_code, 404)
+        page = self.client.get(f"/app/lancamentos/?desejo={foreign.id}")
+        self.assertNotContains(page, "Alheio")
+        self.assertEqual(self.client.get("/app/lancamentos/?desejo=x").status_code, 200)
+        self.assertContains(self.decide(wish, "drop"), "saiu da lista")
+        self.view_as_viewer()
+        self.assertEqual(self.add().status_code, 403)
+        self.assertEqual(self.decide(wish, "wait", days=3).status_code, 403)
+        self.assertEqual(self.client.get(f"{WISHES}{wish.id}/").status_code, 405)
+
+
+class InvestAndTipsTests(PillarTestCase):
+    def test_destination_of_what_was_left(self):
+        savings = self.account(self.family, "Poupança", "SAVINGS")
+        self.spend(date(2026, 11, 2), 900, self.salary, tx_type=Transaction.Type.INCOME)
+        self.spend(date(2026, 11, 3), 200)
+        record_transfer(
+            family_id=self.family.id,
+            from_account_id=self.checking.id,
+            to_account_id=savings.id,
+            description="Guardar",
+            amount=Decimal("300.00"),
+            competence_date=date(2026, 11, 4),
+            created_by_member_id=FamilyMember.objects.first().id,
+        )
+        last, _ = self.client.get(f"{PLANNING}investir/").context["months"]
+        self.assertEqual((last.left, last.saved, last.kept), (700, 300, 400))
+
+    def test_tips_one_at_a_time_and_per_person(self):
+        first, second = [tip for tip in TIPS if tip.page == "app_planning"]
+        page = self.client.get(PLANNING)
+        self.assertContains(page, first.text)
+        self.assertNotContains(page, second.text)
+        for tip in (first, first, second):
+            res = self.client.post(f"/app/dica/{tip.key}/", {"next": PLANNING})
+            self.assertRedirects(res, PLANNING)
+        self.assertNotContains(self.client.get(PLANNING), "Dica:")
+        self.assertEqual(DismissedTip.objects.count(), 2)
+        self.view_as_viewer()
+        self.assertContains(self.client.get(PLANNING), first.text)
+        self.assertEqual(self.client.post("/app/dica/outra/").status_code, 404)
+        res = self.client.post(f"/app/dica/{first.key}/", {"next": "https://mau.example/"})
+        self.assertRedirects(res, PLANNING)
+
+    def test_every_page_of_the_pillars_opens_for_everyone(self):
+        urls = [reverse(f"web:{url}") for _, pages in PILLARS for url, _ in pages]
+        for login in (lambda: None, self.view_as_viewer):
+            login()
+            for url in urls:
+                with self.subTest(url=url):
+                    page = self.client.get(url)
+                    self.assertContains(page, 'aria-label="Pilares do planejamento"')
+        self.client.logout()
+        for url in urls:
+            self.assertRedirects(
+                self.client.get(url), f"/app/login/?next={url}", fetch_redirect_response=False
+            )

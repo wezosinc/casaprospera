@@ -1,13 +1,19 @@
 """Páginas dos quatro pilares: planejar, controlar, analisar e investir."""
 
+from datetime import date
 from functools import partial, wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 
+from apps.accounts.services import list_cash_accounts
 from apps.catalog.models import Category, CategoryGroup
 from apps.governance.services import (
     can_write,
@@ -15,7 +21,10 @@ from apps.governance.services import (
     require_member,
     require_writer,
 )
+from apps.ledger.bank_check import get_last_checks, get_result, save_check
+from apps.ledger.models import BalanceCheck
 from apps.ledger.money import format_amount, format_brl
+from apps.ledger.services import add_months
 from apps.planning.annual import (
     get_next_due,
     get_plan,
@@ -24,17 +33,31 @@ from apps.planning.annual import (
     save_bill,
 )
 from apps.planning.cost import FIXED, NEEDED, UNMARKED, WANTED, get_cost_of_living
-from apps.planning.models import AnnualBill
+from apps.planning.models import AnnualBill, Wish
 from apps.planning.reserve import get_reserve, get_reserve_progress, save_reserve
+from apps.planning.services import get_budget_vs_actual
+from apps.planning.summary import get_month_destination, get_month_summary
+from apps.planning.wishes import add_wish, decide, wait_longer
 from apps.wealth.models import FinancialGoal
+from apps.wealth.services import get_net_worth_summary
 
-from .pillar_forms import AnnualBillForm, AnnualPaymentForm, ReserveForm
+from .pillar_forms import (
+    AnnualBillForm,
+    AnnualPaymentForm,
+    BankCheckForm,
+    ReserveForm,
+    WaitForm,
+    WishForm,
+)
+from .models import DismissedTip
+from .tips import TIP_KEYS
 from .views import (
     STALE_FORM,
     _build_form,
     _celebrate,
     _is_stale_form,
     _removal_view,
+    _requested_month,
     _save_form,
 )
 
@@ -145,7 +168,9 @@ def reserve_view(request, family, member):
 def _save_annual_bill(family, bill, data) -> str:
     today = timezone.localdate()
     is_new = bill is None
-    bill = bill or AnnualBill(family_id=family.id)
+    if is_new and AnnualBill.objects.filter(id=data["token"], family_id=family.id).exists():
+        return f"Conta anual '{data['name']}' já estava adicionada."
+    bill = bill or AnnualBill(id=data["token"], family_id=family.id)
     month = data["month"]
     # Mudar outros dados não tira do lugar uma conta que ainda está atrasada.
     if is_new or month != bill.next_due.month:
@@ -303,3 +328,227 @@ def delete_annual_bill_view(request, bill_id):
         },
         remove=remove,
     )
+
+
+@family_page
+def month_summary_view(request, family, member):
+    """O que entrou, saiu e sobrou; sem escolha, abre o último mês completo."""
+    today = timezone.localdate()
+    this_month = today.replace(day=1)
+    month = add_months(this_month, -1)
+    if request.GET.get("mes"):
+        month = min(_requested_month(request, today), this_month)
+    summary = get_month_summary(family.id, month, today)
+    names = dict(
+        Category.objects.filter(group__family_id=family.id).values_list("id", "name")
+    )
+
+    def name(category_id):
+        return names.get(category_id, "Categoria removida")
+
+    return render(
+        request,
+        "web/resumo_do_mes.html",
+        {
+            "family": family,
+            "summary": summary,
+            "changes": [{"name": name(c.category_id), "change": c} for c in summary.changes],
+            "exceeded": [
+                {"name": name(i.category_id), "item": i, "amount": -i.remaining_amount}
+                for i in summary.exceeded
+            ],
+            "previous_month": add_months(month, -1),
+            "next_month": add_months(month, 1) if month < this_month else None,
+        },
+    )
+
+
+@family_page
+def bank_check_view(request, family, member):
+    """Compara o saldo real de uma conta com o do sistema."""
+    today = timezone.localdate()
+    accounts = list_cash_accounts(family.id).order_by("name")
+    stale = request.method == "POST" and _is_stale_form(request, family)
+    chosen = request.GET.get("conta", "")
+    form = _build_form(
+        request,
+        BankCheckForm,
+        "check_balance",
+        stale=stale,
+        accounts=accounts,
+        initial={"account_id": chosen, "date": today},
+    )
+
+    def save(data):
+        save_check(
+            family_id=family.id,
+            account_id=data["account_id"],
+            day=data["date"],
+            bank_balance=data["bank_balance"],
+            member_id=member.id,
+            today=today,
+        )
+        return "Conferência guardada."
+
+    error = None
+    if request.method == "POST":
+        error = _submit(request, family, form, save, stale=stale)
+        if error is None:
+            check_url = reverse("web:app_bank_check")
+            data = form.cleaned_data
+            return redirect(f"{check_url}?conta={data['account_id']}&data={data['date']}")
+    checks = get_last_checks(family.id)
+    rows = [{"account": account, "check": checks.get(account.id)} for account in accounts]
+    return render(
+        request,
+        "web/conferir_banco.html",
+        {
+            "family": family,
+            "can_write": can_write(member),
+            "form": form,
+            "error": error,
+            "rows": rows,
+            "result": _get_requested_check(request, family, rows),
+        },
+    )
+
+
+def _get_requested_check(request, family, rows):
+    """Resultado da conta e do dia pedidos no endereço; sem o dia, o mais recente."""
+    for row in rows:
+        if str(row["account"].id) != request.GET.get("conta"):
+            continue
+        day = parse_date_or_none(request.GET.get("data"))
+        check = row["check"]
+        if day:
+            check = BalanceCheck.objects.filter(
+                family_id=family.id, account_id=row["account"].id, date=day
+            ).first()
+        return get_result(check) if check else None
+    return None
+
+
+def parse_date_or_none(raw) -> date | None:
+    try:
+        return date.fromisoformat(raw or "")
+    except ValueError:
+        return None
+
+
+@family_page
+def wishes_view(request, family, member):
+    """Lista do que a família quer comprar, com o tempo de espera de cada item."""
+    today = timezone.localdate()
+    stale = request.method == "POST" and _is_stale_form(request, family)
+    form = _build_form(
+        request,
+        WishForm,
+        "add_wish",
+        stale=stale,
+        categories=_expense_categories(family),
+    )
+
+    def save(data):
+        created = add_wish(
+            wish_id=data.pop("token"), family_id=family.id, today=today, **data
+        )
+        return f"'{data['name']}' {'entrou' if created else 'já estava'} na lista."
+
+    error = None
+    if request.method == "POST":
+        error = _submit(request, family, form, save, stale=stale)
+        if error is None:
+            return redirect("web:app_wishes")
+    budgets = {
+        item.category_id: item
+        for item in get_budget_vs_actual(family_id=family.id, reference_month=today)
+    }
+    names = dict(
+        Category.objects.filter(group__family_id=family.id).values_list("id", "name")
+    )
+    wishes = Wish.objects.filter(family_id=family.id)
+    waiting = []
+    for wish in wishes.filter(status=Wish.Status.WAITING).order_by("wait_until", "created_at"):
+        budget = budgets.get(wish.category_id)
+        after = budget.remaining_amount - wish.price if budget else None
+        waiting.append(
+            {
+                "wish": wish,
+                "is_ready": wish.wait_until <= today,
+                "category": names.get(wish.category_id, ""),
+                "budget": budget,
+                "after": after,
+                "over": -after if after is not None and after < 0 else None,
+            }
+        )
+    return render(
+        request,
+        "web/quero_comprar.html",
+        {
+            "family": family,
+            "can_write": can_write(member),
+            "form": form,
+            "error": error,
+            "waiting": waiting,
+            "decided": wishes.exclude(status=Wish.Status.WAITING).order_by(
+                "-decided_on", "-created_at"
+            )[:5],
+        },
+    )
+
+
+@require_POST
+@family_page
+def decide_wish_view(request, family, member, wish_id):
+    """Espera mais alguns dias ou desiste. Comprar abre o formulário de lançamento."""
+    require_writer(request.user, family.id)
+    if _is_stale_form(request, family):
+        messages.error(request, STALE_FORM)
+        return redirect("web:app_wishes")
+    wish = get_object_or_404(Wish, id=wish_id, family_id=family.id)
+    today = timezone.localdate()
+    if request.POST.get("action") == "wait":
+        form = WaitForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, " ".join(form.errors["days"]))
+        elif wait_longer(
+            family_id=family.id, wish_id=wish.id, days=form.cleaned_data["days"], today=today
+        ):
+            messages.success(request, f"'{wish.name}' continua na lista por mais um tempo.")
+    elif request.POST.get("action") == "drop" and decide(
+        family_id=family.id, wish_id=wish.id, status=Wish.Status.DROPPED, today=today
+    ):
+        messages.success(request, f"'{wish.name}' saiu da lista.")
+    return redirect("web:app_wishes")
+
+
+@family_page
+def invest_view(request, family, member):
+    """Patrimônio e destino do que sobrou. O cadastro de bens e dívidas virá depois."""
+    this_month = timezone.localdate().replace(day=1)
+    months = [add_months(this_month, -1), this_month]
+    return render(
+        request,
+        "web/investir.html",
+        {
+            "family": family,
+            "net_worth": get_net_worth_summary(family_id=family.id),
+            "months": [get_month_destination(family.id, m) for m in months],
+            "this_month": this_month,
+        },
+    )
+
+
+@require_POST
+@login_required(login_url="/app/login/")
+def dismiss_tip_view(request, key):
+    """A pessoa não vê mais esta dica, em nenhuma família."""
+    if key not in TIP_KEYS:
+        raise Http404("Dica não encontrada.")
+    DismissedTip.objects.get_or_create(user=request.user, key=key)
+    target = request.POST.get("next") or ""
+    if url_has_allowed_host_and_scheme(
+        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return redirect(target)
+    return redirect("web:app_planning")

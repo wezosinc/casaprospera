@@ -36,8 +36,9 @@
       {% csrf_token %}
       <input type="hidden" name="family_id" value="{{ family.id }}" />
       <input type="hidden" name="action" value="create_bill" />
+      {{ form.token }}
       <div class="c-grid-2">
-        {% for field in form %}
+        {% for field in form.visible_fields %}
           {% include "web/_field.html" %}
         {% endfor %}
       </div>

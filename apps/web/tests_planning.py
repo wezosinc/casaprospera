@@ -244,7 +244,7 @@ class PlanningAccessTests(PlanningTestCase):
         self.client.force_login(viewer)
         page = self.client.get(DECEMBER)
         self.assertContains(page, "Viagem")
-        main = page.text.split("<main", 1)[1]
+        main = page.text.split("<main", 1)[1].split("</aside>", 1)[-1]
         for text in ("<form", "Alterar", "Remover", "Excluir"):
             self.assertNotIn(text, main)
         self.assertEqual(self.set_budget("1,00").status_code, 403)

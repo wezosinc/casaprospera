@@ -53,6 +53,7 @@ from apps.governance.services import (
     require_writer,
     select_family,
 )
+from apps.ledger.bank_check import get_last_checks
 from apps.ledger.models import CreditCardStatement, Transaction
 from apps.ledger.money import format_amount, format_brl, to_cents
 from apps.ledger.services import (
@@ -72,8 +73,9 @@ from apps.ledger.services import (
     sum_by_type,
     update_transaction,
 )
-from apps.planning.models import Budget
+from apps.planning.models import Budget, Wish
 from apps.planning.reserve import list_goals
+from apps.planning.wishes import decide
 from apps.planning.services import (
     can_copy_budgets,
     copy_previous_budgets,
@@ -952,6 +954,7 @@ def accounts_view(request):
             "unconfigured_cards": unconfigured_cards,
             "statements": statements,
             "payment_accounts": payment_accounts,
+            "last_checks": get_last_checks(family.id),
             "error": error,
             "can_write": can_write(member),
         },
@@ -1148,6 +1151,28 @@ def _requested_type(request, accounts) -> dict:
     return {}
 
 
+def _requested_wish(request, family) -> Wish | None:
+    """Item da lista "quero comprar" que a pessoa decidiu comprar agora."""
+    raw_id = request.POST.get("wish_id") or request.GET.get("desejo")
+    try:
+        return Wish.objects.filter(
+            id=raw_id, family_id=family.id, status=Wish.Status.WAITING
+        ).first()
+    except ValidationError:
+        return None
+
+
+def _wish_values(wish) -> dict:
+    if wish is None:
+        return {}
+    return {
+        "tx_type": Transaction.Type.EXPENSE,
+        "description": wish.name,
+        "amount": format_amount(wish.price),
+        "category_id": wish.category_id,
+    }
+
+
 @login_required(login_url="/app/login/")
 def transactions_view(request):
     """CRUD de Lançamentos (Receitas e Despesas) no /app/."""
@@ -1161,6 +1186,7 @@ def transactions_view(request):
     categories = _active_categories(family)
 
     stale = request.method == "POST" and _is_stale_form(request, family)
+    wish = _requested_wish(request, family)
     form = _build_form(
         request,
         TransactionForm,
@@ -1172,6 +1198,7 @@ def transactions_view(request):
             "competence_date": today,
             **_pop_last_choices(request, family),
             **_requested_type(request, accounts),
+            **_wish_values(wish),
         },
     )
     error = STALE_FORM if stale else None
@@ -1180,6 +1207,14 @@ def transactions_view(request):
         if form.is_bound:
             is_first = not _has_transactions(family)
             if _save_form(request, form, partial(_create_transaction, family, member)):
+                if wish:
+                    decide(
+                        family_id=family.id,
+                        wish_id=wish.id,
+                        status=Wish.Status.BOUGHT,
+                        today=today,
+                    )
+                    return redirect("web:app_wishes")
                 if is_first:
                     return redirect("web:app_dashboard")
                 # Facilita lançar vários itens em seguida.
@@ -1241,6 +1276,7 @@ def transactions_view(request):
         {
             "family": family,
             "form": form,
+            "wish": wish,
             "accounts": accounts,
             "categories": categories,
             "transactions": recent,

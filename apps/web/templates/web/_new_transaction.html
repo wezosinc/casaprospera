@@ -6,6 +6,8 @@
       {% csrf_token %}
       <input type="hidden" name="family_id" value="{{ family.id }}" />
       <input type="hidden" name="action" value="create_tx" />
+      {% if wish %}<input type="hidden" name="wish_id" value="{{ wish.id }}" />
+      <p class="c-note">Compra de <strong>{{ wish.name }}</strong>, da sua lista. Confira a conta e a data; o item só sai da lista quando você registrar.</p>{% endif %}
       <div class="c-grid-2">
         {% for field in form %}
           {% include "web/_field.html" %}

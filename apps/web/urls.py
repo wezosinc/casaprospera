@@ -8,11 +8,17 @@ from .demo import enter_demo_view
 from .import_views import import_detail_view, import_view, undo_import_view
 from .pillar_views import (
     annual_bills_view,
+    bank_check_view,
     cost_of_living_view,
+    decide_wish_view,
     delete_annual_bill_view,
+    dismiss_tip_view,
     edit_annual_bill_view,
+    invest_view,
+    month_summary_view,
     pay_annual_bill_view,
     reserve_view,
+    wishes_view,
 )
 from .views import (
     ResetConfirmView,
@@ -83,6 +89,16 @@ urlpatterns = [
     path(
         "app/planejamento/custo-de-vida/", cost_of_living_view, name="app_cost_of_living"
     ),
+    path("app/planejamento/resumo/", month_summary_view, name="app_summary"),
+    path("app/planejamento/conferir/", bank_check_view, name="app_bank_check"),
+    path("app/planejamento/quero-comprar/", wishes_view, name="app_wishes"),
+    path(
+        "app/planejamento/quero-comprar/<uuid:wish_id>/",
+        decide_wish_view,
+        name="app_decide_wish",
+    ),
+    path("app/planejamento/investir/", invest_view, name="app_invest"),
+    path("app/dica/<slug:key>/", dismiss_tip_view, name="app_dismiss_tip"),
     path("app/planejamento/reserva/", reserve_view, name="app_reserve"),
     path(
         "app/planejamento/contas-anuais/", annual_bills_view, name="app_annual_bills"

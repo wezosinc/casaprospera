@@ -1,0 +1,95 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Conferir com o banco{% endblock %}
+
+{% block page %}
+  {% if result %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">{{ result.account.name }} em {{ result.check.date|date:"d/m/Y" }}</h2>
+    {% if not result.difference %}
+      <p class="c-big text-pos">Tudo certo</p>
+    {% else %}
+      <p class="c-big">{% if result.difference > 0 %}{{ result.difference|brl }} <span>a mais no banco</span>{% else %}{{ result.difference|abs_brl }} <span>a menos no banco</span>{% endif %}</p>
+    {% endif %}
+    <ul class="c-list">
+      <li><span>Saldo no banco</span><strong>{{ result.check.bank_balance|brl }}</strong></li>
+      <li><span>Saldo no sistema nesse dia</span><strong>{{ result.system_balance|brl }}</strong></li>
+    </ul>
+    {% if result.difference %}
+      <p class="c-note">{% if result.difference > 0 %}Pode faltar lançar uma receita, ou uma despesa pode estar repetida.{% else %}Pode faltar lançar uma despesa, ou uma receita pode estar repetida.{% endif %} O sistema não muda nada sozinho. Corrija o lançamento e volte aqui: a diferença é calculada de novo.</p>
+      {% if can_write %}<div class="c-links">
+        <a href="{% url 'web:app_transactions' %}?novo={% if result.difference > 0 %}receita{% else %}despesa{% endif %}#novo" class="c-button is-secondary is-inline">Lançar o que falta</a>
+        <a href="{% url 'web:app_transactions' %}?conta={{ result.account.id }}" class="c-button is-secondary is-inline">Ver lançamentos da conta</a>
+      </div>{% endif %}
+    {% endif %}
+  </section>
+  {% if result.difference %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Onde procurar</h2>
+    {% if result.same_amount %}
+      <h3>Com o mesmo valor da diferença</h3>
+      <ul class="c-list">
+        {% for entry in result.same_amount %}
+          <li><span>{{ entry.day|date:"d/m/Y" }} · {{ entry.transaction.description }}</span><strong>{{ entry.amount|brl }}</strong></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if result.pending %}
+      <h3>Ainda pendentes, com data até esse dia</h3>
+      <ul class="c-list">
+        {% for entry in result.pending %}
+          <li><span>{{ entry.day|date:"d/m/Y" }} · {{ entry.transaction.description }}</span><strong>{{ entry.amount|brl }}</strong></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if result.after %}
+      <h3>Pagos depois desse dia: não entram no saldo acima</h3>
+      <ul class="c-list">
+        {% for entry in result.after %}
+          <li><span>{{ entry.day|date:"d/m/Y" }} · {{ entry.transaction.description }}</span><strong>{{ entry.amount|brl }}</strong></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if result.recent %}
+      <h3>Lançamentos desde {{ result.recent_since|date:"d/m/Y" }}</h3>
+      <ul class="c-list">
+        {% for entry in result.recent %}
+          <li><span>{{ entry.day|date:"d/m/Y" }} · {{ entry.transaction.description }}</span><strong>{{ entry.amount|brl }}</strong></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if not result.recent and not result.pending and not result.after and not result.same_amount %}<p class="text-muted">Não há lançamentos nesse período. Confira também o saldo inicial da conta.</p>{% endif %}
+  </section>
+  {% endif %}
+  {% endif %}
+
+  {% if can_write and rows %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Conferir uma conta</h2>
+    <p class="c-note">Abra o aplicativo do banco e digite aqui o saldo que aparece lá.</p>
+    <form method="post" class="c-form" action="{% url 'web:app_bank_check' %}">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="check_balance" />
+      <div class="c-grid-2">
+        {% for field in form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <button type="submit" class="c-button is-block is-gradient">Conferir</button>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Últimas conferências</h2>
+    <ul class="c-list">
+      {% for row in rows %}
+        <li><span>{{ row.account.name }}</span>{% if row.check %}<a href="?conta={{ row.account.id }}" class="c-clear-link" aria-label="Ver a conferência de {{ row.account.name }}">{{ row.check.date|date:"d/m/Y" }}</a>{% else %}<span class="text-muted">Nunca conferida</span>{% endif %}</li>
+      {% empty %}
+        <li class="text-muted">Nenhuma conta para conferir. Cartões são conferidos na importação da fatura.</li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endblock %}

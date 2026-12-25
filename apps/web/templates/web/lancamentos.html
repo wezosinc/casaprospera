@@ -15,6 +15,7 @@
 
 <main class="l-dashboard-main">
   {% include "web/_messages.html" %}
+  {% if not wish %}{% include "web/_tip.html" %}{% endif %}
   {% if error %}
     <div class="c-alert" role="alert">{{ error }}</div>
   {% endif %}

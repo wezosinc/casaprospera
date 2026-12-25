@@ -60,3 +60,29 @@ class AnnualBillPayment(models.Model):
     class Meta:
         verbose_name = "Pagamento de conta anual"
         verbose_name_plural = "Pagamentos de contas anuais"
+
+
+class Wish(models.Model):
+    """Algo que a família quer comprar, com um tempo de espera antes de decidir."""
+
+    class Status(models.TextChoices):
+        WAITING = "WAITING", "Esperando"
+        BOUGHT = "BOUGHT", "Comprado"
+        DROPPED = "DROPPED", "Desistiu"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    family_id = models.UUIDField(db_index=True)
+    name = models.CharField(max_length=120)
+    price = models.DecimalField(max_digits=15, decimal_places=2)
+    category_id = models.UUIDField(null=True, blank=True)
+    wait_until = models.DateField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.WAITING)
+    decided_on = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Quero comprar"
+        verbose_name_plural = "Quero comprar"
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.price})"

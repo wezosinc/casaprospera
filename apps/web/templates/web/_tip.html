@@ -1,0 +1,12 @@
+{% if tip %}
+<aside class="c-tip" aria-label="Dica">
+  <p><strong>Dica:</strong> {{ tip.text }}</p>
+  {% if not is_demo %}
+  <form method="post" action="{% url 'web:app_dismiss_tip' tip.key %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+    <button type="submit" class="c-button is-secondary is-inline">Entendi</button>
+  </form>
+  {% endif %}
+</aside>
+{% endif %}

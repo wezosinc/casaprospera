@@ -139,6 +139,7 @@ TEMPLATES = [
                 "apps.web.context_processors.app_version",
                 "apps.web.context_processors.demo",
                 "apps.web.context_processors.family_menu",
+                "apps.web.context_processors.tip",
             ],
         },
     },

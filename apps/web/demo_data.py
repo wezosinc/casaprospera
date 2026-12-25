@@ -13,6 +13,7 @@ from apps.accounts.services import configure_credit_card
 from apps.catalog.models import Category
 from apps.governance.models import FamilyMember
 from apps.governance.services import create_family
+from apps.ledger.bank_check import save_check
 from apps.ledger.models import Transaction
 from apps.ledger.services import (
     SplitInput,
@@ -24,7 +25,7 @@ from apps.ledger.services import (
     record_transfer,
 )
 from apps.planning.annual import save_bill
-from apps.planning.models import AnnualBill
+from apps.planning.models import AnnualBill, Wish
 from apps.planning.services import upsert_budget
 from apps.wealth.models import FinancialGoal
 from apps.wealth.services import save_goal
@@ -77,6 +78,11 @@ ANNUAL_BILLS = (
     ("IPVA", 1680, 900, "Impostos e taxas", 2),
     ("Seguro do carro", 2100, 0, "Outras despesas", 7),
 )
+# (nome, preço, categoria, dias até decidir)
+WISHES = (
+    ("Fone de ouvido", 189, "Outras despesas", 0),
+    ("Jantar de aniversário", 160, "Restaurantes e delivery", 6),
+)
 
 
 def _money(value) -> Decimal:
@@ -97,6 +103,7 @@ class _DemoFamily:
         ]
         # Sempre os mesmos valores.
         self.random = random.Random(27)
+        self.saved_months = sum(m.replace(day=15) <= today for m in self.months)
 
     def fill(self) -> None:
         self._create_people()
@@ -262,6 +269,22 @@ class _DemoFamily:
                     next_due=add_months(self.today.replace(day=1), months),
                 )
             )
+        for name, price, category, days in WISHES:
+            Wish.objects.create(
+                family_id=self.family_id,
+                name=name,
+                price=_money(price),
+                category_id=self.categories[category],
+                wait_until=self.today + timedelta(days=days),
+            )
+        save_check(
+            family_id=self.family_id,
+            account_id=self.savings.id,
+            day=self.today,
+            bank_balance=_money(8000 + 1000 * self.saved_months),
+            member_id=self.member_id,
+            today=self.today,
+        )
 
 
 # (dias atrás, descrição, valor), com os sinais de cada tipo de arquivo.

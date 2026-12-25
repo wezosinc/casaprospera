@@ -1,4 +1,4 @@
-"""Telas do quadro do dia a dia."""
+"""Telas da Zona de combate."""
 
 from datetime import timedelta
 from functools import partial
@@ -75,14 +75,14 @@ def _is_stale(request, family) -> bool:
 def _save_item(request, member, item, data) -> str:
     is_new = item is None
     if is_new and visible_items(request.user, member.family_id).filter(id=data["token"]).exists():
-        return f"'{data['name']}' já estava no quadro."
+        return f"'{data['name']}' já estava na Zona de combate."
     item = item or DailyItem(id=data["token"])
     for name in ITEM_FIELDS:
         setattr(item, name, data[name])
     save_item(item, shared=data["scope"] == "family", user=request.user, member=member)
     if is_new:
         DailyInvestment.objects.create(item=item, name=data["investment"])
-    return f"'{item.name}' {'está no quadro' if is_new else 'alterado'}."
+    return f"'{item.name}' {'está na Zona de combate' if is_new else 'alterado'}."
 
 
 @family_page
@@ -104,7 +104,7 @@ def daily_view(request, family, member):
     )
     return render(
         request,
-        "web/dia_a_dia.html",
+        "web/zona_de_combate.html",
         {
             "family": family,
             "form": form,
@@ -143,7 +143,7 @@ def _update_value(request, family, view, form, entry):
         messages.info(request, "Houve outro lançamento. Confira a diferença de novo.")
     return render(
         request,
-        "web/dia_a_dia_valor.html",
+        "web/zona_de_combate_valor.html",
         {
             "family": family,
             "item": view.item,
@@ -180,7 +180,7 @@ def daily_item_view(request, family, member, item_id):
             error = STALE_FORM
         elif action == "undo_purchase":
             undo_purchase(view.item.id)
-            messages.success(request, f"'{view.item.name}' voltou para o quadro.")
+            messages.success(request, f"'{view.item.name}' voltou para a Zona de combate.")
             return redirect(_item_url(view.item))
         elif form is None:
             return redirect(_item_url(view.item))
@@ -217,7 +217,7 @@ def daily_item_view(request, family, member, item_id):
         ).first()
     return render(
         request,
-        "web/dia_a_dia_item.html",
+        "web/zona_de_combate_item.html",
         {
             "family": family,
             "view": view,
@@ -426,10 +426,10 @@ def delete_daily_view(request, family, member, item_id):
         back_url=_item_url(view.item),
         done_url=reverse("web:app_daily"),
         text=f"'{view.item.name}' excluído.",
-        title="Excluir do quadro",
+        title="Excluir da Zona de combate",
         details=[("Item", view.item.name), ("Lançamentos", len(view.entries))],
-        consequence="Os investimentos e lançamentos dele neste quadro são apagados de vez.",
-        submit_label="Excluir do quadro",
+        consequence="Os investimentos e lançamentos dele na Zona de combate são apagados de vez.",
+        submit_label="Excluir da Zona de combate",
     )
 
 
@@ -446,7 +446,7 @@ def delete_daily_investment_view(request, family, member, item_id, investment_id
         text=f"'{investment.name}' excluído.",
         title="Excluir investimento",
         details=[("Nome", investment.name), ("Lançamentos", investment.entries.count())],
-        consequence="Os lançamentos dele neste quadro são apagados de vez."
+        consequence="Os lançamentos dele na Zona de combate são apagados de vez."
         if not investment.asset_id
         else "Só a ligação sai daqui. O investimento da família continua cadastrado.",
         submit_label="Excluir investimento",

@@ -1,4 +1,4 @@
-"""Quadro do dia a dia: o que se quer comprar e o investimento acompanhado à mão.
+"""Zona de combate: o que se quer comprar e o investimento acompanhado à mão.
 
 Módulo à parte: nada aqui é usado por outro módulo, a não ser por `links.py`.
 """
@@ -52,8 +52,8 @@ class DailyItem(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "Item do dia a dia"
-        verbose_name_plural = "Itens do dia a dia"
+        verbose_name = "Item da Zona de combate"
+        verbose_name_plural = "Itens da Zona de combate"
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(family_id__isnull=True, owner__isnull=False)
@@ -88,8 +88,8 @@ class DailyInvestment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "Investimento do dia a dia"
-        verbose_name_plural = "Investimentos do dia a dia"
+        verbose_name = "Investimento da Zona de combate"
+        verbose_name_plural = "Investimentos da Zona de combate"
         ordering = ("created_at", "id")
         constraints = [
             models.UniqueConstraint(
@@ -140,8 +140,8 @@ class DailyEntry(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "Lançamento do dia a dia"
-        verbose_name_plural = "Lançamentos do dia a dia"
+        verbose_name = "Lançamento da Zona de combate"
+        verbose_name_plural = "Lançamentos da Zona de combate"
 
     def __str__(self) -> str:
         return f"Lançamento {self.id}"

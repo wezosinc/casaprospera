@@ -113,7 +113,7 @@ PILLARS = (
         "Sonhos",
         (
             ("app_dreams", "Mapa dos sonhos"),
-            ("app_daily", "Quadro do dia a dia"),
+            ("app_daily", "Zona de combate"),
             ("app_lifeline", "Linha da vida"),
             ("app_dream_moment", "Meu momento"),
             ("app_dream_panel", "Painel"),

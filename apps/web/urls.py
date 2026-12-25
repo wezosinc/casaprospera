@@ -88,7 +88,7 @@ from .views import (
 
 app_name = "web"
 
-DAILY = "app/sonhos/dia-a-dia/"
+DAILY = "app/sonhos/zona-de-combate/"
 daily_urls = [
     path(DAILY, daily_view, name="app_daily"),
     path(f"{DAILY}<uuid:item_id>/", daily_item_view, name="app_daily_item"),

@@ -1,6 +1,6 @@
-"""O que o resto do sistema lê do quadro do dia a dia: só estas duas funções.
+"""O que o resto do sistema lê da Zona de combate: só estas duas funções.
 
-Tirar o quadro é tirar as chamadas a elas (patrimônio e linha da vida).
+Tirar a tela é tirar as chamadas a elas (patrimônio e linha da vida).
 """
 
 from collections.abc import Iterable

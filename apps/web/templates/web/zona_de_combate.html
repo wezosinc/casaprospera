@@ -1,11 +1,11 @@
 {% extends "web/pilar_base.html" %}
 {% load money %}
 
-{% block page_title %}Quadro do dia a dia{% endblock %}
+{% block page_title %}Zona de combate{% endblock %}
 
 {% block page %}
   <section>
-    <h2 class="c-dream-title">Quadro do dia a dia</h2>
+    <h2 class="c-dream-title">Zona de combate</h2>
     <p class="c-note">Para acompanhar à mão o investimento que vai pagar uma compra.</p>
     {% if views %}
     <ul class="c-dreams">
@@ -24,12 +24,12 @@
       </li>
       {% endwith %}{% endfor %}
     </ul>
-    {% else %}<p class="c-panel">Nada no quadro ainda. Coloque algo que você quer comprar e vá lançando o que acontece no investimento.</p>{% endif %}
+    {% else %}<p class="c-panel">Nada por aqui ainda. Coloque algo que você quer comprar e vá lançando o que acontece no investimento.</p>{% endif %}
   </section>
 
   <section class="c-panel" id="novo">
-    <h2 class="c-panel__title">Colocar no quadro</h2>
-    {% include "web/_dream_form.html" with action="create_item" submit_label="Colocar no quadro" %}
+    <h2 class="c-panel__title">Colocar na Zona de combate</h2>
+    {% include "web/_dream_form.html" with action="create_item" submit_label="Colocar na Zona de combate" %}
     <p class="c-note">Os lançamentos são só um acompanhamento: nenhuma conta é movimentada. O que a família vê também soma no patrimônio dela.</p>
   </section>
 

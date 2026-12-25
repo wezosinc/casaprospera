@@ -76,7 +76,7 @@ Referências: [Contabilizei](https://www.contabilizei.com.br/contabilidade-onlin
 
 **Painel.** Dois números por área, só com o que é da família, cada um com a explicação de como é calculado.
 
-## Quadro do dia a dia
+## Zona de combate
 
 Para acompanhar, com lançamentos feitos à mão, o investimento que vai pagar uma compra pequena. Só soma o que foi lançado: não prevê, não busca preços e não movimenta contas. É um módulo à parte (`apps/daily`), com tabelas próprias; o resto do sistema só lê dele o que está em `apps/daily/links.py`.
 

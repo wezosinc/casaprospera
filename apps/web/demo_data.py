@@ -141,7 +141,7 @@ DREAMS = (
     ),
 )
 # (sonho realizado, área, cor, dias atrás)
-# Quadro do dia a dia, tudo inventado: item, preço, desenho, cor, só da Ana?, dias até a
+# Zona de combate, tudo inventado: item, preço, desenho, cor, só da Ana?, dias até a
 # data, investimentos (nome, onde, lançamentos: dias atrás, tipo, valor, anotação).
 DAILY = (
     (

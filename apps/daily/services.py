@@ -1,4 +1,4 @@
-"""Contas e regras do quadro do dia a dia.
+"""Contas e regras da Zona de combate.
 
 Só soma o que a pessoa lançou: não prevê, não recomenda e não movimenta contas.
 """
@@ -375,7 +375,7 @@ def buy_item(
 
 @transaction.atomic
 def undo_purchase(item_id: UUID) -> None:
-    """Volta para o quadro, sem as retiradas que a compra lançou."""
+    """Volta para a lista, sem as retiradas que a compra lançou."""
     item = DailyItem.objects.select_for_update().get(id=item_id)
     DailyEntry.objects.filter(investment__item=item, is_purchase=True).delete()
     item.bought_on = item.used_amount = item.transaction_id = None

@@ -12,7 +12,7 @@ from apps.wealth.services import get_net_worth_summary
 
 from .tests_pillars import TODAY, PillarTestCase
 
-DAILY = "/app/sonhos/dia-a-dia/"
+DAILY = "/app/sonhos/zona-de-combate/"
 LINE = "/app/sonhos/linha-da-vida/"
 D = Decimal
 

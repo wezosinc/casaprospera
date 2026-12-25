@@ -48,8 +48,8 @@ class Migration(migrations.Migration):
                 ("created_at", models.DateTimeField(auto_now_add=True)),
             ],
             options={
-                "verbose_name": "Investimento do dia a dia",
-                "verbose_name_plural": "Investimentos do dia a dia",
+                "verbose_name": "Investimento da Zona de combate",
+                "verbose_name_plural": "Investimentos da Zona de combate",
                 "ordering": ("created_at", "id"),
             },
         ),
@@ -103,8 +103,8 @@ class Migration(migrations.Migration):
                 ),
             ],
             options={
-                "verbose_name": "Lançamento do dia a dia",
-                "verbose_name_plural": "Lançamentos do dia a dia",
+                "verbose_name": "Lançamento da Zona de combate",
+                "verbose_name_plural": "Lançamentos da Zona de combate",
             },
         ),
         migrations.CreateModel(
@@ -173,8 +173,8 @@ class Migration(migrations.Migration):
                 ),
             ],
             options={
-                "verbose_name": "Item do dia a dia",
-                "verbose_name_plural": "Itens do dia a dia",
+                "verbose_name": "Item da Zona de combate",
+                "verbose_name_plural": "Itens da Zona de combate",
             },
         ),
         migrations.AddField(

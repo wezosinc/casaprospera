@@ -1,4 +1,4 @@
-"""Formulários do quadro do dia a dia."""
+"""Formulários da Zona de combate."""
 
 from uuid import UUID
 

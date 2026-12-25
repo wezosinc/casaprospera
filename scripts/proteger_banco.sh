@@ -14,7 +14,12 @@ APP_USER="casaprospera_app"
 OLD_ENV="$ENV_FILE.antes-da-troca"
 changed=0
 
-say() { printf '%s\n' "$*"; }
+# Com a janela fechada, a mensagem se perde, mas o trabalho continua.
+say() { printf '%s\n' "$*" || true; }
+
+# Fora do grupo do terminal, um Ctrl-C não corta um comando do Docker pela metade.
+docker() { setsid -w docker "$@"; }
+
 stop() {
   say "PAROU: $1 Nada foi alterado." >&2
   exit 1
@@ -102,10 +107,14 @@ is_healthy() {
   return 1
 }
 
-wait_database() {
-  for _ in $(seq 1 30); do
-    [[ "$(sql <<< 'SELECT 1;')" == 1 ]] && return 0
-    sleep 1
+# O banco pode estar parado ou desligando no meio da troca: responder uma vez não
+# garante que continue no ar. A volta é uma transação só e pode ser repetida.
+restore_with_patience() {
+  for _ in $(seq 1 45); do
+    # Se o container foi removido pela metade, só o compose consegue recriá-lo.
+    docker start "$DB" > /dev/null 2>&1 || start_containers
+    restore_database && return 0
+    sleep 2
   done
   return 1
 }
@@ -125,15 +134,11 @@ print(*k.fetchone())"
 go_back() {
   local code=$?
   trap - EXIT
-  trap '' INT TERM HUP
   [[ "$changed" == 1 ]] || exit "$code"
   set +e
   say "Algo falhou. Voltando ao estado anterior..."
-  # O container do banco pode ter ficado parado no meio da troca.
-  docker start "$DB" > /dev/null 2>&1
-  wait_database
-  restore_database || say "ATENÇÃO: não consegui devolver as senhas dentro do banco."
   cp -p "$OLD_ENV" "$ENV_FILE" || say "ATENÇÃO: não consegui devolver o arquivo de ambiente."
+  restore_with_patience || say "ATENÇÃO: não consegui devolver as senhas dentro do banco."
   start_containers
   if is_healthy; then
     rm -f "$OLD_ENV" "$ENV_FILE.novo"
@@ -146,7 +151,8 @@ go_back() {
 }
 
 # 1. Conferências, sem alterar nada
-command -v docker > /dev/null || stop "o Docker não foi encontrado."
+type -P docker > /dev/null || stop "o Docker não foi encontrado."
+type -P setsid > /dev/null || stop "o programa setsid não foi encontrado."
 [[ -f "$ENV_FILE" ]] || stop "não achei o arquivo de ambiente."
 [[ ! -e "$OLD_ENV" ]] || stop "há uma troca anterior não terminada ($OLD_ENV)."
 for container in "$DB" "$WEB"; do
@@ -180,9 +186,14 @@ app_password="$(new_password)"
 admin_password="$(new_password)"
 [[ ${#app_password} == 64 && ${#admin_password} == 64 ]] || stop "não consegui gerar as senhas."
 
-cp -p "$ENV_FILE" "$OLD_ENV"
+# Daqui até o fim, Ctrl-C ou a queda da conexão não interrompem a troca.
+trap '' INT TERM HUP PIPE
+say "Trocando as senhas. Aguarde: a partir daqui a troca não pode ser interrompida."
+cp -p "$ENV_FILE" "$OLD_ENV" || {
+  rm -f "$OLD_ENV"
+  stop "não consegui guardar o arquivo de ambiente."
+}
 trap go_back EXIT
-trap 'exit 130' INT TERM HUP
 changed=1
 {
   grep -Ev '^[[:space:]]*(export[[:space:]]+)?(POSTGRES_PASSWORD|APP_DB_USER|APP_DB_PASSWORD)=' \
@@ -200,7 +211,7 @@ has_least_privilege
 
 # 4. Pronto
 changed=0
-trap - EXIT INT TERM HUP
+trap - EXIT
 rm -f "$OLD_ENV"
 say "PRONTO: o sistema está funcionando, com senhas novas e um usuário sem poderes de administrador."
 say "As senhas estão só em $ENV_FILE"

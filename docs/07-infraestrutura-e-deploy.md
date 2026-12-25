@@ -71,7 +71,7 @@ O repositório é público. Por isso, nenhuma proteção pode depender de o cód
 bash "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' wefinanceiro-web)/scripts/proteger_banco.sh"
 ```
 
-O script copia o banco, cria o usuário `casaprospera_app`, troca também a senha do administrador, grava as duas em `.env.homolog.casaprospera` e reinicia o sistema. Se algo falhar, volta sozinho ao estado anterior. Pode ser repetido para trocar as senhas. Sem ele, o sistema continua funcionando com o administrador, como antes. O administrador fica para manutenção e para as cópias, só de dentro do container do banco.
+O script copia o banco, cria o usuário `casaprospera_app`, troca também a senha do administrador, grava as duas em `.env.homolog.casaprospera` e reinicia o sistema. O site fica cerca de 10 segundos fora do ar. Depois da confirmação e da cópia, Ctrl-C ou a queda da conexão não interrompem a troca. Se algo falhar, volta sozinho ao estado anterior, insistindo até o banco responder. Pode ser repetido para trocar as senhas. Sem ele, o sistema continua funcionando com o administrador, como antes. O administrador fica para manutenção e para as cópias, só de dentro do container do banco.
 
 ### Cópias criptografadas
 

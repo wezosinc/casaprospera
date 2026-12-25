@@ -105,7 +105,7 @@ class PiggyBankTests(WishTestCase):
         view = page.context["view"]
         self.assertEqual((view.saved, view.missing, view.percent), (D("80.01"), D("519.99"), 13))
         self.assertEqual(view.monthly, D("86.67"))
-        self.assertContains(page, "(13%)")
+        self.assertContains(page, "13% do preço")
         self.assertContains(self.enter(wish, "OUT", "80,02"), "havia R$\xa080,01 no cofrinho")
         self.assertContains(self.enter(wish, "OUT", "1,00", date(2026, 11, 1)), "havia R$")
         self.assertContains(self.enter(wish, "IN", "1,00", date(2026, 12, 21)), "data até hoje")

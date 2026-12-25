@@ -14,10 +14,13 @@
         <a href="{% url 'web:app_wish' wish.id %}" class="c-dream is-{{ wish.color|lower }}">
           {% include "web/_cofrinho_desenho.html" %}
           <strong>{{ wish.name }}</strong>
+          <span class="text-muted">Você guardou</span>
           <span class="c-dream__year">{{ view.saved|brl }}</span>
-          <span class="text-muted">{{ view.percent }}% de {{ wish.price|brl }}{% if hours %}, {{ hours }}{% endif %}</span>
-          <span>{% if not view.missing %}<span class="text-pos">Já dá para comprar</span>{% else %}Faltam {{ view.missing|brl }}{% if view.monthly %}: {{ view.monthly|brl }} por mês até {{ wish.wanted_on|date:"d/m/Y" }}{% elif view.is_late %}. A data passou: que tal escolher outra?{% endif %}{% endif %}</span>
-          {% if view.is_waiting %}<span class="text-muted">Esperando até {{ wish.wait_until|date:"d/m/Y" }}</span>{% elif view.is_time_to_decide %}<span><span class="c-badge">Hora de decidir</span></span>{% endif %}
+          <span class="text-muted">{{ view.percent }}% do preço, que é {{ wish.price|brl }}{% if hours %} ({{ hours }}){% endif %}</span>
+          <span>{% if not view.missing %}<span class="text-pos">Já dá para comprar</span>{% else %}Ainda faltam {{ view.missing|brl }}{% endif %}</span>
+          {% if view.missing and wish.wanted_on %}<span>Você quer comprar até: {{ wish.wanted_on|date:"d/m/Y" }}{% if view.is_late %}. Essa data já passou: que tal escolher outra?{% endif %}</span>{% endif %}
+          {% if view.monthly %}<span>Para dar tempo, guarde {{ view.monthly|brl }} por mês</span>{% endif %}
+          {% if view.is_waiting %}<span class="text-muted">Esperando até {{ wish.wait_until|date:"d/m/Y" }} para decidir</span>{% elif view.is_time_to_decide %}<span><span class="c-badge">Hora de decidir</span></span>{% endif %}
           <span class="c-dream__scope">{% if wish.is_private %}Só eu vejo{% else %}Da família{% endif %}</span>
         </a>
       </li>

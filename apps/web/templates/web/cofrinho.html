@@ -8,9 +8,12 @@
     {% include "web/_cofrinho_desenho.html" %}
     <div>
       <h2>{{ wish.name }}</h2>
-      <p class="c-big">{{ view.saved|brl }} <span>de {{ wish.price|brl }} ({{ view.percent }}%)</span></p>
-      {% if wish.is_open %}<p>{% if not view.missing %}<span class="text-pos">Já dá para comprar</span>{% else %}Faltam {{ view.missing|brl }}{% if view.monthly %}: {{ view.monthly|brl }} por mês até {{ wish.wanted_on|date:"d/m/Y" }}{% elif view.is_late %}. A data passou: que tal escolher outra?{% endif %}{% endif %}</p>
-      {% if view.is_waiting %}<p class="text-muted">Esperando até {{ wish.wait_until|date:"d/m/Y" }}</p>{% elif view.is_time_to_decide %}<p><span class="c-badge">Hora de decidir</span></p>{% endif %}
+      <p>Você guardou:</p>
+      <p class="c-big">{{ view.saved|brl }} <span>{{ view.percent }}% do preço, que é {{ wish.price|brl }}</span></p>
+      {% if wish.is_open %}<p>{% if not view.missing %}<span class="text-pos">Já dá para comprar</span>{% else %}Ainda faltam <strong>{{ view.missing|brl }}</strong>{% endif %}</p>
+      {% if view.missing and wish.wanted_on %}<p>Você quer comprar até: <strong>{{ wish.wanted_on|date:"d/m/Y" }}</strong>{% if view.is_late %}. Essa data já passou: que tal escolher outra?{% endif %}</p>{% endif %}
+      {% if view.monthly %}<p>Para dar tempo, guarde <strong>{{ view.monthly|brl }} por mês</strong></p>{% endif %}
+      {% if view.is_waiting %}<p class="text-muted">Esperando até {{ wish.wait_until|date:"d/m/Y" }} para decidir</p>{% elif view.is_time_to_decide %}<p><span class="c-badge">Hora de decidir</span></p>{% endif %}
       {% else %}<p><strong>{{ wish.get_status_display }}</strong> em {{ wish.decided_on|date:"d/m/Y" }}</p>{% endif %}
       {% if hours %}<p class="text-muted">{{ hours|capfirst }}</p>{% endif %}
       {% if budget %}<p class="text-muted">{{ budget }}</p>{% endif %}

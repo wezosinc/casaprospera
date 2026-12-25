@@ -15,6 +15,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q
 
+from apps.daily.links import list_bought
 from apps.governance.models import FamilyMember
 from apps.governance.services import can_write
 from apps.planning.reserve import list_goals
@@ -275,6 +276,10 @@ def get_life_line(user, family_id: UUID, today: date) -> LifeLine:
             else:
                 # O que ficou para trás continua sendo o próximo passo.
                 chapter(max(step.target_year, today.year)).steps.append(step)
+    for item in list_bought(user, family_id):
+        chapter(item.bought_on.year).achievements.append(
+            (item.bought_on, f"Comprado: {item.name}")
+        )
     for goal in FinancialGoal.objects.filter(family_id=family_id, reached_on__isnull=False):
         # A meta de um sonho realizado já está contada por ele.
         if goal.id not in lived_goals:

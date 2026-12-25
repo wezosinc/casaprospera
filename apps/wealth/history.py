@@ -11,6 +11,7 @@ from django.db.models.functions import Coalesce, TruncMonth
 from django.utils import timezone
 
 from apps.accounts.models import Account
+from apps.daily.links import get_balance_on, list_family_entries
 from apps.ledger.models import InstallmentPlan, Transaction, TransactionEntry
 from apps.ledger.money import to_cents
 from apps.ledger.services import add_months
@@ -130,6 +131,7 @@ def get_net_worth_history(family_id: UUID, today: date) -> list[NetWorthMonth]:
     accounts = list(Account.objects.filter(family_id=family_id, is_active=True))
     active = {account.id for account in accounts}
     assets = [a for a in list_assets(family_id) if a.account_id not in active]
+    daily = list_family_entries(family_id, active)
     debts = list(
         Liability.objects.filter(family_id=family_id)
         .exclude(tracking=Liability.Tracking.CARD)
@@ -140,6 +142,7 @@ def get_net_worth_history(family_id: UUID, today: date) -> list[NetWorthMonth]:
     for asset in assets:
         dates = [item.date for item in (*asset.values.all(), *asset.movements.all())]
         starts.append(min(dates, default=timezone.localtime(asset.updated_at).date()))
+    starts += [entry.date for entries in daily for entry in entries]
     if not starts:
         return []
     this_month = today.replace(day=1)
@@ -152,6 +155,7 @@ def get_net_worth_history(family_id: UUID, today: date) -> list[NetWorthMonth]:
         else:
             day = add_months(month, 1) - timedelta(days=1)
             owned = cash.on(month) + sum((get_value_on(a, day) or ZERO for a in assets), ZERO)
+            owned += sum((get_balance_on(entries, day) for entries in daily), ZERO)
             owed = cards.on(day) + sum((_get_debt_on(debt, day) for debt in debts), ZERO)
         change = owned - owed - history[-1].net if history else None
         history.append(NetWorthMonth(month, owned, owed, change))

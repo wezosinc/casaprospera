@@ -54,6 +54,18 @@ SECTIONS = (
         (
             "app_planning",
             "app_dreams",
+            "app_daily",
+            "app_daily_item",
+            "app_edit_daily",
+            "app_buy_daily",
+            "app_move_daily",
+            "app_edit_daily_installment",
+            "app_delete_daily",
+            "app_add_daily_investment",
+            "app_edit_daily_investment",
+            "app_delete_daily_investment",
+            "app_edit_daily_entry",
+            "app_delete_daily_entry",
             "app_dream",
             "app_edit_dream",
             "app_delete_dream",
@@ -110,6 +122,7 @@ PILLARS = (
         "Sonhos",
         (
             ("app_dreams", "Mapa dos sonhos"),
+            ("app_daily", "Zona de combate"),
             ("app_wishes", "Cofrinhos"),
             ("app_lifeline", "Linha da vida"),
             ("app_dream_moment", "Meu momento"),
@@ -149,7 +162,7 @@ PILLARS = (
 
 # Páginas internas (alterar, pagar, excluir) que mantêm o pilar marcado.
 INNER_PAGES = {
-    "Sonhos": ("_dream", "_wish"),
+    "Sonhos": ("_dream", "_daily", "_wish"),
     "Planejar": ("annual_bill",),
     "Controlar": ("_debt",),
     "Investir": ("_asset",),

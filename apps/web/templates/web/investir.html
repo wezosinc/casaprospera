@@ -17,7 +17,7 @@
     {% else %}
     <p>Ainda sem dados. Comece por uma <a href="{% url 'web:app_accounts' %}" class="c-clear-link">conta</a>, um <a href="{% url 'web:app_investments' %}" class="c-clear-link">investimento</a> ou um <a href="{% url 'web:app_goods' %}" class="c-clear-link">bem</a>.</p>
     {% endif %}
-    <p class="c-note">Contas + investimentos + bens − <a href="{% url 'web:app_debts' %}" class="c-clear-link">dívidas</a> e compras no cartão ainda não pagas. O valor guardado nas metas não entra, porque esse dinheiro já está nas contas ou nos investimentos.</p>
+    <p class="c-note">Contas + investimentos + bens + o que a família acompanha na <a href="{% url 'web:app_daily' %}" class="c-clear-link">Zona de combate</a> − <a href="{% url 'web:app_debts' %}" class="c-clear-link">dívidas</a> e compras no cartão ainda não pagas. O valor guardado nas metas não entra, porque esse dinheiro já está nas contas ou nos investimentos.</p>
   </section>
 
   {% if history|length > 1 %}

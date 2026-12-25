@@ -75,6 +75,26 @@ Referências: [Contabilizei](https://www.contabilizei.com.br/contabilidade-onlin
 
 **Painel.** Dois números por área, só com o que é da família, cada um com a explicação de como é calculado.
 
+## Zona de combate
+
+Para acompanhar, com lançamentos feitos à mão, o investimento que vai pagar uma compra pequena. Só soma o que foi lançado: não prevê, não busca preços e não movimenta contas. É um módulo à parte (`apps/daily`), com tabelas próprias; o resto do sistema só lê dele o que está em `apps/daily/links.py`.
+
+- **Planejamento** (opcional): comprar algo investindo um total em N aportes mensais, esperando um retorno. Tudo é digitado pela pessoa, sem sugestão.
+- **Retorno esperado:** no total (percentual × total planejado) ou ao mês (cada aporte entra no começo do mês e rende até o fim do mês do último, com rendimento sobre rendimento). Serve para comparar com o retorno real, que sai dos lançamentos.
+- **Aportes M1, M2, M3…:** total ÷ N; os centavos que sobram vão para o último. Data e valor de cada um podem mudar, e o total acompanha. "Marcar como feito" abre o lançamento preenchido, para a pessoa conferir. Excluir o lançamento volta o aporte para "a fazer". Mudar o plano só refaz os aportes que faltam.
+- **Dois de três:** total, valor por mês e número de aportes. O terceiro é calculado; com valor por mês, o último aporte leva o resto.
+- **O que paga a compra:** tudo o que há investido; só o lucro, parando nos aportes do plano; ou só o lucro, continuando a aportar. Na última, os aportes a mais entram no plano até o mês em que o lucro paga.
+- **Em quantos meses dá para comprar:** a conta (`apps/daily/forecast.py`) para no primeiro momento em que chega ao preço: logo depois de um aporte ou no fim de um mês. O retorno ao mês entra no fim de cada mês e continua depois do último aporte, por até 600 meses. O retorno no total não vira taxa mensal. A conta segue sem arredondar, e cada valor mostrado é arredondado para o centavo mais próximo. No formulário, ela aparece enquanto a pessoa digita, sem gravar.
+- **Topo do objetivo:** o que já tem (ou o lucro, ou o prejuízo), o que falta, a previsão de compra e a data desejada aparecem separados e com nome. Se só o lucro paga, um prejuízo soma no que falta, porque precisa ser recuperado. A previsão vale do que já foi lançado ou, sem lançamentos, do plano.
+- **Com o que já foi lançado:** parte do saldo de hoje, soma os aportes que faltam e o retorno previsto. Aporte em atraso não conta como feito. O retorno do mês atual só entra se ainda não há ganho ou perda lançado nele.
+- **Redirecionar:** quando o objetivo termina (comprado ou encerrado), leva o que ficou investido para outro objetivo ou anota um destino escrito. Não é ganho, perda nem dinheiro novo. Entre objetivos, são dois lançamentos ligados: excluir um desfaz os dois. O nome de um objetivo só aparece a quem pode vê-lo.
+- **Tenho** = coloquei + ganhei − perdi − taxas − retirei ± redirecionado, por data. Nunca sai mais do que havia; perder tudo pode.
+- **Resultado** = ganhos − perdas − taxas. O percentual usa a mesma conta dos investimentos, do primeiro ao último lançamento.
+- **Atualizar o total:** a diferença até o valor informado aparece antes e só então vira ganho ou perda.
+- **Comprei:** pode ser antes de juntar tudo. O que foi usado vira retirada, o que sobrou continua no item, e a compra entra na linha da vida. Ligar a uma despesa já lançada é opcional; nenhuma é criada.
+- **Só eu:** é o padrão. Fica fora do patrimônio, da API e de qualquer total da família, e continua com a pessoa se ela sair da família.
+- **Da família:** soma no patrimônio, menos o que está ligado a um investimento já cadastrado ou marcado como dentro de uma conta ativa. Fica com a família se quem criou sair. Só quem criou pode voltar para "só eu"; nesse caso ele deixa o patrimônio, também nos meses passados.
+
 ## Cofrinhos
 
 Poupando para comprar. Nasceram do antigo "Quero comprar": os itens, o dia de decidir, a decisão e o preço em horas continuam os mesmos, e o endereço antigo leva à página nova.

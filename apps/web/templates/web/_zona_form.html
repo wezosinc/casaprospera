@@ -1,0 +1,21 @@
+{# Formulário do objetivo, com a conta que acompanha o que é digitado. #}
+{% load static %}
+<form method="post" class="c-form" data-conta-form>
+  {% csrf_token %}
+  <input type="hidden" name="family_id" value="{{ family.id }}" />
+  <input type="hidden" name="action" value="{{ action }}" />
+  {{ form.token }}
+  <p class="c-note">Planejamento (opcional): informe o total e quanto por mês, ou o total e o número de aportes. O que faltar é calculado.</p>
+  <div class="c-grid-2">
+    {% for field in form.visible_fields %}
+      {% include "web/_field.html" %}
+    {% endfor %}
+  </div>
+  <div id="conta" class="c-conta" data-conta aria-live="polite">{% include "web/_zona_conta.html" %}</div>
+  <div class="c-confirm__actions">
+    {% if back_url %}<a href="{{ back_url }}" class="c-button is-secondary">Cancelar</a>{% endif %}
+    <button type="submit" class="c-button is-gradient">{{ submit_label }}</button>
+    <button type="submit" name="calcular" value="1" formaction="#conta" formnovalidate class="c-button is-secondary">Só calcular</button>
+  </div>
+</form>
+<script src="{% static 'web/js/zona.js' %}" defer></script>

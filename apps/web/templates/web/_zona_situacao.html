@@ -1,0 +1,26 @@
+{# Topo do objetivo em aberto: o que já tem, o que falta, a previsão e a data desejada. #}
+{% load money %}
+{% if item.pays_with == "ALL" %}
+<p class="c-zona-main">Você tem hoje: <strong>{{ view.value|brl }}</strong></p>
+{% elif view.loss %}
+<p class="c-zona-main">Prejuízo até agora: <strong class="text-neg">{{ view.loss|brl }}</strong></p>
+{% else %}
+<p class="c-zona-main">Lucro até agora: <strong>{{ view.counted|brl }}</strong></p>
+{% endif %}
+<progress class="c-daily-bar" max="100" value="{{ view.percent }}" aria-label="{% if item.pays_with == "ALL" %}O que você tem{% else %}Seu lucro{% endif %} em relação ao preço"></progress>
+<p class="text-muted">{% if item.pays_with == "ALL" %}O que você tem paga {% if view.percent or not view.counted %}{{ view.percent }}%{% else %}menos de 1%{% endif %} do preço.{% else %}Seu lucro paga {% if view.percent or not view.counted %}{{ view.percent }}%{% else %}menos de 1%{% endif %} do preço.{% endif %}</p>
+{% if view.missing %}
+<p>Para comprar {{ item.name }}, de {{ item.price|brl }}{% if item.pays_with != "ALL" %}, só com o lucro{% endif %}, ainda faltam <strong>{{ view.missing|brl }}{% if item.pays_with != "ALL" %} de lucro{% endif %}</strong>{% if item.pays_with != "ALL" and view.loss %}, já contando o prejuízo a recuperar{% endif %}.</p>
+{% else %}
+<p><strong class="text-pos">Já dá para comprar</strong> {{ item.name }}, de {{ item.price|brl }}{% if item.pays_with != "ALL" %}, só com o lucro{% endif %}.</p>
+{% endif %}
+<ul class="c-zona-facts">
+  {% if item.pays_with != "ALL" %}
+  <li><span>Investido por você</span> <strong>{{ view.invested|brl }}</strong></li>
+  <li><span>Saldo hoje</span> <strong>{{ view.value|brl }}</strong></li>
+  {% endif %}
+  {% if view.outlook %}<li><span>Previsão de compra</span> <strong>{% if view.outlook.month %}{{ view.outlook.month|date:"m/Y" }}, no {{ view.outlook.number }}º mês do plano{% else %}não chega ao preço{% endif %}</strong></li>{% endif %}
+  {% if item.wanted_on %}<li><span>Você queria comprar até</span> <strong>{{ item.wanted_on|date:"d/m/Y" }}</strong></li>{% endif %}
+</ul>
+{% if view.outlook.fits %}<p class="text-pos">Neste plano, dá tempo.</p>
+{% elif view.outlook.fits is False or view.outlook and not view.outlook.month %}<p>{% if view.outlook.month %}Neste plano, não dá tempo.{% else %}Com este plano, o valor não chega ao preço.{% endif %}{% if view.can_change %} Você pode mudar <a href="{% url 'web:app_edit_daily' item.id %}#id_wanted_on" class="c-clear-link">a data</a>, <a href="{% url 'web:app_edit_daily' item.id %}#id_planned_total" class="c-clear-link">os aportes</a> ou <a href="#calculo" class="c-clear-link">a forma de pagar</a>.{% endif %}</p>{% endif %}

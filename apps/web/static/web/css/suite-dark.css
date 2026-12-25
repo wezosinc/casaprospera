@@ -1610,3 +1610,167 @@ body.l-dashboard {
   padding-top: 0.25rem;
   border-top: 1px solid var(--card-border);
 }
+
+/* Zona de combate */
+.c-daily {
+  flex: 1;
+  min-width: 0;
+}
+
+.c-daily-bar {
+  width: 100%;
+  height: 0.6rem;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #1f2937;
+  appearance: none;
+}
+
+.c-daily-bar::-webkit-progress-bar {
+  background: #1f2937;
+}
+
+.c-daily-bar::-webkit-progress-value {
+  background: var(--dream);
+}
+
+.c-daily-bar::-moz-progress-bar {
+  background: var(--dream);
+}
+
+.c-aportes li {
+  display: grid;
+  grid-template-columns: 3rem 7rem 1fr 1fr 5rem 14rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+.c-aportes .c-row-actions {
+  justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+  .c-aportes li {
+    grid-template-columns: 3rem 1fr auto;
+    padding: 0.75rem 0;
+  }
+
+  .c-aportes li > :nth-child(3) {
+    grid-column: 1 / 3;
+  }
+
+  .c-aportes li > :nth-child(4) {
+    text-align: right;
+  }
+
+  .c-aportes li > :nth-child(5) {
+    grid-area: 1 / 3;
+  }
+
+  .c-aportes .c-edit-link {
+    min-height: 44px;
+    padding: 0 0.5rem;
+  }
+
+  .c-aportes .c-row-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+.c-conta {
+  scroll-margin-top: 1rem;
+}
+
+.c-conta__answer {
+  font-size: 1.25rem;
+}
+
+.c-conta__real {
+  margin-top: 0.75rem;
+}
+
+.c-conta__title {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.c-conta__ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.75rem;
+  list-style: none;
+}
+
+.c-conta__ways li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1rem;
+  border: 1px solid #1f2937;
+  border-radius: 0.75rem;
+}
+
+.c-conta__ways li.is-chosen {
+  border-color: var(--accent-1);
+}
+
+.c-conta__ways form {
+  margin-top: auto;
+}
+
+.c-conta__steps summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 0.75rem;
+  cursor: pointer;
+  color: #34d399;
+}
+
+@media (max-width: 600px) {
+  .c-conta__steps tr {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .c-conta__steps thead {
+    display: none;
+  }
+
+  .c-conta__steps td::before {
+    display: block;
+    color: #9ca3af;
+    content: attr(data-label);
+  }
+}
+
+.c-zona-main {
+  margin-top: 0.75rem;
+  font-size: 1.15rem;
+}
+
+.c-zona-main strong {
+  font-size: 1.6rem;
+}
+
+.c-zona-facts {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.75rem 0;
+  list-style: none;
+}
+
+.c-zona-facts li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+
+.c-zona-facts span {
+  color: #9ca3af;
+}
+
+.c-zona-facts span::after {
+  content: ":";
+}

@@ -28,6 +28,18 @@ ALLOWED_PAGES = frozenset(
         "app_delete_category",
         "app_planning",
         "app_dreams",
+        "app_daily",
+        "app_daily_item",
+        "app_edit_daily",
+        "app_buy_daily",
+        "app_move_daily",
+        "app_edit_daily_installment",
+        "app_delete_daily",
+        "app_add_daily_investment",
+        "app_edit_daily_investment",
+        "app_delete_daily_investment",
+        "app_edit_daily_entry",
+        "app_delete_daily_entry",
         "app_dream",
         "app_edit_dream",
         "app_delete_dream",
@@ -88,7 +100,9 @@ DELETE_PAGES = ("web:app_delete_", "web:app_undo_")
 
 # O banco fica na memória: sem limite, um visitante poderia derrubar a página.
 MAX_RECORDS = 10_000
-COUNTED_APPS = ("accounts", "catalog", "ledger", "planning", "integrations", "wealth", "dreams")
+COUNTED_APPS = (
+    "accounts", "catalog", "ledger", "planning", "integrations", "wealth", "dreams", "daily",
+)  # fmt: skip
 
 
 def count_records() -> int:

@@ -1,0 +1,1 @@
+{% if forecast.at_start and forecast.last.label %}no aporte {{ forecast.last.label }}, em {{ forecast.last.month|date:"m/Y" }}{% else %}no fim de {{ forecast.last.month|date:"m/Y" }}{% endif %}{% if not hide_number %} ({{ forecast.last.number }}º mês){% endif %}

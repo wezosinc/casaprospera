@@ -215,7 +215,7 @@ def _decide(request, wish) -> str | None:
 
 
 def _get_daily_url() -> str:
-    """O quadro do dia a dia é outro módulo: a ligação só aparece se ele existir."""
+    """A Zona de combate é outro módulo: a ligação só aparece se ele existir."""
     try:
         return reverse("web:app_daily")
     except NoReverseMatch:

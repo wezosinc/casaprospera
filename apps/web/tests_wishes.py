@@ -238,7 +238,7 @@ class ComparisonTests(WishTestCase):
         for text in ("97,53", "9.752,91", "480,00", "120,00", 'class="c-paths" open'):
             self.assertContains(page, text)
         self.assertEqual(
-            "quadro do dia a dia" in page.content.decode(), _has_daily_board()
+            "Zona de combate" in page.content.decode(), _has_daily_board()
         )
 
     def test_uses_only_what_is_missing_and_needs_a_date(self):
@@ -249,7 +249,7 @@ class ComparisonTests(WishTestCase):
         page = self.client.get(f"{WISHES}{wish.id}/")
         self.assertEqual(page.context["comparison"]["simple"], 100)
 
-    @skipUnless(_has_daily_board(), "O quadro do dia a dia não está nesta versão.")
+    @skipUnless(_has_daily_board(), "A Zona de combate não está nesta versão.")
     def test_copy_to_the_daily_board_once(self):
         items = import_module("apps.daily.models").DailyItem.objects
         wish = self.wish(months="6")

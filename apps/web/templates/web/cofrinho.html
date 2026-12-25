@@ -110,7 +110,7 @@
             <input type="hidden" name="scope" value="{% if wish.is_private %}person{% else %}family{% endif %}" />
             <input type="hidden" name="icon" value="sacola" />
             <input type="hidden" name="color" value="{{ wish.color }}" />
-            <button type="submit" class="c-button is-secondary is-touch">Acompanhar no quadro do dia a dia</button>
+            <button type="submit" class="c-button is-secondary is-touch">Acompanhar na Zona de combate</button>
           </form>{% endif %}
           <a href="{% url 'web:app_delete_wish_path' wish.id one.path.id %}" class="c-danger-link" aria-label="Excluir o caminho {{ one.path.name }}">Excluir caminho</a>
         </div>{% endif %}

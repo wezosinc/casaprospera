@@ -26,6 +26,12 @@ Esses arquivos contêm senhas e **não entram no Git**. O repositório guarda ap
 
 No servidor de homologação, o deploy lê essas variáveis de `~/.config/wefinanceiro/homolog.env`, do usuário que executa o runner, com permissão só para ele (`chmod 600`). O arquivo fica fora da pasta do projeto porque ela muda se o repositório mudar de nome. Sem o arquivo ou sem `SECRET_KEY`, o deploy para com um aviso e os containers em execução não são trocados.
 
+Antes de subir os containers, o deploy executa `scripts/preparar_deploy.sh`, que:
+- cria esse arquivo com uma `SECRET_KEY` nova, se ele ainda não existir (um arquivo existente nunca é alterado);
+- copia o banco para `~/backups/wefinanceiro/wefinanceiro-<data>-<hora>.dump` e confere se a cópia pode ser lida.
+
+Se algo falhar, o deploy para e a versão atual continua no ar. As cópias antigas não são apagadas: remova à mão as que não precisar.
+
 Para usar o `docker compose` à mão no servidor, informe o mesmo arquivo: `docker compose --env-file ~/.config/wefinanceiro/homolog.env ...`.
 
 **Desenvolvimento local:** `DEBUG=1 uv run python manage.py runserver`

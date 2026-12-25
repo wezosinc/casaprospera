@@ -17,7 +17,6 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # Mantém o .env do servidor, que fica na pasta do projeto.
           clean: false
           persist-credentials: false
 
@@ -46,9 +45,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # Mantém o .env do servidor, que fica na pasta do projeto.
           clean: false
           persist-credentials: false
 
       - name: Subir containers Docker (Django + PostgreSQL)
-        run: docker compose up -d --build
+        # O arquivo fica fora da pasta do projeto, que muda se o repositório mudar de nome.
+        run: docker compose --env-file "$HOME/.config/wefinanceiro/homolog.env" up -d --build

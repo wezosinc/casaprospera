@@ -24,7 +24,9 @@ Esses arquivos contêm senhas e **não entram no Git**. O repositório guarda ap
 | `EMAIL_USE_SSL` | `1` para SSL direto, em geral na porta `465`. Desliga o TLS. |
 | `DEFAULT_FROM_EMAIL` | Remetente das mensagens, por exemplo `CasaPróspera <nao-responda@seu-dominio.com.br>`. |
 
-O `docker compose` lê essas variáveis do `.env` na pasta do projeto no servidor. Sem `SECRET_KEY`, o deploy para com um aviso e os containers em execução não são trocados.
+No servidor de homologação, o deploy lê essas variáveis de `~/.config/wefinanceiro/homolog.env`, do usuário que executa o runner, com permissão só para ele (`chmod 600`). O arquivo fica fora da pasta do projeto porque ela muda se o repositório mudar de nome. Sem o arquivo ou sem `SECRET_KEY`, o deploy para com um aviso e os containers em execução não são trocados.
+
+Para usar o `docker compose` à mão no servidor, informe o mesmo arquivo: `docker compose --env-file ~/.config/wefinanceiro/homolog.env ...`.
 
 **Desenvolvimento local:** `DEBUG=1 uv run python manage.py runserver`
 
@@ -49,7 +51,7 @@ O projeto utiliza `Dockerfile` + `docker-compose.yml` com:
 
 Definida em `.github/workflows/ci-cd.yml`:
 1. **`test`:** executa `manage.py check` e `manage.py test` em todo `push` ou `pull_request` para `homolog` e `main`.
-2. **`deploy-homolog`:** em `push` para `homolog`, roda no runner self-hosted `actions-runner-wefinanceiro` (`192.168.0.59`) executando `docker compose up -d --build`.
+2. **`deploy-homolog`:** em `push` para `homolog`, roda no runner self-hosted `actions-runner-wefinanceiro` (`192.168.0.59`) executando `docker compose --env-file "$HOME/.config/wefinanceiro/homolog.env" up -d --build`.
 
 ### Segurança do runner
 

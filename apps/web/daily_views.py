@@ -11,21 +11,27 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.services import list_cash_accounts
-from apps.daily.models import DailyEntry, DailyInvestment, DailyItem
+from apps.daily.models import DailyEntry, DailyInstallment, DailyInvestment, DailyItem
 from apps.daily.services import (
     buy_item,
+    can_change,
     can_hide,
     check_day,
+    close_item,
     delete_entry,
     delete_investment,
+    delete_item,
     describe_items,
     get_difference,
     list_months,
+    move_money,
+    reopen_item,
     require_change,
     save_entry,
+    save_installment,
     save_investment,
     save_item,
-    undo_purchase,
+    update_plan,
     update_value,
     visible_items,
 )
@@ -37,16 +43,23 @@ from apps.wealth.models import Asset
 
 from .daily_forms import (
     NEW_VALUE,
+    OTHER_PLACE,
     DailyEntryForm,
+    DailyInstallmentForm,
     DailyInvestmentForm,
     DailyItemForm,
+    DailyMoveForm,
     DailyPurchaseForm,
 )
 from .dream_views import _render_form, _submit
 from .pillar_views import family_page
 from .views import STALE_FORM, _build_form, _is_stale_form
 
-ITEM_FIELDS = ("name", "price", "wanted_on", "icon", "color")
+PLAN_FIELDS = ("planned_total", "planned_count", "planned_from")
+ITEM_FIELDS = (
+    "name", "price", *PLAN_FIELDS, "expected_return", "return_period", "pays_with",
+    "next_goal", "wanted_on", "icon", "color",
+)  # fmt: skip
 INVESTMENT_FIELDS = ("name", "place", "note", "account_id", "asset_id")
 
 
@@ -63,6 +76,16 @@ def _get_changeable(request, family, member, item_id):
     return view
 
 
+def _list_others(request, family, member, item=None) -> list:
+    """Outros objetivos em aberto que podem receber o investimento."""
+    others = visible_items(request.user, family.id).filter(bought_on=None, closed_on=None)
+    return [
+        other
+        for other in others
+        if (item is None or other.id != item.id) and can_change(other, request.user, member)
+    ]
+
+
 def _item_url(item) -> str:
     return reverse("web:app_daily_item", args=[item.id])
 
@@ -77,11 +100,16 @@ def _save_item(request, member, item, data) -> str:
     if is_new and visible_items(request.user, member.family_id).filter(id=data["token"]).exists():
         return f"'{data['name']}' já estava na Zona de combate."
     item = item or DailyItem(id=data["token"])
+    before = [getattr(item, name) for name in PLAN_FIELDS]
+    item.next_item_id = data["next_item"]
     for name in ITEM_FIELDS:
         setattr(item, name, data[name])
     save_item(item, shared=data["scope"] == "family", user=request.user, member=member)
     if is_new:
         DailyInvestment.objects.create(item=item, name=data["investment"])
+    # Mudar só o nome ou o retorno não desfaz as datas e os valores já ajustados.
+    if is_new or before != [getattr(item, name) for name in PLAN_FIELDS]:
+        update_plan(item)
     return f"'{item.name}' {'está na Zona de combate' if is_new else 'alterado'}."
 
 
@@ -89,7 +117,12 @@ def _save_item(request, member, item, data) -> str:
 def daily_view(request, family, member):
     stale = _is_stale(request, family)
     form = _build_form(
-        request, DailyItemForm, "create_item", stale=stale, can_share=can_write(member)
+        request,
+        DailyItemForm,
+        "create_item",
+        stale=stale,
+        can_share=can_write(member),
+        others=_list_others(request, family, member),
     )
     error = None
     if request.method == "POST":
@@ -109,14 +142,15 @@ def daily_view(request, family, member):
             "family": family,
             "form": form,
             "error": error,
-            "views": [view for view in views if not view.item.bought_on],
-            "bought": [view for view in views if view.item.bought_on],
+            "views": [view for view in views if not view.item.finished_on],
+            "finished": [view for view in views if view.item.finished_on],
         },
     )
 
 
 def _add_entry(entry, data) -> str:
     entry.kind, entry.amount = data["kind"], data["amount"]
+    entry.installment_id = data.get("installment_id")
     if not save_entry(entry, timezone.localdate()):
         return "Este lançamento já estava registrado."
     return f"{entry.get_kind_display()} {format_brl(entry.amount)}. Lançado."
@@ -157,6 +191,29 @@ def _update_value(request, family, view, form, entry):
     )
 
 
+def _list_open_installments(view, entry=None) -> list:
+    if not view.plan:
+        return []
+    return [
+        one.installment
+        for one in view.plan.installments
+        if not one.entry or (entry and one.entry.id == entry.id)
+    ]
+
+
+def _get_entry_start(request, view) -> dict:
+    """Formulário vazio, ou com o aporte marcado como feito (`?aporte=2`) para conferir."""
+    start = {"date": timezone.localdate()}
+    for row in _list_open_installments(view):
+        if str(row.number) == request.GET.get("aporte"):
+            start |= {
+                "kind": DailyEntry.Kind.APPLIED,
+                "amount": format_amount(row.amount),
+                "installment_id": row.id,
+            }
+    return start
+
+
 @family_page
 def daily_item_view(request, family, member, item_id):
     """O cartão aberto: lançar, ver o total, os meses e o histórico."""
@@ -170,17 +227,27 @@ def daily_item_view(request, family, member, item_id):
             DailyEntryForm,
             action if action == "confirm_value" else "add_entry",
             stale=stale,
-            initial={"date": timezone.localdate()},
+            initial=_get_entry_start(request, view),
             investments=view.open_investments,
+            installments=_list_open_installments(view),
         )
     error = None
     if request.method == "POST":
         require_change(view.item, request.user, member)
         if stale:
             error = STALE_FORM
-        elif action == "undo_purchase":
-            undo_purchase(view.item.id)
+        elif action == "close":
+            close_item(view.item.id, timezone.localdate())
+            messages.success(request, f"'{view.item.name}' encerrado.")
+            return redirect(_item_url(view.item))
+        elif action == "reopen":
+            reopen_item(view.item.id)
             messages.success(request, f"'{view.item.name}' voltou para a Zona de combate.")
+            return redirect(_item_url(view.item))
+        elif action == "add_entry" and request.POST.get("token") in {
+            str(entry.id) for entry in view.entries
+        }:
+            messages.success(request, "Este lançamento já estava registrado.")
             return redirect(_item_url(view.item))
         elif form is None:
             return redirect(_item_url(view.item))
@@ -224,6 +291,7 @@ def daily_item_view(request, family, member, item_id):
             "item": view.item,
             "form": form,
             "error": error,
+            "is_marking": bool(form and form.initial.get("installment_id")),
             "months": list_months(view.entries),
             "expense": expense,
         },
@@ -233,6 +301,8 @@ def daily_item_view(request, family, member, item_id):
 @family_page
 def edit_daily_view(request, family, member, item_id):
     item = _get_changeable(request, family, member, item_id).item
+    others = _list_others(request, family, member, item)
+    known = {other.id for other in others}
     stale = _is_stale(request, family)
     form = _build_form(
         request,
@@ -242,8 +312,13 @@ def edit_daily_view(request, family, member, item_id):
         initial={
             **{name: getattr(item, name) for name in ITEM_FIELDS},
             "price": format_amount(item.price),
+            "planned_total": _format_optional(item.planned_total),
+            "expected_return": _format_optional(item.expected_return),
             "scope": "person" if item.is_private else "family",
+            "next_item": item.next_item_id or (OTHER_PLACE if item.next_goal else ""),
         },
+        others=others,
+        keep=str(item.next_item_id or "") if item.next_item_id not in known else "",
         can_share=can_write(member),
         can_hide=can_hide(item, request.user),
         editing=True,
@@ -257,6 +332,10 @@ def edit_daily_view(request, family, member, item_id):
         request, family, form, error,
         action="edit_item", title=f"Alterar {item.name}", back_url=_item_url(item),
     )  # fmt: skip
+
+
+def _format_optional(value) -> str:
+    return "" if value is None else format_amount(value)
 
 
 def _save_investment(item, investment, data) -> str:
@@ -304,6 +383,8 @@ def daily_investment_view(request, family, member, item_id, investment_id=None):
 def _change_entry(entry, data) -> str:
     for name in ("kind", "amount", "date", "note", "investment_id"):
         setattr(entry, name, data[name])
+    if "installment_id" in data:
+        entry.installment_id = data["installment_id"]
     save_entry(entry, timezone.localdate())
     return "Lançamento alterado."
 
@@ -319,6 +400,9 @@ def _get_entry(view, entry_id) -> DailyEntry:
 def edit_daily_entry_view(request, family, member, item_id, entry_id):
     view = _get_changeable(request, family, member, item_id)
     entry = _get_entry(view, entry_id)
+    if entry.move_id:
+        messages.info(request, "Para corrigir, exclua este lançamento e redirecione de novo.")
+        return redirect(_item_url(view.item))
     stale = _is_stale(request, family)
     form = _build_form(
         request,
@@ -331,7 +415,9 @@ def edit_daily_entry_view(request, family, member, item_id, entry_id):
             "date": entry.date,
             "note": entry.note,
             "investment_id": entry.investment_id,
+            "installment_id": entry.installment_id,
         },
+        installments=_list_open_installments(view, entry),
         # Muda de investimento só excluindo e lançando de novo.
         investments=[entry.investment],
         editing=True,
@@ -365,7 +451,7 @@ def buy_daily_view(request, family, member, item_id):
         DailyPurchaseForm,
         "buy_item",
         stale=stale,
-        initial={"day": today, "used": format_amount(max(min(view.value, item.price), 0))},
+        initial={"day": today, "used": format_amount(max(min(view.counted, item.price), 0))},
         expenses=[
             (
                 str(tx.id),
@@ -397,6 +483,90 @@ def buy_daily_view(request, family, member, item_id):
     )  # fmt: skip
 
 
+def _move(view, targets, data) -> str:
+    source = view.item
+    target = next((item for item in targets if str(item.id) == data["target"]), None)
+    done = move_money(
+        data["token"],
+        source=source,
+        target=target,
+        name=data["name"],
+        amount=data["amount"],
+        day=data["day"],
+        today=timezone.localdate(),
+    )
+    if not done:
+        return "Este redirecionamento já estava registrado."
+    return f"{format_brl(data['amount'])} redirecionados para {target.name if target else data['name']}."
+
+
+@family_page
+def move_daily_view(request, family, member, item_id):
+    """No fim do objetivo, leva o que ficou investido para outro lugar."""
+    view = _get_changeable(request, family, member, item_id)
+    item = view.item
+    if not item.finished_on:
+        messages.info(request, "Dá para redirecionar quando o objetivo terminar.")
+        return redirect(_item_url(item))
+    targets = _list_others(request, family, member, item)
+    planned = str(item.next_item_id) if item.next_item_id in {t.id for t in targets} else ""
+    stale = _is_stale(request, family)
+    form = _build_form(
+        request,
+        DailyMoveForm,
+        "move_money",
+        stale=stale,
+        initial={
+            "amount": format_amount(view.own_value),
+            "target": planned or (OTHER_PLACE if item.next_goal else ""),
+            "name": item.next_goal,
+            "day": timezone.localdate(),
+        },
+        targets=targets,
+    )
+    error = None
+    if request.method == "POST":
+        error = _submit(request, form, partial(_move, view, targets), stale=stale)
+        if error is None:
+            return redirect(_item_url(item))
+    return _render_form(
+        request, family, form, error,
+        action="move_money", title=f"Redirecionar o investimento de {item.name}",
+        back_url=_item_url(item), submit_label="Redirecionar",
+    )  # fmt: skip
+
+
+@family_page
+def edit_daily_installment_view(request, family, member, item_id, installment_id):
+    """Muda a data ou o valor de um aporte que ainda falta."""
+    item = _get_changeable(request, family, member, item_id).item
+    row = get_object_or_404(DailyInstallment, id=installment_id, item=item)
+    stale = _is_stale(request, family)
+    form = _build_form(
+        request,
+        DailyInstallmentForm,
+        "edit_installment",
+        stale=stale,
+        initial={"date": row.date, "amount": format_amount(row.amount)},
+    )
+
+    def save(data):
+        row.date, row.amount = data["date"], data["amount"]
+        save_installment(row, timezone.localdate())
+        return f"M{row.number} alterado. O total do plano acompanha."
+
+    error = None
+    if request.method == "POST":
+        error = _submit(request, form, save, stale=stale)
+        if error is None:
+            return redirect(_item_url(item))
+    return _render_form(
+        request, family, form, error,
+        action="edit_installment", title=f"Alterar o aporte M{row.number}",
+        back_url=_item_url(item),
+    )  # fmt: skip
+
+
 def _confirm(request, family, *, delete, back_url, done_url, text, **context):
     if request.method == "POST":
         if _is_stale_form(request, family):
@@ -422,7 +592,7 @@ def delete_daily_view(request, family, member, item_id):
     return _confirm(
         request,
         family,
-        delete=view.item.delete,
+        delete=partial(delete_item, view.item),
         back_url=_item_url(view.item),
         done_url=reverse("web:app_daily"),
         text=f"'{view.item.name}' excluído.",
@@ -460,7 +630,7 @@ def delete_daily_entry_view(request, family, member, item_id, entry_id):
     return _confirm(
         request,
         family,
-        delete=partial(delete_entry, entry),
+        delete=partial(delete_entry, entry, user=request.user, member=member),
         back_url=_item_url(view.item),
         done_url=_item_url(view.item),
         text="Lançamento excluído.",
@@ -469,6 +639,8 @@ def delete_daily_entry_view(request, family, member, item_id, entry_id):
             (entry.get_kind_display(), format_brl(entry.amount)),
             ("Data", f"{entry.date:%d/%m/%Y}"),
         ],
-        consequence="O total e o resultado são calculados de novo.",
+        consequence="O valor volta para o objetivo de onde saiu."
+        if entry.move_id
+        else "O total e o resultado são calculados de novo.",
         submit_label="Excluir lançamento",
     )

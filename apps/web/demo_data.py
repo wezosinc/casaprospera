@@ -13,6 +13,7 @@ from apps.accounts.models import Account
 from apps.accounts.services import configure_credit_card
 from apps.catalog.models import Category
 from apps.daily.models import DailyEntry, DailyInvestment, DailyItem
+from apps.daily.services import update_plan
 from apps.dreams.models import Dream, DreamStep, LifeProfile, MomentNote
 from apps.dreams.services import get_horizons
 from apps.governance.models import FamilyMember
@@ -142,34 +143,40 @@ DREAMS = (
 )
 # (sonho realizado, área, cor, dias atrás)
 # Zona de combate, tudo inventado: item, preço, desenho, cor, só da Ana?, dias até a
-# data, investimentos (nome, onde, lançamentos: dias atrás, tipo, valor, anotação).
+# data, planejamento, investimentos (nome, onde, lançamentos: dias atrás, tipo, valor,
+# anotação, número do aporte).
+# Planejamento: total, aportes, meses desde o primeiro, retorno % e o destino no fim.
 DAILY = (
     (
         "Espelho para a sala", "600", "sacola", "BLUE", True, 95,
+        ("600", 6, 2, "5", "Cafeteira"),
         (
             (
                 "Price action de bitcoin", "Corretora de exemplo",
                 (
-                    (62, "APPLIED", "200", ""),
-                    (55, "GAIN", "34.50", "Operação da manhã"),
-                    (41, "LOSS", "58.20", "Saí no limite que combinei"),
-                    (40, "FEE", "1.30", ""),
-                    (30, "APPLIED", "100", ""),
-                    (12, "GAIN", "27.80", ""),
+                    (61, "APPLIED", "100", "", 1),
+                    (55, "GAIN", "14.50", "Operação da manhã", None),
+                    (41, "LOSS", "18.20", "Saí no limite que combinei", None),
+                    (40, "FEE", "1.30", "", None),
+                    (30, "APPLIED", "100", "", 2),
+                    (12, "GAIN", "9.80", "", None),
                 ),
             ),
             (
                 "Fundo imobiliário", "",
-                ((33, "APPLIED", "100", ""), (3, "GAIN", "0.90", "Rendimento do mês")),
+                ((25, "APPLIED", "50", "", None), (3, "GAIN", "0.40", "Rendimento do mês", None)),
             ),
         ),
     ),
     (
-        "Cafeteira", "350", "casa", "AMBER", False, 40,
+        "Cafeteira", "350", "casa", "AMBER", True, 40, None,
         (
             (
                 "Pool de cripto", "",
-                ((75, "APPLIED", "330", ""), (20, "GAIN", "24.60", "Taxas da pool")),
+                (
+                    (75, "APPLIED", "330", "", None),
+                    (20, "GAIN", "24.60", "Taxas da pool", None),
+                ),
             ),
         ),
     ),
@@ -488,7 +495,7 @@ class _DemoFamily:
 
     def _follow_daily(self) -> None:
         owner = FamilyMember.objects.get(id=self.member_id).user
-        for name, price, icon, color, private, days, investments in DAILY:
+        for name, price, icon, color, private, days, plan, investments in DAILY:
             item = DailyItem.objects.create(
                 family_id=None if private else self.family_id,
                 owner=owner if private else None,
@@ -499,16 +506,28 @@ class _DemoFamily:
                 color=color,
                 wanted_on=self.today + timedelta(days=days),
             )
+            if plan:
+                total, count, months, expected, _ = plan
+                item.planned_total, item.planned_count = Decimal(total), count
+                item.planned_from = add_months(self.today, -months)
+                item.expected_return = Decimal(expected)
+                item.save()
+                update_plan(item)
             for title, place, entries in investments:
                 investment = DailyInvestment.objects.create(item=item, name=title, place=place)
-                for ago, kind, amount, note in entries:
+                for ago, kind, amount, note, installment in entries:
                     DailyEntry.objects.create(
                         investment=investment,
                         date=self.today - timedelta(days=ago),
                         kind=kind,
                         amount=Decimal(amount),
                         note=note,
+                        installment=item.installments.filter(number=installment).first(),
                     )
+        for name, *_, plan, _ in DAILY:
+            if plan:
+                target = DailyItem.objects.get(name=plan[-1])
+                DailyItem.objects.filter(name=name).update(next_item=target)
 
     def _invest(self) -> None:
         goals = dict(

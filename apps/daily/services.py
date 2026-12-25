@@ -6,8 +6,8 @@ Só soma o que a pessoa lançou: não prevê, não recomenda e não movimenta co
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
-from uuid import UUID
+from decimal import ROUND_DOWN, Decimal
+from uuid import UUID, uuid5
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
@@ -16,12 +16,17 @@ from django.db.models import Q
 from apps.governance.models import FamilyMember
 from apps.governance.services import can_write
 from apps.ledger.money import format_brl
+from apps.ledger.services import add_months
 from apps.wealth.investments import AssetView, describe_asset, get_average_return, list_assets
 
 from .links import get_balance_on
-from .models import DailyEntry, DailyInvestment, DailyItem
+from .models import DailyEntry, DailyInstallment, DailyInvestment, DailyItem
 
 ZERO = Decimal("0.00")
+CENT = Decimal("0.01")
+# Acima disso o número não ajuda ninguém, e nem cabe na conta.
+MAX_EXPECTED = Decimal(10) ** 13
+MAX_INSTALLMENTS = 120
 MAX_AGE = timedelta(days=366 * 50)
 Kind = DailyEntry.Kind
 READ_ONLY = "Seu papel neste núcleo permite apenas visualização."
@@ -34,7 +39,8 @@ def visible_items(user, family_id: UUID):
     """Itens da família e os que são só desta pessoa. Toda leitura passa por aqui."""
     return (
         DailyItem.objects.filter(Q(family_id=family_id) | Q(owner=user))
-        .prefetch_related("investments__entries")
+        .select_related("next_item")
+        .prefetch_related("installments__entry", "investments__entries__installment")
         .order_by("created_at", "id")
     )
 
@@ -112,6 +118,9 @@ class Totals:
     gain: Decimal
     loss: Decimal
     fee: Decimal
+    # Veio de outro objetivo ou foi para outro destino: nem ganho, nem dinheiro novo.
+    moved_in: Decimal
+    moved_out: Decimal
     # Sobre o valor médio que ficou aplicado, como na página de investimentos.
     percent: Decimal | None
 
@@ -121,7 +130,8 @@ class Totals:
 
     @property
     def value(self) -> Decimal:
-        return self.applied - self.withdrawn + self.result
+        moved = self.moved_in - self.moved_out
+        return self.applied - self.withdrawn + moved + self.result
 
 
 def sum_entries(entries) -> Totals:
@@ -136,7 +146,7 @@ def sum_entries(entries) -> Totals:
             [
                 (entry.date, entry.signed_amount)
                 for entry in entries
-                if entry.kind in (Kind.APPLIED, Kind.WITHDRAWN)
+                if entry.kind not in (Kind.GAIN, Kind.LOSS, Kind.FEE)
             ],
             entries[0].date,
             entries[-1].date,
@@ -147,6 +157,8 @@ def sum_entries(entries) -> Totals:
         gain=totals[Kind.GAIN],
         loss=totals[Kind.LOSS],
         fee=totals[Kind.FEE],
+        moved_in=totals[Kind.MOVED_IN],
+        moved_out=totals[Kind.MOVED_OUT],
         percent=percent,
     )
 
@@ -169,7 +181,146 @@ class MonthView:
     applied: Decimal
     withdrawn: Decimal
     result: Decimal
+    moved: Decimal
     value: Decimal
+
+
+@dataclass(frozen=True)
+class InstallmentView:
+    installment: DailyInstallment
+    entry: DailyEntry | None
+    today: date
+
+    @property
+    def status(self) -> str:
+        if self.entry:
+            return "feito"
+        return "atrasado" if self.installment.date < self.today else "a fazer"
+
+
+@dataclass(frozen=True)
+class PlanView:
+    """O que a pessoa planejou, ao lado do que já fez."""
+
+    item: DailyItem
+    installments: list[InstallmentView]
+    applied: Decimal
+
+    @property
+    def total(self) -> Decimal:
+        return self.item.planned_total
+
+    @property
+    def done_count(self) -> int:
+        return sum(1 for view in self.installments if view.entry)
+
+    @property
+    def expected_gain(self) -> Decimal | None:
+        """Só aplica o percentual que a pessoa digitou ao que ela planejou.
+
+        Ao mês: cada aporte entra no começo do mês e rende até o fim do mês do
+        último, com rendimento sobre rendimento.
+        """
+        rate = self.item.expected_return
+        if rate is None:
+            return None
+        if self.item.return_period == DailyItem.ReturnPeriod.TOTAL:
+            gain = self.total * rate / 100
+        else:
+            rows = [view.installment for view in self.installments]
+            last = max(row.date for row in rows)
+            gain = sum(
+                (
+                    row.amount * ((1 + rate / 100) ** (_count_months(row.date, last) + 1) - 1)
+                    for row in rows
+                ),
+                ZERO,
+            )
+        return gain.quantize(CENT, ROUND_DOWN) if gain < MAX_EXPECTED else None
+
+    @property
+    def expected_total(self) -> Decimal | None:
+        gain = self.expected_gain
+        return None if gain is None else self.total + gain
+
+    @property
+    def expected_missing(self) -> Decimal:
+        """Quanto ainda faltaria para o preço, conforme o que vai pagar a compra."""
+        gain = self.expected_gain or ZERO
+        only_gain = self.item.pays_with == DailyItem.PaysWith.RESULT
+        return max(self.item.price - (gain if only_gain else self.total + gain), ZERO)
+
+
+def _count_months(start: date, end: date) -> int:
+    return (end.year - start.year) * 12 + end.month - start.month
+
+
+def split_total(total: Decimal, count: int) -> list[Decimal]:
+    """Partes iguais; os centavos que sobram vão para o último aporte."""
+    part = (total / count).quantize(CENT, ROUND_DOWN)
+    return [part] * (count - 1) + [total - part * (count - 1)]
+
+
+def get_plan(item: DailyItem, totals: Totals, today: date) -> PlanView | None:
+    rows = list(item.installments.all())
+    if not item.planned_total or not rows:
+        return None
+    views = [InstallmentView(row, getattr(row, "entry", None), today) for row in rows]
+    return PlanView(item, views, totals.applied)
+
+
+@transaction.atomic
+def update_plan(item: DailyItem) -> None:
+    """Refaz os aportes que faltam. Os já feitos nunca mudam.
+
+    A soma do que foi planejado é sempre o total; o valor real fica no lançamento.
+    """
+    list(item.investments.select_for_update())
+    rows = list(item.installments.select_related("entry").order_by("number"))
+    done = [row for row in rows if hasattr(row, "entry")]
+    item.installments.exclude(id__in=[row.id for row in done]).delete()
+    if not item.planned_total:
+        # Sem plano, os lançamentos continuam como lançamentos comuns.
+        item.installments.all().delete()
+        return
+    left = item.planned_total - sum((row.amount for row in done), ZERO)
+    count = item.planned_count - len(done)
+    if count < 0 or left < 0 or (count > 0) != (left > 0):
+        raise ValidationError(
+            f"Aportes já feitos: {len(done)}, com "
+            f"{format_brl(item.planned_total - left)} planejados. O total e o número de "
+            "aportes precisam incluir esses e o que falta."
+        )
+    if not count:
+        return
+    if left * 100 < count:
+        raise ValidationError("Dá menos de um centavo por aporte.")
+    used = {row.number for row in done}
+    numbers = [n for n in range(1, item.planned_count + len(done) + 1) if n not in used]
+    DailyInstallment.objects.bulk_create(
+        DailyInstallment(
+            item=item,
+            number=number,
+            date=add_months(item.planned_from, number - 1),
+            amount=amount,
+        )
+        for number, amount in zip(numbers, split_total(left, count), strict=False)
+    )
+
+
+@transaction.atomic
+def save_installment(row: DailyInstallment, today: date) -> None:
+    """Muda a data ou o valor de um aporte que falta. O total do plano acompanha."""
+    item = DailyItem.objects.select_for_update().get(id=row.item_id)
+    if DailyEntry.objects.filter(installment=row).exists():
+        raise ValidationError("Este aporte já foi feito. Altere o lançamento dele.")
+    if row.amount <= 0:
+        raise ValidationError("O valor deve ser maior que zero.")
+    if abs(row.date - today) > MAX_AGE:
+        raise ValidationError("Confira o ano da data.")
+    row.save()
+    item.planned_total = sum((r.amount for r in item.installments.all()), ZERO)
+    item.save(update_fields=["planned_total"])
 
 
 @dataclass(frozen=True)
@@ -180,23 +331,72 @@ class ItemView:
     totals: Totals
     entries: list[DailyEntry]
     can_change: bool
+    plan: PlanView | None
+    # Destino no fim, com o nome só se esta pessoa pode ver o outro objetivo.
+    next_name: str
 
     @property
     def value(self) -> Decimal:
         return sum((view.value for view in self.investments), ZERO)
 
     @property
+    def own_value(self) -> Decimal:
+        """O que pode ser redirecionado aqui, sem os investimentos ligados."""
+        return self.totals.value
+
+    @property
+    def counted(self) -> Decimal:
+        """O que conta para a compra: tudo ou só o ganho, como a pessoa escolheu."""
+        if self.item.pays_with == DailyItem.PaysWith.ALL:
+            return self.value
+        linked = sum(
+            (v.asset.result.gain for v in self.investments if v.asset and v.asset.result), ZERO
+        )
+        return min(max(self.totals.result + linked, ZERO), self.value)
+
+    @property
     def missing(self) -> Decimal:
-        return max(self.item.price - self.value, ZERO)
+        return max(self.item.price - self.counted, ZERO)
 
     @property
     def percent(self) -> int:
-        return max(min(int(self.value * 100 / self.item.price), 100), 0)
+        return max(min(int(self.counted * 100 / self.item.price), 100), 0)
 
     @property
     def open_investments(self) -> list[DailyInvestment]:
         """Os que recebem lançamentos aqui."""
         return [v.investment for v in self.investments if not v.investment.asset_id]
+
+
+HIDDEN = "outro objetivo"
+
+
+def _list_seen_names(items, user, family_id: UUID) -> dict:
+    """Nome dos objetivos ligados a estes, só dos que esta pessoa pode ver.
+
+    A chave é o id do objetivo ou, em um redirecionado, (move_id, id do lançamento).
+    """
+    visible = Q(family_id=family_id) | Q(owner=user)
+    nexts = {item.next_item_id for item in items if item.next_item_id}
+    names = dict(DailyItem.objects.filter(visible, id__in=nexts).values_list("id", "name"))
+    moved = [
+        entry
+        for item in items
+        for investment in item.investments.all()
+        for entry in investment.entries.all()
+        if entry.move_id
+    ]
+    if moved:
+        others = DailyEntry.objects.filter(
+            Q(investment__item__family_id=family_id) | Q(investment__item__owner=user),
+            move_id__in={entry.move_id for entry in moved},
+        ).values_list("move_id", "kind", "investment__item__name")
+        found = {(move_id, kind): name for move_id, kind, name in others}
+        for entry in moved:
+            other = Kind.MOVED_IN if entry.kind == Kind.MOVED_OUT else Kind.MOVED_OUT
+            if name := found.get((entry.move_id, other)):
+                names[entry.move_id, entry.id] = name
+    return names
 
 
 def describe_items(items, *, user, member: FamilyMember, today: date) -> list[ItemView]:
@@ -207,6 +407,7 @@ def describe_items(items, *, user, member: FamilyMember, today: date) -> list[It
         asset.id: describe_asset(asset, today)
         for asset in (list_assets(member.family_id).filter(id__in=linked) if linked else ())
     }
+    seen = _list_seen_names(items, user, member.family_id)
     views = []
     for item in items:
         investments, entries = [], []
@@ -214,17 +415,24 @@ def describe_items(items, *, user, member: FamilyMember, today: date) -> list[It
             own = list(investment.entries.all())
             for entry in own:
                 entry.investment = investment
+                entry.move_name = entry.note or seen.get((entry.move_id, entry.id), HIDDEN)
             entries += own
             investments.append(
                 InvestmentView(investment, sum_entries(own), assets.get(investment.asset_id))
             )
+        totals = sum_entries(entries)
+        next_name = item.next_goal
+        if item.next_item_id:
+            next_name = seen.get(item.next_item_id, HIDDEN)
         views.append(
             ItemView(
                 item=item,
                 investments=investments,
-                totals=sum_entries(entries),
+                totals=totals,
                 entries=_sort(entries)[::-1],
                 can_change=can_change(item, user, member),
+                plan=get_plan(item, totals, today),
+                next_name=next_name,
             )
         )
     return views
@@ -239,7 +447,16 @@ def list_months(entries) -> list[MonthView]:
     for month in sorted(by_month):
         totals = sum_entries(by_month[month])
         value += totals.value
-        months.append(MonthView(month, totals.applied, totals.withdrawn, totals.result, value))
+        months.append(
+            MonthView(
+                month,
+                totals.applied,
+                totals.withdrawn,
+                totals.result,
+                totals.moved_in - totals.moved_out,
+                value,
+            )
+        )
     return months[::-1]
 
 
@@ -284,6 +501,13 @@ def save_entry(entry: DailyEntry, today: date) -> bool:
     check_day(entry.date, today)
     if entry.amount <= 0:
         raise ValidationError("O valor deve ser maior que zero.")
+    if entry.kind != Kind.APPLIED:
+        entry.installment = None
+    if entry.installment and (
+        entry.installment.item_id != investment.item_id
+        or DailyEntry.objects.filter(installment=entry.installment).exclude(id=entry.id).exists()
+    ):
+        raise ValidationError("Este aporte já está feito. Escolha outro ou fora do plano.")
     if not is_new:
         # Um valor corrigido à mão deixa de ser a diferença calculada.
         entry.new_value = None
@@ -293,7 +517,10 @@ def save_entry(entry: DailyEntry, today: date) -> bool:
 
 
 @transaction.atomic
-def delete_entry(entry: DailyEntry) -> None:
+def delete_entry(entry: DailyEntry, *, user, member: FamilyMember) -> None:
+    if entry.move_id:
+        undo_move(entry.move_id, user=user, member=member)
+        return
     investment = _lock(entry.investment_id)
     entry.delete()
     _check_balance(investment)
@@ -303,7 +530,18 @@ def delete_entry(entry: DailyEntry) -> None:
 def delete_investment(investment: DailyInvestment) -> None:
     if investment.entries.filter(is_purchase=True).exists():
         raise ValidationError("Ele foi usado na compra. Antes, desfaça a compra.")
+    if investment.entries.filter(move_id__isnull=False).exists():
+        raise ValidationError("Ele tem dinheiro redirecionado. Antes, exclua esse lançamento.")
     investment.delete()
+
+
+@transaction.atomic
+def delete_item(item: DailyItem) -> None:
+    if DailyEntry.objects.filter(investment__item=item, move_id__isnull=False).exists():
+        raise ValidationError(
+            "Este objetivo tem dinheiro redirecionado. Antes, exclua esse lançamento."
+        )
+    item.delete()
 
 
 def get_difference(investment: DailyInvestment, value: Decimal, day: date) -> Decimal:
@@ -349,6 +587,7 @@ def buy_item(
     item = DailyItem.objects.select_for_update().get(id=item_id)
     if item.bought_on:
         return False
+    item.closed_on = None
     check_day(day, today)
     left = used
     for investment in item.investments.select_for_update().filter(asset_id__isnull=True):
@@ -369,14 +608,111 @@ def buy_item(
             "O que pagou com outro dinheiro não entra aqui."
         )
     item.bought_on, item.used_amount, item.transaction_id = day, used, transaction_id
-    item.save(update_fields=["bought_on", "used_amount", "transaction_id"])
+    item.save(update_fields=["bought_on", "closed_on", "used_amount", "transaction_id"])
     return True
 
 
 @transaction.atomic
-def undo_purchase(item_id: UUID) -> None:
-    """Volta para a lista, sem as retiradas que a compra lançou."""
+def reopen_item(item_id: UUID) -> None:
+    """Desfaz a compra, com as retiradas que ela lançou, ou o encerramento."""
     item = DailyItem.objects.select_for_update().get(id=item_id)
     DailyEntry.objects.filter(investment__item=item, is_purchase=True).delete()
-    item.bought_on = item.used_amount = item.transaction_id = None
-    item.save(update_fields=["bought_on", "used_amount", "transaction_id"])
+    item.bought_on = item.closed_on = item.used_amount = item.transaction_id = None
+    item.save(update_fields=["bought_on", "closed_on", "used_amount", "transaction_id"])
+
+
+# Terminar e redirecionar
+
+
+@transaction.atomic
+def close_item(item_id: UUID, today: date) -> None:
+    """Encerra sem comprar. Repetir não muda a data."""
+    DailyItem.objects.filter(id=item_id, bought_on=None, closed_on=None).update(closed_on=today)
+
+
+def _get_created_id(move_id: UUID, source_id: UUID) -> UUID:
+    """O id diz que o investimento nasceu deste redirecionamento, para desfazer."""
+    return uuid5(move_id, f"{source_id}:novo")
+
+
+@transaction.atomic
+def move_money(
+    move_id: UUID,
+    *,
+    source: DailyItem,
+    target: DailyItem | None,
+    name: str = "",
+    amount: Decimal,
+    day: date,
+    today: date,
+) -> bool:
+    """Leva o que ficou investido para outro objetivo, ou só anota o destino escrito.
+
+    Sai de cada investimento, na ordem, e entra em um de mesmo nome no outro
+    objetivo. Não é ganho, perda nem dinheiro novo. False se o envio é repetido.
+    O que era só da pessoa entra no da família sem o nome que tinha.
+    """
+    # Sempre na mesma ordem, para dois redirecionados cruzados não travarem.
+    ids = {source.id, target.id} if target else {source.id}
+    list(DailyItem.objects.select_for_update().filter(id__in=ids).order_by("id"))
+    if DailyEntry.objects.filter(move_id=move_id).exists():
+        return False
+    if target and source.id == target.id:
+        raise ValidationError("Escolha outro objetivo.")
+    if amount <= 0:
+        raise ValidationError("O valor deve ser maior que zero.")
+    check_day(day, today)
+    left = amount
+    for investment in source.investments.select_for_update().filter(asset_id__isnull=True):
+        part = min(left, get_balance_on(investment.entries.all(), day))
+        if part <= 0:
+            continue
+        sides = [(investment, Kind.MOVED_OUT)]
+        if target:
+            hide = source.is_private and not target.is_private
+            title = "Investimento redirecionado" if hide else investment.name
+            # Para o patrimônio não mudar, continua dentro da mesma conta.
+            same = {"name": title, "asset_id": None, "account_id": investment.account_id}
+            place = target.investments.filter(**same).first()
+            if place is None:
+                place = target.investments.create(
+                    id=_get_created_id(move_id, investment.id),
+                    place="" if hide else investment.place,
+                    **same,
+                )
+            sides.append((place, Kind.MOVED_IN))
+        for where, kind in sides:
+            DailyEntry.objects.create(
+                id=uuid5(move_id, f"{investment.id}:{kind}"),
+                investment=where,
+                date=day,
+                kind=kind,
+                amount=part,
+                # O nome do outro objetivo não é guardado: só aparece a quem pode vê-lo.
+                note="" if target else name,
+                move_id=move_id,
+            )
+        _check_balance(investment)
+        left -= part
+    if left > 0:
+        raise ValidationError(f"Nessa data havia {format_brl(amount - left)} para redirecionar.")
+    return True
+
+
+@transaction.atomic
+def undo_move(move_id: UUID, *, user, member: FamilyMember) -> None:
+    """Desfaz os dois lados juntos, se o dinheiro ainda estiver no outro objetivo."""
+    touched = list(
+        DailyInvestment.objects.select_for_update(of=("self",))
+        .filter(id__in=DailyEntry.objects.filter(move_id=move_id).values("investment_id"))
+        .select_related("item")
+        .order_by("id")
+    )
+    if not all(can_change(investment.item, user, member) for investment in touched):
+        raise ValidationError("Só quem pode alterar os dois objetivos desfaz este lançamento.")
+    DailyEntry.objects.filter(move_id=move_id).delete()
+    created = {_get_created_id(move_id, investment.id) for investment in touched}
+    for investment in touched:
+        _check_balance(investment)
+        if investment.id in created and not investment.entries.exists():
+            investment.delete()

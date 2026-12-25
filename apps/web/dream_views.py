@@ -215,7 +215,9 @@ def _describe_age(user, year) -> str:
     return f"você faz {year - profile.birth_year} anos"
 
 
-def _render_form(request, family, form, error, *, action, title, back_url):
+def _render_form(
+    request, family, form, error, *, action, title, back_url, submit_label="Salvar"
+):
     return render(
         request,
         "web/sonho_form.html",
@@ -226,7 +228,7 @@ def _render_form(request, family, form, error, *, action, title, back_url):
             "title": title,
             "back_url": back_url,
             "form_action": action,
-            "submit_label": "Salvar",
+            "submit_label": submit_label,
         },
     )
 

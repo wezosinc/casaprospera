@@ -80,7 +80,12 @@ Referências: [Contabilizei](https://www.contabilizei.com.br/contabilidade-onlin
 
 Para acompanhar, com lançamentos feitos à mão, o investimento que vai pagar uma compra pequena. Só soma o que foi lançado: não prevê, não busca preços e não movimenta contas. É um módulo à parte (`apps/daily`), com tabelas próprias; o resto do sistema só lê dele o que está em `apps/daily/links.py`.
 
-- **Tenho** = coloquei + ganhei − perdi − taxas − retirei, por data. Nunca sai mais do que havia; perder tudo pode.
+- **Planejamento** (opcional): comprar algo investindo um total em N aportes mensais, esperando um retorno. Tudo é digitado pela pessoa, sem sugestão.
+- **Retorno esperado:** no total (percentual × total planejado) ou ao mês (cada aporte entra no começo do mês e rende até o fim do mês do último, com rendimento sobre rendimento). Serve para comparar com o retorno real, que sai dos lançamentos.
+- **Aportes M1, M2, M3…:** total ÷ N; os centavos que sobram vão para o último. Data e valor de cada um podem mudar, e o total acompanha. "Marcar como feito" abre o lançamento preenchido, para a pessoa conferir. Excluir o lançamento volta o aporte para "a fazer". Mudar o plano só refaz os aportes que faltam.
+- **O que paga a compra:** tudo o que há investido, ou só o ganho, e o investimento continua inteiro.
+- **Redirecionar:** quando o objetivo termina (comprado ou encerrado), leva o que ficou investido para outro objetivo ou anota um destino escrito. Não é ganho, perda nem dinheiro novo. Entre objetivos, são dois lançamentos ligados: excluir um desfaz os dois. O nome de um objetivo só aparece a quem pode vê-lo.
+- **Tenho** = coloquei + ganhei − perdi − taxas − retirei ± redirecionado, por data. Nunca sai mais do que havia; perder tudo pode.
 - **Resultado** = ganhos − perdas − taxas. O percentual usa a mesma conta dos investimentos, do primeiro ao último lançamento.
 - **Atualizar o total:** a diferença até o valor informado aparece antes e só então vira ganho ou perda.
 - **Comprei:** pode ser antes de juntar tudo. O que foi usado vira retirada, o que sobrou continua no item, e a compra entra na linha da vida. Ligar a uma despesa já lançada é opcional; nenhuma é criada.

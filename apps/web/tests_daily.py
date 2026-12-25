@@ -3,8 +3,8 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from apps.daily.links import list_family_entries
-from apps.daily.models import DailyEntry, DailyInvestment, DailyItem
-from apps.daily.services import sum_entries
+from apps.daily.models import DailyEntry, DailyInstallment, DailyInvestment, DailyItem
+from apps.daily.services import split_total, sum_entries
 from apps.governance.models import FamilyMember
 from apps.wealth.history import get_net_worth_history
 from apps.wealth.models import Asset
@@ -269,7 +269,7 @@ class PurchaseTests(DailyTestCase):
         self.assertContains(self.buy(item, "600,00", date(2026, 11, 1)), "havia R$\xa00,00")
         item.refresh_from_db()
         self.assertIsNone(item.bought_on)
-        self.assertContains(self.buy(item, "600,00"), "sobraram R$\xa0100,00")
+        self.assertContains(self.buy(item, "600,00"), "tenho R$\xa0100,00 investidos")
         self.buy(item, "50,00")
         self.assertEqual(self.view(item).value, 100)
         self.assertContains(self.client.get(LINE), "Comprado: Luminária")
@@ -279,7 +279,7 @@ class PurchaseTests(DailyTestCase):
         self.client.force_login(self.partner)
         self.assertNotContains(self.client.get(LINE), "Luminária")
         self.client.force_login(self.user)
-        self.client.post(f"{DAILY}{item.id}/", {**self.base, "action": "undo_purchase"})
+        self.client.post(f"{DAILY}{item.id}/", {**self.base, "action": "reopen"})
         self.assertEqual(self.view(item).value, 700)
         self.assertNotContains(self.client.get(LINE), "Comprado: Luminária")
 
@@ -356,3 +356,283 @@ class NetWorthTests(DailyTestCase):
                 investment=investment, date=TODAY, kind="APPLIED", amount="0.10"
             )
         self.assertEqual(sum_entries(investment.entries.all()).value, D("3.00"))
+
+
+class PlanTests(DailyTestCase):
+    PLAN = {"planned_total": "600,00", "planned_count": "6", "planned_from": TODAY.isoformat()}
+
+    def plan(self, **extra):
+        return self.item(**{**self.PLAN, **extra})
+
+    def mark(self, item, number, amount=100, **extra):
+        row = item.installments.get(number=number)
+        return self.enter(item, "APPLIED", amount, installment_id=str(row.id), **extra)
+
+    def edit(self, item, **extra):
+        return self.post_item(
+            f"{DAILY}{item.id}/editar/", "edit_item", **{**self.PLAN, **extra}
+        )
+
+    def test_cents_go_to_the_last_one(self):
+        self.assertEqual(split_total(D("100.00"), 3), [D("33.33"), D("33.33"), D("33.34")])
+        self.assertEqual(split_total(D("0.03"), 3), [D("0.01")] * 3)
+        for total, count in ((D("600"), 6), (D("1234.57"), 7), (D("0.50"), 120)):
+            self.assertEqual(sum(split_total(total, count)), total)
+
+    def test_plan_reads_as_a_sentence(self):
+        other = self.item(name="Cafeteira")
+        item = self.plan(expected_return="5", next_item=str(other.id))
+        page = self.client.get(f"{DAILY}{item.id}/")
+        for text in ("R$\xa0600,00", "<strong>6</strong> aportes", "no total", "Cafeteira", "M6"):
+            self.assertContains(page, text)
+        rows = item.installments.all()
+        self.assertEqual({row.amount for row in rows}, {D("100")})
+        self.assertEqual((rows[0].date, len({r.date.month for r in rows})), (TODAY, 6))
+        self.assertFalse(DailyEntry.objects.exists())
+
+    def test_item_without_plan_looks_as_before(self):
+        item = self.item()
+        self.assertIsNone(self.view(item).plan)
+        page = self.client.get(f"{DAILY}{item.id}/")
+        self.assertNotContains(page, 'id="aportes"')
+        self.assertNotContains(page, "Se coloquei, qual aporte")
+
+    def test_expected_return_in_total_and_by_month(self):
+        plan = self.view(self.plan(expected_return="5")).plan
+        self.assertEqual((plan.expected_gain, plan.expected_total), (D("30"), D("630")))
+        self.assertEqual(plan.expected_missing, 0)
+        plan = self.view(self.plan(expected_return="1", return_period="MONTH")).plan
+        # Mês a mês, à mão: entra 100 e tudo rende 1%, seis vezes.
+        value = D(0)
+        for _ in range(6):
+            value = (value + 100) * D("1.01")
+        self.assertEqual(plan.expected_total, value.quantize(D("0.01"), "ROUND_DOWN"))
+        plan = self.view(self.plan(expected_return="5", pays_with="RESULT")).plan
+        self.assertEqual(plan.expected_missing, D("570"))
+
+    def test_return_too_big_does_not_break_the_page(self):
+        item = self.plan(planned_count="120", expected_return="999,99", return_period="MONTH")
+        self.assertContains(self.client.get(f"{DAILY}{item.id}/"), "grande demais")
+
+    def test_plan_errors(self):
+        for extra, text in (
+            ({"planned_count": ""}, "Em quantos aportes?"),
+            ({"planned_total": ""}, "Informe o total."),
+            ({"planned_total": "0,05"}, "menos de um centavo"),
+            ({"planned_count": "121"}, "de 1 a 120"),
+            ({"planned_from": "9999-12-01"}, "Confira o ano"),
+            ({"next_item": "outro"}, "Escreva o destino"),
+        ):
+            self.assertContains(self.post_item(**{**self.PLAN, **extra}), text)
+        self.assertFalse(DailyItem.objects.exists())
+
+    def test_marking_opens_the_form_filled_in_and_saves_only_on_submit(self):
+        item = self.plan()
+        page = self.client.get(f"{DAILY}{item.id}/?aporte=2")
+        row = item.installments.get(number=2)
+        self.assertContains(page, 'value="100,00"')
+        self.assertContains(page, f'value="{row.id}" selected')
+        self.assertFalse(DailyEntry.objects.exists())
+        token = str(uuid.uuid4())
+        self.mark(item, 2, 120, token=token)
+        self.assertContains(self.mark(item, 2, 120, token=token), "já estava registrado")
+        view = self.view(item)
+        self.assertEqual(DailyEntry.objects.count(), 1)
+        self.assertEqual((view.plan.done_count, view.plan.applied), (1, D("120")))
+        self.assertEqual(view.plan.installments[1].status, "feito")
+        # O mesmo aporte não é feito duas vezes; fora do plano continua podendo.
+        self.mark(item, 2)
+        self.enter(item, "APPLIED", 7)
+        self.assertEqual(DailyEntry.objects.count(), 2)
+
+    def test_deleting_the_entry_returns_it_to_do(self):
+        item = self.plan()
+        self.mark(item, 1)
+        entry = DailyEntry.objects.get()
+        self.client.post(
+            f"{DAILY}{item.id}/lancamentos/{entry.id}/excluir/", {**self.base, "action": "delete"}
+        )
+        self.assertFalse(DailyEntry.objects.exists())
+        self.assertEqual(self.view(item).plan.installments[0].status, "a fazer")
+
+    def test_late_status(self):
+        item = self.plan(planned_from="2020-01-10")
+        self.assertEqual(self.view(item).plan.installments[0].status, "atrasado")
+
+    def test_gain_never_counts_as_contribution(self):
+        item = self.plan()
+        self.enter(item, "APPLIED", 10)
+        row = item.installments.first()
+        self.enter(item, "GAIN", 5, installment_id=str(row.id))
+        self.assertEqual(self.view(item).plan.done_count, 0)
+
+    def test_changing_the_plan_keeps_what_was_done(self):
+        item = self.plan()
+        self.mark(item, 1, 150)
+        self.edit(item, planned_total="500,00", planned_count="3")
+        rows = [(r.number, r.amount) for r in item.installments.all()]
+        self.assertEqual(rows, [(1, D("100")), (2, D("200")), (3, D("200"))])
+        entry = DailyEntry.objects.get()
+        self.assertEqual((entry.amount, entry.installment.number), (D("150"), 1))
+        self.assertContains(self.edit(item, planned_total="50,00", planned_count="2"), "já feitos")
+        self.edit(item, planned_total="", planned_count="", planned_from="")
+        entry.refresh_from_db()
+        self.assertEqual((entry.amount, entry.installment), (D("150"), None))
+
+    def test_editing_one_updates_the_total_and_survives_a_rename(self):
+        item = self.plan()
+        row = item.installments.get(number=3)
+        url = f"{DAILY}{item.id}/aportes/{row.id}/"
+        data = {
+            **self.base, "action": "edit_installment", "token": str(uuid.uuid4()),
+            "date": "2027-05-20", "amount": "130,50",
+        }  # fmt: skip
+        self.client.post(url, data)
+        row.refresh_from_db()
+        item.refresh_from_db()
+        self.assertEqual((row.amount, item.planned_total), (D("130.50"), D("630.50")))
+        self.edit(item, name="Outro nome", planned_total="630,50")
+        self.assertTrue(DailyInstallment.objects.filter(id=row.id, amount="130.50").exists())
+        self.mark(item, 3)
+        self.assertContains(self.client.post(url, data), "já foi feito")
+        self.client.force_login(self.partner)
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_only_the_gain_pays(self):
+        item = self.plan(pays_with="RESULT", price="50,00")
+        self.mark(item, 1)
+        self.assertEqual((self.view(item).percent, self.view(item).missing), (0, D("50")))
+        self.enter(item, "GAIN", 20)
+        self.assertEqual(self.view(item).missing, D("30"))
+
+
+class RedirectTests(DailyTestCase):
+    def close(self, item):
+        return self.client.post(f"{DAILY}{item.id}/", {**self.base, "action": "close"})
+
+    def move(self, item, target, amount="110,00", **extra):
+        data = {
+            **self.base, "action": "move_money", "token": str(uuid.uuid4()), "amount": amount,
+            "target": str(getattr(target, "id", target)), "day": TODAY.isoformat(),
+        }  # fmt: skip
+        return self.client.post(
+            f"{DAILY}{item.id}/redirecionar/", {**data, **extra}, follow=True
+        )
+
+    def finished(self, **extra):
+        item = self.item(name="Origem secreta", **extra)
+        self.enter(item, "APPLIED", 100)
+        self.enter(item, "GAIN", 10)
+        self.close(item)
+        return item
+
+    def undo(self, entry):
+        return self.client.post(
+            f"{DAILY}{entry.investment.item_id}/lancamentos/{entry.id}/excluir/",
+            {**self.base, "action": "delete"},
+            follow=True,
+        )
+
+    def test_only_after_it_is_finished(self):
+        item, other = self.item(), self.item(name="Outro")
+        self.enter(item, "APPLIED", 100)
+        self.assertContains(self.move(item, other), "quando o objetivo terminar")
+        self.close(item)
+        self.assertContains(self.client.get(f"{DAILY}{item.id}/"), "Redirecionar investimento")
+        self.assertEqual(self.client.get(f"{DAILY}{item.id}/redirecionar/").status_code, 200)
+        self.assertEqual(DailyEntry.objects.count(), 1)
+
+    def test_to_another_objective_is_not_gain_nor_new_money(self):
+        item, other = self.finished(scope="family"), self.item(name="Outro", scope="family")
+        before, token = self.net_worth(), str(uuid.uuid4())
+        self.assertContains(self.move(item, other, token=token), "redirecionados para Outro")
+        self.move(item, other, token=token)
+        self.assertEqual(DailyEntry.objects.filter(move_id=token).count(), 2)
+        self.assertEqual(self.net_worth(), before)
+        source, target = self.view(item), self.view(other)
+        self.assertEqual((source.value, source.totals.result), (0, D("10")))
+        totals = target.totals
+        self.assertEqual((target.value, totals.applied, totals.result), (D("110"), 0, 0))
+        self.assertContains(self.client.get(f"{DAILY}{item.id}/"), "Redirecionado para Outro")
+        page = self.client.get(f"{DAILY}{other.id}/")
+        self.assertContains(page, "Redirecionado de Origem secreta")
+
+    def test_limits(self):
+        item, other = self.finished(), self.item(name="Outro")
+        self.assertContains(self.move(item, other, "110,01"), "havia R$\xa0110,00")
+        self.move(item, other, "0")
+        self.move(item, item)
+        self.move(item, uuid.uuid4())
+        self.move(item, "outro")
+        self.assertFalse(DailyEntry.objects.exclude(move_id=None).exists())
+        self.move(item, other, "60,00")
+        self.assertEqual((self.view(item).value, self.view(other).value), (D("50"), D("60")))
+
+    def test_undo_from_either_side(self):
+        item, other = self.finished(), self.item(name="Outro")
+        places = other.investments.count()
+        for kind in ("MOVED_IN", "MOVED_OUT"):
+            self.move(item, other)
+            self.undo(DailyEntry.objects.get(kind=kind))
+            self.assertEqual((self.view(item).value, self.view(other).value), (D("110"), 0))
+            self.assertEqual(other.investments.count(), places)
+
+    def test_undo_removes_the_investment_it_created_and_respects_use(self):
+        item, other = self.finished(), self.item(name="Outro", investment="Tesouro")
+        self.move(item, other)
+        self.assertEqual(other.investments.count(), 2)
+        place = other.investments.get(name="Bitcoin")
+        self.enter(other, "WITHDRAWN", 50, investment_id=str(place.id))
+        entry = DailyEntry.objects.get(kind="MOVED_IN")
+        self.undo(entry)
+        self.assertTrue(DailyEntry.objects.filter(id=entry.id).exists())
+        DailyEntry.objects.filter(kind="WITHDRAWN").delete()
+        self.undo(entry)
+        self.assertEqual(other.investments.count(), 1)
+
+    def test_free_text_only_records_the_exit(self):
+        item = self.finished()
+        self.move(item, "outro", name="Reserva da viagem")
+        self.assertEqual(DailyEntry.objects.get(kind="MOVED_OUT").note, "Reserva da viagem")
+        self.assertFalse(DailyEntry.objects.filter(kind="MOVED_IN").exists())
+        page = self.client.get(f"{DAILY}{item.id}/")
+        self.assertContains(page, "Redirecionado para Reserva da viagem")
+
+    def test_private_names_are_not_shown_to_the_family(self):
+        item = self.item(name="Origem secreta", investment="Aposta secreta")
+        family = self.item(name="Da casa", scope="family", next_item=str(item.id))
+        self.enter(item, "APPLIED", 110)
+        self.close(item)
+        before = self.net_worth()
+        self.move(item, family)
+        self.assertEqual(self.net_worth(), before + 110)
+        self.assertContains(self.client.get(f"{DAILY}{family.id}/"), "Origem secreta")
+        self.client.force_login(self.partner)
+        for url in (DAILY, f"{DAILY}{family.id}/", f"{DAILY}{family.id}/editar/"):
+            self.assertNotContains(self.client.get(url), "secreta")
+        entry = DailyEntry.objects.get(kind="MOVED_IN")
+        self.assertContains(self.undo(entry), "Só quem pode alterar os dois")
+        self.assertTrue(DailyEntry.objects.filter(id=entry.id).exists())
+        self.assertEqual(self.client.get(f"{DAILY}{item.id}/redirecionar/").status_code, 404)
+
+    def test_viewer_and_others_cannot_redirect(self):
+        item, other = self.finished(scope="family"), self.item(name="Outro", scope="family")
+        self.view_as_viewer()
+        self.assertEqual(self.move(item, other).status_code, 403)
+        self.assertFalse(DailyEntry.objects.filter(kind="MOVED_OUT").exists())
+
+    def test_moved_objective_is_not_deleted_before_undoing(self):
+        item, other = self.finished(), self.item(name="Outro")
+        self.move(item, other)
+        for one in (item, other):
+            self.client.post(f"{DAILY}{one.id}/excluir/", {**self.base, "action": "delete"})
+        self.assertEqual(DailyItem.objects.count(), 2)
+
+    def test_after_buying_what_is_left_can_go(self):
+        item = self.item(price="60,00")
+        other = self.item(name="Outro")
+        self.enter(item, "APPLIED", 100)
+        self.buy(item, "60,00")
+        self.move(item, other, "40,00")
+        self.assertEqual((self.view(item).value, self.view(other).value), (0, D("40")))
+        self.assertFalse(self.view(item).own_value)

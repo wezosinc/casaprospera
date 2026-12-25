@@ -3,23 +3,64 @@
 from uuid import UUID
 
 from django import forms
+from django.utils import timezone
 
 from apps.daily.models import DailyEntry, DailyItem
+from apps.daily.services import MAX_AGE, MAX_INSTALLMENTS
 
 from .dream_forms import _text
-from .forms import ERRORS, DayField
+from .forms import ERRORS, DayField, ParsedField
 from .icons import DREAM_ICONS
-from .pillar_forms import TokenForm, _money_field, _optional_money
+from .pillar_forms import (
+    TokenForm,
+    _money_field,
+    _optional_money,
+    _optional_number,
+    _parse_blank_or,
+    _parse_rate,
+)
 
 NEW_VALUE = "VALUE"
+OTHER_PLACE = "outro"
+MOVED = (DailyEntry.Kind.MOVED_OUT, DailyEntry.Kind.MOVED_IN)
+TYPED_KINDS = [choice for choice in DailyEntry.Kind.choices if choice[0] not in MOVED]
 CHOOSE = {**ERRORS, "invalid_choice": "Escolha uma das opções."}
+
+
+def _name_with_scope(item) -> str:
+    return f"{item.name} ({'só eu vejo' if item.is_private else 'da família'})"
 
 
 class DailyItemForm(TokenForm):
     name = _text("O que eu quero", 120, placeholder="Ex.: Espelho para a sala")
     price = _money_field("Quanto custa (R$)")
     investment = _text("Onde estou investindo", 120, placeholder="Ex.: Pool de cripto")
-    wanted_on = DayField(label="Para quando (opcional)", required=False)
+    planned_total = _optional_money("Quanto vou investir no total (R$)")
+    planned_count = _optional_number("Em quantos aportes mensais", 1, MAX_INSTALLMENTS)
+    planned_from = DayField(label="Primeiro aporte em", required=False)
+    expected_return = ParsedField(
+        label="Esperando um retorno de (%)",
+        required=False,
+        parser=_parse_blank_or(_parse_rate),
+        widget=forms.TextInput(attrs={"inputmode": "decimal", "placeholder": "Você escolhe"}),
+    )
+    return_period = forms.ChoiceField(
+        label="Esse retorno é",
+        required=False,
+        choices=DailyItem.ReturnPeriod.choices,
+        error_messages=CHOOSE,
+    )
+    pays_with = forms.ChoiceField(
+        label="O que vai pagar a compra",
+        required=False,
+        choices=DailyItem.PaysWith.choices,
+        error_messages=CHOOSE,
+    )
+    next_item = forms.ChoiceField(
+        label="Quando terminar, redirecionar para", required=False, error_messages=CHOOSE
+    )
+    next_goal = _text("Se for outro destino, qual", 120, required=False)
+    wanted_on = DayField(label="Comprar até (opcional)", required=False)
     scope = forms.ChoiceField(
         label="Quem vê",
         choices=[("person", "Só eu"), ("family", "A família também")],
@@ -35,8 +76,16 @@ class DailyItemForm(TokenForm):
         label="Cor", choices=DailyItem.Color.choices, error_messages=CHOOSE
     )
 
-    def __init__(self, *args, can_share, can_hide=True, editing=False, **kwargs):
+    def __init__(
+        self, *args, can_share, others=(), keep="", can_hide=True, editing=False, **kwargs
+    ):
         super().__init__(*args, **kwargs)
+        self.fields["next_item"].choices = [
+            ("", "Ainda não decidi"),
+            *((str(item.id), _name_with_scope(item)) for item in others),
+            *([(keep, "Manter o de agora")] if keep else []),
+            (OTHER_PLACE, "Outro destino (escrever)"),
+        ]
         if editing:
             del self.fields["investment"]
         scope = self.fields["scope"]
@@ -44,6 +93,33 @@ class DailyItemForm(TokenForm):
             scope.choices = scope.choices[:1]
         elif not can_hide:
             scope.choices = scope.choices[1:]
+
+    def clean(self):
+        """O planejamento é opcional, mas o total e os aportes andam juntos."""
+        data = super().clean()
+        data["return_period"] = data.get("return_period") or DailyItem.ReturnPeriod.TOTAL
+        data["pays_with"] = data.get("pays_with") or DailyItem.PaysWith.ALL
+        total, count = data.get("planned_total"), data.get("planned_count")
+        if "planned_total" in data and "planned_count" in data:
+            if total and not count:
+                self.add_error("planned_count", "Em quantos aportes?")
+            elif count and not total:
+                self.add_error("planned_total", "Informe o total.")
+            elif total and not data.get("planned_from"):
+                data["planned_from"] = timezone.localdate()
+        start = data.get("planned_from")
+        if start and abs(start - timezone.localdate()) > MAX_AGE:
+            self.add_error("planned_from", "Confira o ano da data.")
+        if data.get("expected_return") is not None and "planned_total" in data and not total:
+            self.add_error("planned_total", "Informe quanto vai investir.")
+        target = data.get("next_item")
+        if target == OTHER_PLACE:
+            data["next_item"] = None
+            if not data.get("next_goal"):
+                self.add_error("next_goal", "Escreva o destino.")
+        elif "next_item" in data:
+            data["next_item"], data["next_goal"] = UUID(target) if target else None, ""
+        return data
 
 
 def _uuid_choice(label):
@@ -79,22 +155,30 @@ class DailyEntryForm(TokenForm):
     """Lançamento rápido. Um tipo a mais só pergunta o total e calcula a diferença."""
 
     kind = forms.ChoiceField(
-        label="O que aconteceu", choices=DailyEntry.Kind.choices, error_messages=CHOOSE
+        label="O que aconteceu", choices=TYPED_KINDS, error_messages=CHOOSE
     )
     amount = _optional_money("Valor (R$)", zero=True)
     investment_id = forms.TypedChoiceField(
         label="Em qual investimento", coerce=UUID, error_messages=CHOOSE
     )
     date = DayField(label="Data")
+    installment_id = _uuid_choice("Se coloquei, qual aporte do plano")
     note = _text("Anotação (opcional)", 200, required=False)
 
-    def __init__(self, *args, investments, editing=False, **kwargs):
+    def __init__(self, *args, investments, installments=(), editing=False, **kwargs):
         super().__init__(*args, **kwargs)
+        if installments:
+            self.fields["installment_id"].choices = [
+                ("", "Fora do plano"),
+                *((str(row.id), f"M{row.number}, {row.date:%d/%m/%Y}") for row in installments),
+            ]
+        else:
+            del self.fields["installment_id"]
         self.fields["amount"].required = True
         if not editing:
             self.fields["kind"].choices = [
                 ("", "Escolha"),
-                *DailyEntry.Kind.choices,
+                *TYPED_KINDS,
                 (NEW_VALUE, "Atualizar: tenho agora no total"),
             ]
         # Com um investimento só, não há o que escolher.
@@ -120,3 +204,29 @@ class DailyPurchaseForm(TokenForm):
         super().__init__(*args, **kwargs)
         self.fields["used"].required = True
         self.fields["transaction_id"].choices = [("", "Não ligar"), *expenses]
+
+
+class DailyInstallmentForm(TokenForm):
+    date = DayField(label="Quando")
+    amount = _money_field("Quanto (R$)")
+
+
+class DailyMoveForm(TokenForm):
+    amount = _money_field("Quanto vou redirecionar (R$)")
+    target = forms.ChoiceField(label="Para onde", error_messages=CHOOSE)
+    name = _text("Se for outro destino, qual", 120, required=False)
+    day = DayField(label="Data")
+
+    def __init__(self, *args, targets, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["target"].choices = [
+            ("", "Escolha"),
+            *((str(item.id), _name_with_scope(item)) for item in targets),
+            (OTHER_PLACE, "Outro destino (escrever)"),
+        ]
+
+    def clean(self):
+        data = super().clean()
+        if data.get("target") == OTHER_PLACE and not data.get("name"):
+            self.add_error("name", "Escreva o destino.")
+        return data

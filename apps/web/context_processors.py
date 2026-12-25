@@ -58,6 +58,8 @@ SECTIONS = (
             "app_daily_item",
             "app_edit_daily",
             "app_buy_daily",
+            "app_move_daily",
+            "app_edit_daily_installment",
             "app_delete_daily",
             "app_add_daily_investment",
             "app_edit_daily_investment",

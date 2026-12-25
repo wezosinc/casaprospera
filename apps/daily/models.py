@@ -19,6 +19,14 @@ class DailyItem(models.Model):
         PINK = "PINK", "Rosa"
         AMBER = "AMBER", "Amarelo"
 
+    class ReturnPeriod(models.TextChoices):
+        TOTAL = "TOTAL", "no total"
+        MONTH = "MONTH", "ao mês"
+
+    class PaysWith(models.TextChoices):
+        ALL = "ALL", "Tudo o que eu tiver investido"
+        RESULT = "RESULT", "Só o que eu ganhar"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     family_id = models.UUIDField(null=True, blank=True, db_index=True)
     owner = models.ForeignKey(
@@ -38,6 +46,30 @@ class DailyItem(models.Model):
     name = models.CharField(max_length=120)
     price = models.DecimalField(max_digits=15, decimal_places=2)
     wanted_on = models.DateField(null=True, blank=True)
+    # Planejamento, todo digitado pela pessoa: total dividido em aportes mensais.
+    planned_total = models.DecimalField(
+        max_digits=15, decimal_places=2, null=True, blank=True
+    )
+    planned_count = models.PositiveSmallIntegerField(null=True, blank=True)
+    planned_from = models.DateField(null=True, blank=True, help_text="Mês do primeiro aporte.")
+    expected_return = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True, help_text="Em %."
+    )
+    return_period = models.CharField(
+        max_length=16,
+        choices=ReturnPeriod.choices,
+        default=ReturnPeriod.TOTAL,
+        db_default=ReturnPeriod.TOTAL,
+    )
+    pays_with = models.CharField(
+        max_length=16, choices=PaysWith.choices, default=PaysWith.ALL, db_default=PaysWith.ALL
+    )
+    # Para onde o investimento vai no fim: outro objetivo ou um destino escrito.
+    next_item = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    next_goal = models.CharField(max_length=120, blank=True, default="", db_default="")
+    closed_on = models.DateField(null=True, blank=True, help_text="Encerrado sem comprar.")
     icon = models.CharField(max_length=16, default="sacola")
     color = models.CharField(max_length=16, choices=Color.choices, default=Color.GREEN)
     bought_on = models.DateField(null=True, blank=True)
@@ -69,6 +101,33 @@ class DailyItem(models.Model):
     @property
     def is_private(self) -> bool:
         return self.owner_id is not None
+
+    @property
+    def finished_on(self):
+        return self.bought_on or self.closed_on
+
+
+class DailyInstallment(models.Model):
+    """Aporte planejado: M1, M2, M3… Fica feito quando há um lançamento ligado a ele."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    item = models.ForeignKey(DailyItem, on_delete=models.CASCADE, related_name="installments")
+    number = models.PositiveSmallIntegerField()
+    date = models.DateField()
+    amount = models.DecimalField(max_digits=15, decimal_places=2)
+
+    class Meta:
+        verbose_name = "Aporte planejado da Zona de combate"
+        verbose_name_plural = "Aportes planejados da Zona de combate"
+        ordering = ("number",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("item", "number"), name="daily_installment_once_per_item"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Aporte {self.id}"
 
 
 class DailyInvestment(models.Model):
@@ -111,6 +170,9 @@ class DailyEntry(models.Model):
         LOSS = "LOSS", "Perdi"
         FEE = "FEE", "Paguei taxa"
         WITHDRAWN = "WITHDRAWN", "Retirei"
+        # Só o botão "Redirecionar" cria estes dois.
+        MOVED_OUT = "MOVED_OUT", "Redirecionado para"
+        MOVED_IN = "MOVED_IN", "Redirecionado de"
 
     # O que cada tipo faz com o total.
     SIGNS = {
@@ -119,6 +181,8 @@ class DailyEntry(models.Model):
         Kind.LOSS: -1,
         Kind.FEE: -1,
         Kind.WITHDRAWN: -1,
+        Kind.MOVED_OUT: -1,
+        Kind.MOVED_IN: 1,
     }
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -137,6 +201,16 @@ class DailyEntry(models.Model):
         help_text="Total informado, quando o ganho ou a perda saiu da diferença.",
     )
     is_purchase = models.BooleanField(default=False)
+    installment = models.OneToOneField(
+        DailyInstallment,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="entry",
+    )
+    move_id = models.UUIDField(
+        null=True, blank=True, db_index=True, help_text="Une a saída e a entrada do redirecionado."
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

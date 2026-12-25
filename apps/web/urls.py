@@ -15,7 +15,9 @@ from .daily_views import (
     delete_daily_investment_view,
     delete_daily_view,
     edit_daily_entry_view,
+    edit_daily_installment_view,
     edit_daily_view,
+    move_daily_view,
 )
 from .dream_views import (
     delete_dream_view,
@@ -94,6 +96,7 @@ daily_urls = [
     path(f"{DAILY}<uuid:item_id>/", daily_item_view, name="app_daily_item"),
     path(f"{DAILY}<uuid:item_id>/editar/", edit_daily_view, name="app_edit_daily"),
     path(f"{DAILY}<uuid:item_id>/comprar/", buy_daily_view, name="app_buy_daily"),
+    path(f"{DAILY}<uuid:item_id>/redirecionar/", move_daily_view, name="app_move_daily"),
     path(f"{DAILY}<uuid:item_id>/excluir/", delete_daily_view, name="app_delete_daily"),
     path(
         f"{DAILY}<uuid:item_id>/investimentos/novo/",
@@ -109,6 +112,11 @@ daily_urls = [
         f"{DAILY}<uuid:item_id>/investimentos/<uuid:investment_id>/excluir/",
         delete_daily_investment_view,
         name="app_delete_daily_investment",
+    ),
+    path(
+        f"{DAILY}<uuid:item_id>/aportes/<uuid:installment_id>/",
+        edit_daily_installment_view,
+        name="app_edit_daily_installment",
     ),
     path(
         f"{DAILY}<uuid:item_id>/lancamentos/<uuid:entry_id>/",

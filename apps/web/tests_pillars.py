@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from unittest import mock
 
@@ -445,29 +445,34 @@ class BankCheckTests(PillarTestCase):
         self.assertNotContains(self.client.get(CHECK), "Conferir uma conta")
 
 
-WISHES = f"{PLANNING}quero-comprar/"
+WISHES = "/app/sonhos/cofrinhos/"
 
 
 class WishTests(PillarTestCase):
     def add(self, **extra):
         data = {"name": "Fone", "price": "200,00", "days": 7, "category_id": str(self.category.id)}
-        return self.client.post(WISHES, {"action": "add_wish", **data, **extra})
+        data |= {"scope": "family", "color": "PINK"}
+        return self.client.post(WISHES, {"action": "add_wish", **data, **extra}, follow=True)
 
     def decide(self, wish, action, **extra):
-        return self.client.post(f"{WISHES}{wish.id}/", {"action": action, **extra})
+        return self.client.post(
+            f"{WISHES}{wish.id}/", {"action": action, **extra}, follow=True
+        )
 
     def test_wait_and_effect_on_the_budget(self):
         self.budget(amount=150)
         token = str(uuid.uuid4())
         page = self.add(token=token)
         self.assertContains(page, "Esperando até 27/12/2026")
-        self.assertContains(page, "o orçamento do mês passa R$\xa050,00")
         self.assertContains(self.add(token=token), "já estava na lista")
         wish = Wish.objects.get()
+        page = self.client.get(f"{WISHES}{wish.id}/")
+        self.assertContains(page, "o orçamento do mês passa R$\xa050,00")
         self.decide(wish, "wait", days=30)
         wish.refresh_from_db()
         self.assertEqual(wish.wait_until, date(2027, 1, 19))
-        Wish.objects.update(wait_until=TODAY)
+        created = datetime(2026, 12, 10, 12, tzinfo=UTC)
+        Wish.objects.update(wait_until=TODAY, created_at=created)
         self.assertContains(self.client.get(WISHES), "Hora de decidir")
         self.assertContains(self.decide(wish, "wait", days=0), "Escolha de 1 a 365 dias")
 
@@ -503,9 +508,8 @@ class WishTests(PillarTestCase):
         self.assertEqual(self.client.get("/app/lancamentos/?desejo=x").status_code, 200)
         self.assertContains(self.decide(wish, "drop"), "saiu da lista")
         self.view_as_viewer()
-        self.assertEqual(self.add().status_code, 403)
+        self.assertContains(self.add(), "Escolha uma das opções")
         self.assertEqual(self.decide(wish, "wait", days=3).status_code, 403)
-        self.assertEqual(self.client.get(f"{WISHES}{wish.id}/").status_code, 405)
 
 
 class InvestAndTipsTests(PillarTestCase):

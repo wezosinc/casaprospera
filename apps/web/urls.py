@@ -35,18 +35,15 @@ from .pillar_views import (
     committed_income_view,
     cost_of_living_view,
     debts_view,
-    decide_wish_view,
     delete_annual_bill_view,
     delete_debt_view,
     dismiss_tip_view,
     edit_annual_bill_view,
     edit_debt_view,
-    hour_value_view,
     month_summary_view,
     pay_annual_bill_view,
     pay_debt_view,
     reserve_view,
-    wishes_view,
 )
 from .views import (
     ResetConfirmView,
@@ -74,10 +71,46 @@ from .views import (
     transactions_view,
     transfer_view,
 )
+from .wish_views import (
+    delete_wish_entry_view,
+    delete_wish_path_view,
+    delete_wish_view,
+    edit_wish_entry_view,
+    edit_wish_view,
+    hour_value_view,
+    old_wishes_view,
+    wish_view,
+    wishes_view,
+)
 
 app_name = "web"
 
+WISHES = "app/sonhos/cofrinhos/"
+wish_urls = [
+    path(WISHES, wishes_view, name="app_wishes"),
+    path(f"{WISHES}hora/", hour_value_view, name="app_hour_value"),
+    path(f"{WISHES}<uuid:wish_id>/", wish_view, name="app_wish"),
+    path(f"{WISHES}<uuid:wish_id>/editar/", edit_wish_view, name="app_edit_wish"),
+    path(f"{WISHES}<uuid:wish_id>/excluir/", delete_wish_view, name="app_delete_wish"),
+    path(
+        f"{WISHES}<uuid:wish_id>/registros/<uuid:entry_id>/",
+        edit_wish_entry_view,
+        name="app_edit_wish_entry",
+    ),
+    path(
+        f"{WISHES}<uuid:wish_id>/registros/<uuid:entry_id>/excluir/",
+        delete_wish_entry_view,
+        name="app_delete_wish_entry",
+    ),
+    path(
+        f"{WISHES}<uuid:wish_id>/caminhos/<uuid:path_id>/excluir/",
+        delete_wish_path_view,
+        name="app_delete_wish_path",
+    ),
+]
+
 urlpatterns = [
+    *wish_urls,
     path("", RedirectView.as_view(pattern_name="web:suite", permanent=False), name="root"),
     path("suite/", suite_hub, name="suite"),
     # Portal 1: Financeiro (Usuário / Família)
@@ -146,13 +179,10 @@ urlpatterns = [
     ),
     path("app/planejamento/resumo/", month_summary_view, name="app_summary"),
     path("app/planejamento/conferir/", bank_check_view, name="app_bank_check"),
-    path("app/planejamento/quero-comprar/", wishes_view, name="app_wishes"),
+    path("app/planejamento/quero-comprar/", old_wishes_view, name="app_old_wishes"),
     path(
-        "app/planejamento/quero-comprar/<uuid:wish_id>/",
-        decide_wish_view,
-        name="app_decide_wish",
+        "app/planejamento/quero-comprar/<uuid:wish_id>/", old_wishes_view, name="app_old_wish"
     ),
-    path("app/planejamento/quero-comprar/hora/", hour_value_view, name="app_hour_value"),
     path("app/planejamento/dividas/", debts_view, name="app_debts"),
     path("app/planejamento/dividas/<uuid:debt_id>/editar/", edit_debt_view, name="app_edit_debt"),
     path("app/planejamento/dividas/<uuid:debt_id>/pagar/", pay_debt_view, name="app_pay_debt"),

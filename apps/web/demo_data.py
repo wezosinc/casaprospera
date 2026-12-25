@@ -28,7 +28,7 @@ from apps.ledger.services import (
     record_transfer,
 )
 from apps.planning.annual import save_bill
-from apps.planning.models import AnnualBill, Wish
+from apps.planning.models import AnnualBill, Wish, WishEntry, WishPath
 from apps.planning.services import upsert_budget
 from apps.wealth.debts import save_debt
 from apps.wealth.investments import create_asset, record_movement, record_value
@@ -91,9 +91,21 @@ DEBTS = (
 )
 # (nome, preço, categoria, dias até decidir)
 WISHES = (
-    ("Fone de ouvido", 189, "Outras despesas", 0),
-    ("Jantar de aniversário", 160, "Restaurantes e delivery", 6),
-)
+    # (compra, preço, categoria, dias de espera, meses, cor, só da Ana?, registros)
+    (
+        "Fone de ouvido", 189, "Outras despesas", 0, 2, "PINK", True,
+        ((50, "IN", 60, ""), (20, "IN", 45, ""), (9, "OUT", 15, "Precisei para o lanche")),
+    ),
+    (
+        "Espelho para a sala", 600, "Outras despesas", 0, 6, "BLUE", False, (),
+    ),
+    (
+        "Jantar de aniversário", 160, "Restaurantes e delivery", 6, 0, "AMBER", False,
+        ((4, "IN", 40, ""),),
+    ),
+)  # fmt: skip
+# Taxas inventadas só para mostrar a conta: nome, por mês, se render menos, se cair.
+WISH_PATH = ("Exemplo inventado", "1.00", "0.40", "20.00")
 
 # A história da família: (sonho, motivo, área, cor, anos, valor, só da Ana, etapas).
 # As etapas são (nome, anos, meta de dinheiro).
@@ -358,14 +370,32 @@ class _DemoFamily:
                     next_due=add_months(self.today.replace(day=1), months),
                 )
             )
-        for name, price, category, days in WISHES:
-            Wish.objects.create(
-                family_id=self.family_id,
+        owner = FamilyMember.objects.get(id=self.member_id).user
+        for name, price, category, days, months, color, private, entries in WISHES:
+            wish = Wish.objects.create(
+                family_id=None if private else self.family_id,
+                owner=owner if private else None,
+                created_by=owner,
                 name=name,
                 price=_money(price),
                 category_id=self.categories[category],
                 wait_until=self.today + timedelta(days=days),
+                wanted_on=add_months(self.today, months) if months else None,
+                color=color,
             )
+            for ago, kind, amount, note in entries:
+                WishEntry.objects.create(
+                    wish=wish,
+                    date=self.today - timedelta(days=ago),
+                    kind=kind,
+                    amount=_money(amount),
+                    note=note,
+                )
+            if months > 2:
+                title, rate, low, loss = WISH_PATH
+                WishPath.objects.create(
+                    wish=wish, name=title, rate=rate, low_rate=low, loss_percent=loss
+                )
         for name, kind, balance, installment, rate, period, day, left in DEBTS:
             save_debt(
                 Liability(

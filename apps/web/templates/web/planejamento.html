@@ -124,7 +124,7 @@
   {% if can_write %}
   <section class="c-panel">
     <h2 class="c-panel__title">Nova meta</h2>
-    <p class="c-note">O valor que você já tem é informado aqui e atualizado por você. Ele não movimenta suas contas.</p>
+    <p class="c-note">O valor que você já tem é informado aqui e atualizado por você. Ele não movimenta suas contas. Para uma compra só, use um <a href="{% url 'web:app_wishes' %}" class="c-clear-link">cofrinho</a>.</p>
     <form method="post" class="c-form">
       {% csrf_token %}
       <input type="hidden" name="family_id" value="{{ family.id }}" />

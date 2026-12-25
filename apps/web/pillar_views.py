@@ -35,11 +35,9 @@ from apps.planning.annual import (
 )
 from apps.planning.committed import get_committed_income
 from apps.planning.cost import FIXED, NEEDED, UNMARKED, WANTED, get_cost_of_living
-from apps.planning.models import AnnualBill, Wish
+from apps.planning.models import AnnualBill
 from apps.planning.reserve import get_reserve, get_reserve_progress, save_reserve
-from apps.planning.services import get_budget_vs_actual
 from apps.planning.summary import get_month_summary
-from apps.planning.wishes import add_wish, decide, wait_longer
 from apps.wealth.debts import (
     HIGHEST_RATE,
     SMALLEST_BALANCE,
@@ -62,12 +60,9 @@ from .pillar_forms import (
     BankCheckForm,
     DebtForm,
     DebtPaymentForm,
-    HourValueForm,
     ReserveForm,
-    WaitForm,
-    WishForm,
 )
-from .models import DismissedTip, HourValue
+from .models import DismissedTip
 from .tips import TIP_KEYS
 from .views import (
     STALE_FORM,
@@ -453,97 +448,6 @@ def parse_date_or_none(raw) -> date | None:
         return None
 
 
-@family_page
-def wishes_view(request, family, member):
-    """Lista do que a família quer comprar, com o tempo de espera de cada item."""
-    today = timezone.localdate()
-    stale = request.method == "POST" and _is_stale_form(request, family)
-    form = _build_form(
-        request,
-        WishForm,
-        "add_wish",
-        stale=stale,
-        categories=_expense_categories(family),
-    )
-
-    def save(data):
-        created = add_wish(
-            wish_id=data.pop("token"), family_id=family.id, today=today, **data
-        )
-        return f"'{data['name']}' {'entrou' if created else 'já estava'} na lista."
-
-    error = None
-    if request.method == "POST":
-        error = _submit(request, family, form, save, stale=stale)
-        if error is None:
-            return redirect("web:app_wishes")
-    budgets = {
-        item.category_id: item
-        for item in get_budget_vs_actual(family_id=family.id, reference_month=today)
-    }
-    names = dict(
-        Category.objects.filter(group__family_id=family.id).values_list("id", "name")
-    )
-    wishes = Wish.objects.filter(family_id=family.id)
-    hour_value = HourValue.objects.filter(user=request.user).first()
-    waiting = []
-    for wish in wishes.filter(status=Wish.Status.WAITING).order_by("wait_until", "created_at"):
-        budget = budgets.get(wish.category_id)
-        after = budget.remaining_amount - wish.price if budget else None
-        waiting.append(
-            {
-                "wish": wish,
-                "is_ready": wish.wait_until <= today,
-                "category": names.get(wish.category_id, ""),
-                "budget": budget,
-                "after": after,
-                "hours": _describe_hours(wish.price, hour_value.amount) if hour_value else "",
-                "over": -after if after is not None and after < 0 else None,
-            }
-        )
-    return render(
-        request,
-        "web/quero_comprar.html",
-        {
-            "family": family,
-            "can_write": can_write(member),
-            "form": form,
-            "error": error,
-            "waiting": waiting,
-            "hour_value": hour_value,
-            "hour_form": HourValueForm(),
-            "decided": wishes.exclude(status=Wish.Status.WAITING).order_by(
-                "-decided_on", "-created_at"
-            )[:5],
-        },
-    )
-
-
-@require_POST
-@family_page
-def decide_wish_view(request, family, member, wish_id):
-    """Espera mais alguns dias ou desiste. Comprar abre o formulário de lançamento."""
-    require_writer(request.user, family.id)
-    if _is_stale_form(request, family):
-        messages.error(request, STALE_FORM)
-        return redirect("web:app_wishes")
-    wish = get_object_or_404(Wish, id=wish_id, family_id=family.id)
-    today = timezone.localdate()
-    if request.POST.get("action") == "wait":
-        form = WaitForm(request.POST)
-        if not form.is_valid():
-            messages.error(request, " ".join(form.errors["days"]))
-        elif wait_longer(
-            family_id=family.id, wish_id=wish.id, days=form.cleaned_data["days"], today=today
-        ):
-            messages.success(request, f"'{wish.name}' continua na lista por mais um tempo.")
-    elif request.POST.get("action") == "drop" and decide(
-        family_id=family.id, wish_id=wish.id, status=Wish.Status.DROPPED, today=today
-    ):
-        messages.success(request, f"'{wish.name}' saiu da lista.")
-    return redirect("web:app_wishes")
-
-
 @require_POST
 @login_required(login_url="/app/login/")
 def dismiss_tip_view(request, key):
@@ -557,33 +461,6 @@ def dismiss_tip_view(request, key):
     ):
         return redirect(target)
     return redirect("web:app_planning")
-
-
-def _describe_hours(price, hour_amount) -> str:
-    hours = price / hour_amount
-    if hours < 1:
-        return f"cerca de {max(round(hours * 60), 1)} min do seu trabalho"
-    text = f"{hours:,.1f}".removesuffix(".0").translate(str.maketrans(",.", ".,"))
-    return f"cerca de {text} {'hora' if text == '1' else 'horas'} do seu trabalho"
-
-
-@require_POST
-@family_page
-def hour_value_view(request, family, member):
-    """Valor da hora da própria pessoa. Quem só visualiza a família também pode usar."""
-    if request.POST.get("action") == "remove":
-        HourValue.objects.filter(user=request.user).delete()
-        messages.success(request, "Valor da hora apagado.")
-        return redirect("web:app_wishes")
-    form = HourValueForm(request.POST)
-    if form.is_valid():
-        HourValue.objects.update_or_create(
-            user=request.user, defaults={"amount": form.cleaned_data["amount"]}
-        )
-        messages.success(request, "Valor da hora guardado. Só você vê.")
-    else:
-        messages.error(request, form.summary)
-    return redirect("web:app_wishes")
 
 
 def _parse_extra(raw):

@@ -289,6 +289,7 @@ class HourValueTests(PillarTestCase):
 
     def test_price_in_hours_is_private(self):
         wish = {"name": "Relógio", "price": "500,00", "days": 7, "category_id": ""}
+        wish |= {"scope": "family", "color": "PINK"}
         self.client.post(WISHES, {"action": "add_wish", **wish})
         self.assertContains(self.save(hour_amount="50,00"), "cerca de 10 horas do seu trabalho")
         self.assertContains(self.save(hour_amount="1.000,00"), "cerca de 30 min")

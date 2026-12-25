@@ -1559,3 +1559,54 @@ body.l-dashboard {
 .c-soon ul {
   padding-left: 1.2rem;
 }
+
+/* Cofrinhos */
+.c-pig {
+  flex: none;
+  color: var(--dream);
+}
+
+.c-pig-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .c-pig-head {
+    flex-direction: column;
+  }
+
+  .c-pig-head > div {
+    width: 100%;
+  }
+}
+
+.c-paths summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.c-paths summary::before {
+  content: "+";
+  width: 1.5rem;
+  color: var(--accent-1);
+}
+
+.c-paths[open] summary::before {
+  content: "−";
+}
+
+.c-paths h3,
+.c-paths h4 {
+  margin-top: 1.25rem;
+}
+
+.c-path-card {
+  margin-top: 1.25rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--card-border);
+}

@@ -3,7 +3,13 @@ from django.test import Client
 
 from apps.governance.services import get_current_family
 
-FAMILY_FORMS = ("/app/contas/", "/app/categorias/", "/app/lancamentos/", "/app/planejamento/")
+FAMILY_FORMS = (
+    "/app/contas/",
+    "/app/categorias/",
+    "/app/lancamentos/",
+    "/app/planejamento/",
+    "/app/sonhos/cofrinhos/",
+)
 
 
 class FamilyFormClient(Client):

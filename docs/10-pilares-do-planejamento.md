@@ -7,7 +7,6 @@ O Planejamento é organizado por quatro pilares. Cada página responde a uma per
 | **Planejar** | Orçamento e metas | Quanto queremos gastar e juntar? |
 | | Reserva | Quantos meses a casa aguenta em um imprevisto? |
 | | Contas anuais | Quanto separar por mês para o que vem uma vez por ano? |
-| | Quero comprar | Esta compra pode esperar? |
 | | Categorias | O que é fixo ou variável, preciso ou quero? |
 | **Controlar** | Conferir com o banco | O sistema bate com o saldo real? |
 | | Dívidas | Quando acabam, e quanto custam de juros? |
@@ -25,7 +24,7 @@ O Planejamento é organizado por quatro pilares. Cada página responde a uma per
 | Comemorar | Mensagem ao alcançar uma meta e conquistas no Resumo do mês |
 | Orçamento | Orçamento e metas |
 | Reserva | Reserva de emergência em meses |
-| Esperar | Quero comprar, com os dias escolhidos pela pessoa |
+| Esperar | Cofrinhos, com os dias escolhidos pela pessoa |
 | Aprender | Dicas curtas, uma por vez, que cada pessoa pode dispensar |
 | Metas | Metas com prazo e valor por mês |
 
@@ -75,6 +74,21 @@ Referências: [Contabilizei](https://www.contabilizei.com.br/contabilidade-onlin
 **Linha da vida.** Um capítulo por ano com algo a contar. Os vividos juntam sonhos realizados, etapas cumpridas, metas alcançadas e dívidas quitadas. Uma etapa atrasada aparece no ano atual; um sonho cujo ano passou é convidado a escolher outro.
 
 **Painel.** Dois números por área, só com o que é da família, cada um com a explicação de como é calculado.
+
+## Cofrinhos
+
+Poupando para comprar. Nasceram do antigo "Quero comprar": os itens, o dia de decidir, a decisão e o preço em horas continuam os mesmos, e o endereço antigo leva à página nova.
+
+- **Guardado** = guardei − tirei. É só anotação, como o valor das metas: não movimenta contas nem soma no patrimônio, porque o dinheiro já está em uma conta. Ligar a um lançamento que já existe é opcional.
+- **Por mês** = o que falta ÷ meses até a data, arredondado para cima.
+- **Cofrinho ou meta:** o cofrinho é para uma compra, da pessoa ou da família; a meta é para algo maior, sempre da família.
+- **De quem é:** "só eu" é o padrão dos novos. Os que já existiam continuam da família. Só quem criou pode deixar de mostrar à família.
+- **Comparar caminhos** (seção fechada): todas as taxas são digitadas pela pessoa, sem sugestão nem ordem de melhor para pior. Conta sobre o que falta (F), em n meses, à taxa mensal r, com os depósitos no fim de cada mês:
+  - só guardar: F ÷ n;
+  - guardar e investir: F × r ÷ ((1 + r)ⁿ − 1);
+  - comprar só com o rendimento: F ÷ ((1 + r)ⁿ − 1) aplicados desde hoje;
+  - com perda: tira o percentual digitado do valor final, ou do valor aplicado no caminho do rendimento.
+  - Exemplo com 1% ao mês, só para conferir a conta: 600 em 6 meses são 100,00 por mês guardando, 97,53 investindo ou 9.752,91 aplicados. Com perda de 20%, os 600 viram 480 e faltam 120.
 
 ## Investimentos e patrimônio
 

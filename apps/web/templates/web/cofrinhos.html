@@ -1,0 +1,67 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Cofrinhos{% endblock %}
+
+{% block page %}
+  <section>
+    <h2 class="c-dream-title">Cofrinhos</h2>
+    <p class="c-note">Poupando para comprar</p>
+    {% if rows %}
+    <ul class="c-dreams">
+      {% for view, hours in rows %}{% with wish=view.wish %}
+      <li>
+        <a href="{% url 'web:app_wish' wish.id %}" class="c-dream is-{{ wish.color|lower }}">
+          {% include "web/_cofrinho_desenho.html" %}
+          <strong>{{ wish.name }}</strong>
+          <span class="c-dream__year">{{ view.saved|brl }}</span>
+          <span class="text-muted">{{ view.percent }}% de {{ wish.price|brl }}{% if hours %}, {{ hours }}{% endif %}</span>
+          <span>{% if not view.missing %}<span class="text-pos">Já dá para comprar</span>{% else %}Faltam {{ view.missing|brl }}{% if view.monthly %}: {{ view.monthly|brl }} por mês até {{ wish.wanted_on|date:"d/m/Y" }}{% elif view.is_late %}. A data passou: que tal escolher outra?{% endif %}{% endif %}</span>
+          {% if view.is_waiting %}<span class="text-muted">Esperando até {{ wish.wait_until|date:"d/m/Y" }}</span>{% elif view.is_time_to_decide %}<span><span class="c-badge">Hora de decidir</span></span>{% endif %}
+          <span class="c-dream__scope">{% if wish.is_private %}Só eu vejo{% else %}Da família{% endif %}</span>
+        </a>
+      </li>
+      {% endwith %}{% endfor %}
+    </ul>
+    {% else %}<p class="c-panel">Nenhum cofrinho ainda. Crie um para algo que você quer comprar.</p>{% endif %}
+  </section>
+
+  <section class="c-panel" id="novo">
+    <h2 class="c-panel__title">Novo cofrinho</h2>
+    <p class="c-note">Um cofrinho é para uma compra. Para juntar para algo maior, com a família toda, crie uma <a href="{% url 'web:app_planning' %}" class="c-clear-link">meta</a>. O que você anota aqui não movimenta suas contas.</p>
+    {% include "web/_dream_form.html" with action="add_wish" submit_label="Criar cofrinho" %}
+  </section>
+
+  <section class="c-panel" id="hora">
+    <h2 class="c-panel__title">Preço em horas de trabalho</h2>
+    <p class="c-note">{% if hour_value %}Sua hora: {{ hour_value.amount|brl }}. {% endif %}É opcional e mostra quantas horas do seu trabalho cada compra custa. Só você vê: o resto da família não tem acesso.</p>
+    <form method="post" action="{% url 'web:app_hour_value' %}" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save" />
+      <div class="c-grid-2">
+        {% for field in hour_form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <button type="submit" class="c-button is-secondary is-touch">Guardar</button>
+    </form>
+    {% if hour_value %}
+    <form method="post" action="{% url 'web:app_hour_value' %}">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="remove" />
+      <button type="submit" class="c-button is-secondary is-touch">Apagar o valor da minha hora</button>
+    </form>
+    {% endif %}
+  </section>
+
+  {% if decided %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Já decididos</h2>
+    <ul class="c-list">
+      {% for wish in decided %}
+        <li><span><a href="{% url 'web:app_wish' wish.id %}" class="c-edit-link">{{ wish.name }}</a> <span class="text-muted">· {{ wish.price|brl }}</span></span><span class="text-muted">{{ wish.get_status_display }} em {{ wish.decided_on|date:"d/m/Y" }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+{% endblock %}

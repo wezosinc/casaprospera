@@ -1212,12 +1212,7 @@ def transactions_view(request):
             is_first = not _has_transactions(family)
             if _save_form(request, form, partial(_create_transaction, family, member)):
                 if wish:
-                    decide(
-                        family_id=family.id,
-                        wish_id=wish.id,
-                        status=Wish.Status.BOUGHT,
-                        today=today,
-                    )
+                    decide(wish, Wish.Status.BOUGHT, today)
                     return redirect("web:app_wishes")
                 if is_first:
                     return redirect("web:app_dashboard")

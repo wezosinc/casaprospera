@@ -9,7 +9,6 @@ from django.core.exceptions import ValidationError
 
 from apps.ledger.money import parse_amount, to_cents
 from apps.planning.reserve import MAX_MONTHS
-from apps.planning.wishes import MAX_DAYS
 from apps.wealth.models import Liability
 
 from .forms import (
@@ -143,46 +142,6 @@ class AnnualPaymentForm(FinanceForm):
 
     def clean_transactions(self):
         return [UUID(value) for value in self.cleaned_data["transactions"]]
-
-
-class DaysField(forms.IntegerField):
-    def __init__(self, **kwargs):
-        limits = f"Escolha de 1 a {MAX_DAYS} dias."
-        super().__init__(
-            min_value=1,
-            max_value=MAX_DAYS,
-            error_messages=dict.fromkeys(
-                ("required", "invalid", "min_value", "max_value"), limits
-            ),
-            widget=forms.NumberInput(attrs={"min": 1, "max": MAX_DAYS}),
-            **kwargs,
-        )
-
-
-class WishForm(TokenForm):
-    name = forms.CharField(
-        label="O que é",
-        max_length=120,
-        error_messages=ERRORS,
-        widget=forms.TextInput(attrs={"placeholder": "Ex.: Fone de ouvido"}),
-    )
-    price = _money_field("Quanto custa (R$)")
-    category_id = forms.ChoiceField(
-        label="Categoria (opcional)", required=False, error_messages=CATEGORY_ERRORS
-    )
-    days = DaysField(label="Quantos dias quer esperar")
-
-    def __init__(self, *args, categories, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["category_id"].choices = _category_choices(categories, "Sem categoria")
-
-    def clean_category_id(self):
-        value = self.cleaned_data["category_id"]
-        return UUID(value) if value else None
-
-
-class WaitForm(FinanceForm):
-    days = DaysField(label="Esperar mais quantos dias")
 
 
 class BankCheckForm(FinanceForm):

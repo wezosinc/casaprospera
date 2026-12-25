@@ -1,0 +1,127 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}{{ wish.name }}{% endblock %}
+
+{% block page %}
+  <section class="c-panel c-dream-head c-pig-head is-{{ wish.color|lower }}">
+    {% include "web/_cofrinho_desenho.html" %}
+    <div>
+      <h2>{{ wish.name }}</h2>
+      <p class="c-big">{{ view.saved|brl }} <span>de {{ wish.price|brl }} ({{ view.percent }}%)</span></p>
+      {% if wish.is_open %}<p>{% if not view.missing %}<span class="text-pos">Já dá para comprar</span>{% else %}Faltam {{ view.missing|brl }}{% if view.monthly %}: {{ view.monthly|brl }} por mês até {{ wish.wanted_on|date:"d/m/Y" }}{% elif view.is_late %}. A data passou: que tal escolher outra?{% endif %}{% endif %}</p>
+      {% if view.is_waiting %}<p class="text-muted">Esperando até {{ wish.wait_until|date:"d/m/Y" }}</p>{% elif view.is_time_to_decide %}<p><span class="c-badge">Hora de decidir</span></p>{% endif %}
+      {% else %}<p><strong>{{ wish.get_status_display }}</strong> em {{ wish.decided_on|date:"d/m/Y" }}</p>{% endif %}
+      {% if hours %}<p class="text-muted">{{ hours|capfirst }}</p>{% endif %}
+      {% if budget %}<p class="text-muted">{{ budget }}</p>{% endif %}
+      <p class="text-muted">{% if wish.is_private %}Só eu vejo{% else %}Da família{% endif %}</p>
+      {% if view.can_change %}
+      <div class="c-wishes__actions">
+        {% if wish.is_open %}
+        {% if not wish.is_private %}<a href="{% url 'web:app_transactions' %}?novo=despesa&amp;desejo={{ wish.id }}#novo" class="c-button is-inline is-gradient">Comprar e lançar</a>{% endif %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="family_id" value="{{ family.id }}" />
+          <input type="hidden" name="action" value="bought" />
+          <button type="submit" class="c-button is-secondary is-inline">Já comprei</button>
+        </form>
+        <form method="post" class="c-wishes__wait">
+          {% csrf_token %}
+          <input type="hidden" name="family_id" value="{{ family.id }}" />
+          <input type="hidden" name="action" value="wait" />
+          <input type="number" name="days" min="1" max="365" required class="c-input" aria-label="Esperar mais quantos dias" placeholder="Dias" />
+          <button type="submit" class="c-button is-secondary is-inline">Esperar mais</button>
+        </form>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="family_id" value="{{ family.id }}" />
+          <input type="hidden" name="action" value="drop" />
+          <button type="submit" class="c-button is-secondary is-inline">Desistir</button>
+        </form>
+        {% else %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="family_id" value="{{ family.id }}" />
+          <input type="hidden" name="action" value="reopen" />
+          <button type="submit" class="c-button is-secondary is-inline">Voltar para a lista</button>
+        </form>
+        {% endif %}
+      </div>
+      <div class="c-links">
+        <a href="{% url 'web:app_edit_wish' wish.id %}" class="c-edit-link">Alterar</a>
+        <a href="{% url 'web:app_delete_wish' wish.id %}" class="c-danger-link">Excluir</a>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if view.can_change and wish.is_open or entry_form.is_bound %}
+  <section class="c-panel" id="guardar">
+    <h2 class="c-panel__title">Guardar ou tirar</h2>
+    {% include "web/_dream_form.html" with form=entry_form action="add_entry" submit_label="Anotar" %}
+  </section>
+  {% endif %}
+
+  {% if entries %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Registros</h2>
+    <ul class="c-list c-wishes">
+      {% for entry, linked in entries %}
+      <li>
+        <span>{{ entry.date|date:"d/m/Y" }} · {{ entry.get_kind_display }} <strong>{{ entry.amount|brl }}</strong>{% if entry.note or linked %}<br /><span class="text-muted">{{ entry.note }}{% if entry.note and linked %} · {% endif %}{% if linked %}Lançamento: {{ linked }}{% endif %}</span>{% endif %}</span>
+        {% if view.can_change %}<span class="c-row-actions"><a href="{% url 'web:app_edit_wish_entry' wish.id entry.id %}" class="c-edit-link" aria-label="Alterar {{ entry.get_kind_display }} {{ entry.amount|brl }} de {{ entry.date|date:"d/m/Y" }}">Alterar</a> <a href="{% url 'web:app_delete_wish_entry' wish.id entry.id %}" class="c-danger-link" aria-label="Excluir {{ entry.get_kind_display }} {{ entry.amount|brl }} de {{ entry.date|date:"d/m/Y" }}">Excluir</a></span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if wish.is_open %}
+  <section class="c-panel" id="caminhos">
+    <details class="c-paths"{% if show_paths %} open{% endif %}>
+      <summary>Comparar caminhos</summary>
+      {% if not comparison %}
+      <p>{% if view.missing %}Para comparar, <a href="{% url 'web:app_edit_wish' wish.id %}" class="c-clear-link">escolha uma data</a> que ainda não passou.{% else %}O cofrinho já tem o preço todo.{% endif %}</p>
+      {% else %}
+      <p class="c-note">Para os {{ view.missing|brl }} que faltam, em {{ view.months }} {{ view.months|pluralize:"mês,meses" }}, guardando no fim de cada mês. Impostos e taxas não entram na conta, e nada é garantido: quem investe pode receber menos do que colocou.</p>
+      <h3>Só guardar</h3>
+      <p><strong>{{ comparison.simple|brl }}</strong> por mês.</p>
+      {% for row in comparison.paths %}{% with one=row.view %}
+      <article class="c-path-card">
+        <h3>{{ one.path.name }}</h3>
+        <p class="text-muted">Você digitou: {{ one.path.rate|percent }} por mês, {{ one.path.low_rate|percent }} se render menos e perda de {{ one.path.loss_percent|percent }} se cair.</p>
+        <h4>Guardar e investir: {{ one.monthly|brl }} por mês</h4>
+        <ul class="c-list c-wishes">
+          {% for one in one.saving_outcomes %}<li><span>{{ one.label }}</span><span>{{ one.value|brl }} para a compra. {% if one.missing %}<strong>Faltariam {{ one.missing|brl }}.</strong>{% else %}Não faltaria nada.{% endif %}</span></li>{% endfor %}
+        </ul>
+        <h4>Comprar só com o rendimento: {{ one.capital|brl }} aplicados desde hoje</h4>
+        <ul class="c-list c-wishes">
+          {% for one in one.capital_outcomes %}<li><span>{{ one.label }}</span><span>{{ one.value|brl }} para a compra. {% if one.missing %}<strong>Faltariam {{ one.missing|brl }}.</strong>{% else %}Não faltaria nada.{% endif %}{% if one.capital is not None %} O valor aplicado ficaria em {{ one.capital|brl }}.{% endif %}</span></li>{% endfor %}
+        </ul>
+        {% if view.can_change %}<div class="c-links">
+          {% if daily_url %}<form method="post" action="{{ daily_url }}">
+            {% csrf_token %}
+            <input type="hidden" name="family_id" value="{{ family.id }}" />
+            <input type="hidden" name="action" value="create_item" />
+            <input type="hidden" name="token" value="{{ row.copy_token }}" />
+            <input type="hidden" name="name" value="{{ wish.name }}" />
+            <input type="hidden" name="price" value="{{ price_text }}" />
+            <input type="hidden" name="investment" value="{{ one.path.name }}" />
+            <input type="hidden" name="scope" value="{% if wish.is_private %}person{% else %}family{% endif %}" />
+            <input type="hidden" name="icon" value="sacola" />
+            <input type="hidden" name="color" value="{{ wish.color }}" />
+            <button type="submit" class="c-button is-secondary is-touch">Acompanhar no quadro do dia a dia</button>
+          </form>{% endif %}
+          <a href="{% url 'web:app_delete_wish_path' wish.id one.path.id %}" class="c-danger-link" aria-label="Excluir o caminho {{ one.path.name }}">Excluir caminho</a>
+        </div>{% endif %}
+      </article>
+      {% endwith %}{% endfor %}
+      {% if view.can_change %}
+      <h3>Outro caminho</h3>
+      {% include "web/_dream_form.html" with form=path_form action="add_path" submit_label="Comparar" %}
+      {% endif %}
+      {% endif %}
+    </details>
+  </section>
+  {% endif %}
+{% endblock %}

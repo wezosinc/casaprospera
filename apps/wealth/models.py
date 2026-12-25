@@ -69,10 +69,25 @@ class FinancialGoal(models.Model):
         max_digits=15, decimal_places=2, default=Decimal("0.00")
     )
     target_date = models.DateField(null=True, blank=True)
+    reserve_months = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="Só na reserva de emergência: meses de custo de vida.",
+    )
+    reached_on = models.DateField(
+        null=True, blank=True, help_text="Dia em que a meta foi alcançada."
+    )
 
     class Meta:
         verbose_name = "Objetivo Financeiro"
         verbose_name_plural = "Objetivos Financeiros"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["family_id"],
+                condition=models.Q(reserve_months__isnull=False),
+                name="one_reserve_per_family",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.name} ({self.current_amount}/{self.target_amount})"

@@ -23,3 +23,40 @@ class Budget(models.Model):
 
     def __str__(self) -> str:
         return f"Orçamento {self.reference_month:%Y-%m} ({self.planned_amount})"
+
+
+class AnnualBill(models.Model):
+    """Conta que vem uma vez por ano, como IPVA, IPTU ou seguro."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    family_id = models.UUIDField(db_index=True)
+    name = models.CharField(max_length=120)
+    amount = models.DecimalField(max_digits=15, decimal_places=2)
+    saved_amount = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=0,
+        help_text="Quanto já foi separado; informado à mão.",
+    )
+    category_id = models.UUIDField(db_index=True)
+    next_due = models.DateField(help_text="Primeiro dia do mês do próximo vencimento.")
+
+    class Meta:
+        verbose_name = "Conta anual"
+        verbose_name_plural = "Contas anuais"
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.next_due:%m/%Y})"
+
+
+class AnnualBillPayment(models.Model):
+    """Lançamento que pagou uma conta anual; fica fora da média mensal."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    bill = models.ForeignKey(AnnualBill, on_delete=models.CASCADE, related_name="payments")
+    due_month = models.DateField()
+    transaction_id = models.UUIDField(unique=True)
+
+    class Meta:
+        verbose_name = "Pagamento de conta anual"
+        verbose_name_plural = "Pagamentos de contas anuais"

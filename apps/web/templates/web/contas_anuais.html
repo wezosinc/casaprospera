@@ -1,0 +1,48 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Contas anuais{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Contas anuais</h2>
+    {% if plans %}
+      <p class="c-big">{{ monthly_total|brl }} <span>para separar neste mês</span></p>
+      <p class="c-note">Soma do ano: {{ year_total|brl }}. O sistema só calcula: nenhum dinheiro é movimentado e nenhum lançamento é criado.</p>
+    {% endif %}
+    <ul class="c-list">
+      {% for plan in plans %}
+        <li>
+          <span><strong>{{ plan.bill.name }}</strong> <span class="text-muted">{{ plan.bill.amount|brl }} em {{ plan.bill.next_due|date:"m/Y" }}</span><br />
+            {% if plan.is_late %}<span class="text-warn">O mês passou. Já foi paga?</span>
+            {% elif not plan.missing %}<span class="text-pos">Valor já separado</span>
+            {% else %}Separar <strong>{{ plan.monthly_amount|brl }}</strong>{% if plan.months_left > 1 %} por mês, por {{ plan.months_left }} meses{% else %} neste mês{% endif %}{% if plan.bill.saved_amount %} (já separado: {{ plan.bill.saved_amount|brl }}){% endif %}{% endif %}</span>
+          {% if can_write %}<span class="c-row-actions">
+            <a href="{% url 'web:app_pay_annual_bill' plan.bill.id %}" class="c-edit-link" aria-label="Marcar {{ plan.bill.name }} como paga">Já paguei</a>
+            <a href="{% url 'web:app_edit_annual_bill' plan.bill.id %}" class="c-edit-link" aria-label="Alterar {{ plan.bill.name }}">Alterar</a>
+            <a href="{% url 'web:app_delete_annual_bill' plan.bill.id %}" class="c-danger-link" aria-label="Excluir {{ plan.bill.name }}">Excluir</a>
+          </span>{% endif %}
+        </li>
+      {% empty %}
+        <li class="text-muted">Nenhuma conta anual cadastrada. São as que vêm uma vez por ano, como IPVA, IPTU e seguros.</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  {% if can_write %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Nova conta anual</h2>
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="create_bill" />
+      <div class="c-grid-2">
+        {% for field in form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <button type="submit" class="c-button is-block is-gradient">Adicionar conta anual</button>
+    </form>
+  </section>
+  {% endif %}
+{% endblock %}

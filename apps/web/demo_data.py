@@ -23,6 +23,8 @@ from apps.ledger.services import (
     record_income_or_expense,
     record_transfer,
 )
+from apps.planning.annual import save_bill
+from apps.planning.models import AnnualBill
 from apps.planning.services import upsert_budget
 from apps.wealth.models import FinancialGoal
 from apps.wealth.services import save_goal
@@ -69,6 +71,11 @@ BUDGETS = (
     ("Combustível", 400),
     ("Energia elétrica", 220),
     ("Passeios e viagens", 150),
+)
+# (nome, valor, já separado, categoria, meses até vencer)
+ANNUAL_BILLS = (
+    ("IPVA", 1680, 900, "Impostos e taxas", 2),
+    ("Seguro do carro", 2100, 0, "Outras despesas", 7),
 )
 
 
@@ -236,6 +243,23 @@ class _DemoFamily:
                     target_amount=_money(target),
                     current_amount=_money(saved),
                     target_date=add_months(self.today, months),
+                )
+            )
+        # O valor certo da reserva vem do custo de vida, calculado em cada página.
+        goal = FinancialGoal.objects.get(
+            family_id=self.family_id, name="Reserva de emergência"
+        )
+        goal.reserve_months, goal.target_date = 4, None
+        save_goal(goal)
+        for name, amount, saved, category, months in ANNUAL_BILLS:
+            save_bill(
+                AnnualBill(
+                    family_id=self.family_id,
+                    name=name,
+                    amount=_money(amount),
+                    saved_amount=_money(saved),
+                    category_id=self.categories[category],
+                    next_due=add_months(self.today.replace(day=1), months),
                 )
             )
 

@@ -2,11 +2,15 @@ from datetime import date
 from decimal import Decimal
 from unittest import mock
 
+from django.urls import reverse
+
 from apps.catalog.models import Category, CategoryGroup
 from apps.governance.models import FamilyMember
 from apps.ledger.models import CreditCardStatement, Transaction
 from apps.ledger.services import SplitInput, record_income_or_expense
 from apps.planning.cost import get_cost_of_living
+from apps.planning.models import AnnualBill
+from apps.wealth.models import FinancialGoal
 from apps.web.tests_planning import PLANNING, PlanningTestCase
 
 CATEGORIES = "/app/categorias/"
@@ -159,3 +163,170 @@ class CategoryMarksTests(PillarTestCase):
         )
         rent = Category.objects.get(name="Aluguel")
         self.assertEqual((rent.default_nature, rent.default_priority), ("FIXED", "ESSENTIAL"))
+
+
+RESERVE = f"{PLANNING}reserva/"
+
+
+class ReserveTests(PillarTestCase):
+    def setUp(self):
+        super().setUp()
+        self.mark(self.category, "FIXED")
+        self.spend(date(2026, 11, 2), 1000)
+
+    def save(self, months=3, amount="1.500,00", **extra):
+        data = {"action": "save_reserve", "months": months, "current_amount": amount}
+        return self.client.post(RESERVE, {**data, **extra})
+
+    def test_months_covered_and_missing(self):
+        res = self.save()
+        self.assertContains(res, "1,5 <span>de 3 meses")
+        self.assertEqual(res.context["progress"].missing, 1500)
+        self.save(months=2)
+        goal = FinancialGoal.objects.get()
+        self.assertEqual((goal.reserve_months, goal.target_amount), (2, 2000))
+
+    def test_follows_the_cost_of_living_everywhere(self):
+        self.save()
+        self.spend(date(2026, 11, 3), 1000)
+        self.assertEqual(self.client.get(RESERVE).context["progress"].covered, Decimal("0.7"))
+        for url in (PLANNING, "/app/"):
+            self.assertContains(self.client.get(url), "R$\xa06.000,00")
+
+    def test_uses_an_existing_goal_and_keeps_its_amount(self):
+        goal = self.goal(name="Colchão", current_amount=400)
+        self.save(goal_id=str(goal.id), amount="")
+        goal.refresh_from_db()
+        self.assertEqual((goal.reserve_months, goal.current_amount), (3, 400))
+        self.assertEqual(FinancialGoal.objects.count(), 1)
+
+    def test_one_per_family_and_no_foreign_goal(self):
+        self.save()
+        self.save()
+        self.assertEqual(FinancialGoal.objects.filter(reserve_months__isnull=False).count(), 1)
+        FinancialGoal.objects.all().delete()
+        foreign = self.goal(family_id=self.other.id)
+        self.goal()
+        self.assertContains(self.save(goal_id=str(foreign.id)), "Meta não encontrada")
+
+    def test_invalid_months_viewer_and_no_cost(self):
+        self.assertContains(self.save(months=0), "pelo menos 1 mês")
+        self.assertContains(self.save(months=61), "no máximo 60")
+        Transaction.objects.all().delete()
+        self.assertContains(self.client.get(RESERVE), "precisa do")
+        self.assertContains(self.save(), "ainda é zero")
+        self.view_as_viewer()
+        self.assertEqual(self.save().status_code, 403)
+
+    def test_goal_reached_is_celebrated_once(self):
+        self.assertContains(self.save(amount="3.000,00"), "Meta alcançada, parabéns!")
+        goal = FinancialGoal.objects.get()
+        self.assertEqual(goal.reached_on, TODAY)
+        self.assertRedirects(self.client.get(reverse("web:app_edit_goal", args=[goal.id])), RESERVE)
+        self.save(amount="10,00")
+        goal.refresh_from_db()
+        self.assertIsNone(goal.reached_on)
+
+
+BILLS = f"{PLANNING}contas-anuais/"
+
+
+class AnnualBillTests(PillarTestCase):
+    def add(self, **extra):
+        data = {
+            "action": "create_bill",
+            "name": "IPVA",
+            "amount": "1.200,00",
+            "month": 3,
+            "category_id": str(self.category.id),
+            "saved_amount": "",
+        }
+        return self.client.post(BILLS, {**data, **extra})
+
+    def bill(self, **extra):
+        data = {
+            "family_id": self.family.id,
+            "name": "IPVA",
+            "amount": 1200,
+            "category_id": self.category.id,
+            "next_due": date(2026, 11, 1),
+        }
+        return AnnualBill.objects.create(**{**data, **extra})
+
+    def pay(self, bill, transactions=(), **extra):
+        data = {
+            "action": "pay_bill",
+            "due": bill.next_due.isoformat(),
+            "transactions": [str(tx.id) for tx in transactions],
+            "next_amount": "1.300,00",
+        }
+        return self.client.post(f"{BILLS}{bill.id}/pagar/", {**data, **extra})
+
+    def test_monthly_amount_until_the_month(self):
+        res = self.add()
+        [plan] = res.context["plans"]
+        self.assertEqual((plan.months_left, plan.monthly_amount), (3, 400))
+        self.assertEqual(plan.bill.next_due, date(2027, 3, 1))
+        self.assertEqual(self.add(saved_amount="1.000,00").context["monthly_total"], Decimal("466.67"))
+        [now] = [p for p in self.add(name="Seguro", month=12).context["plans"] if p.bill.name == "Seguro"]
+        self.assertEqual((now.bill.next_due, now.monthly_amount), (date(2026, 12, 1), 1200))
+
+    def test_paid_bill_prepares_next_year_and_does_not_distort(self):
+        self.mark(self.category, "FIXED")
+        self.spend(date(2026, 11, 1), 100)
+        bill = self.bill(saved_amount=700)
+        tx = self.spend(date(2026, 11, 15), 1200)
+        count = Transaction.objects.count()
+        self.assertContains(self.client.get(BILLS), "Já foi paga?")
+        self.assertContains(self.pay(bill, [tx]), "já está preparada")
+        cost = get_cost_of_living(self.family.id, TODAY)
+        self.assertEqual((cost.fixed, cost.annual), (100, Decimal("108.33")))
+        self.assertContains(self.pay(bill, [tx]), "já estava marcada")
+        bill.refresh_from_db()
+        self.assertEqual(
+            (bill.next_due, bill.amount, bill.saved_amount), (date(2027, 11, 1), 1300, 0)
+        )
+        self.assertEqual(Transaction.objects.count(), count)
+
+    def test_transaction_pays_only_one_bill_of_the_family(self):
+        tx = self.spend(date(2026, 11, 15), 1200)
+        foreign = self.spend(date(2026, 11, 15), 1200, self.foreign, self.other)
+        first, second = self.bill(), self.bill(name="IPTU")
+        self.pay(first, [tx])
+        for wrong in (tx, foreign):
+            self.assertContains(self.pay(second, [wrong]), "Lançamento não encontrado")
+        second.refresh_from_db()
+        self.assertEqual(second.next_due, date(2026, 11, 1))
+        self.assertContains(self.pay(second), "já está preparada")
+
+    def test_edit_keeps_a_late_bill_and_delete(self):
+        bill = self.bill()
+        url = f"{BILLS}{bill.id}/editar/"
+        form = self.client.get(url).context["form"]
+        data = {name: form[name].value() for name in form.fields}
+        self.client.post(url, {"action": "edit_bill", **data, "name": "IPVA do carro"})
+        bill.refresh_from_db()
+        self.assertEqual((bill.name, bill.next_due), ("IPVA do carro", date(2026, 11, 1)))
+        self.client.post(url, {"action": "edit_bill", **data, "month": 1})
+        bill.refresh_from_db()
+        self.assertEqual(bill.next_due, date(2027, 1, 1))
+        self.client.get(f"{BILLS}{bill.id}/excluir/")
+        self.assertTrue(AnnualBill.objects.exists())
+        self.client.post(f"{BILLS}{bill.id}/excluir/")
+        self.assertFalse(AnnualBill.objects.exists())
+
+    def test_foreign_invalid_and_viewer(self):
+        foreign = self.bill(family_id=self.other.id)
+        for page in ("editar", "pagar", "excluir"):
+            url = f"{BILLS}{foreign.id}/{page}/"
+            self.assertEqual(self.client.get(url).status_code, 404)
+            self.assertEqual(self.client.post(url, {}).status_code, 404)
+        self.assertNotContains(self.client.get(BILLS), "IPVA<")
+        self.assertContains(self.add(category_id=str(self.salary.id)), "Nada foi salvo")
+        self.assertContains(self.add(amount="0"), "maior que zero")
+        bill = self.bill()
+        self.view_as_viewer()
+        self.assertContains(self.client.get(BILLS), "IPVA<")
+        self.assertEqual(self.add().status_code, 403)
+        for page in ("editar", "pagar", "excluir"):
+            self.assertEqual(self.client.post(f"{BILLS}{bill.id}/{page}/", {}).status_code, 403)

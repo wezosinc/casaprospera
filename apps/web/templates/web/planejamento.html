@@ -103,6 +103,7 @@
       {% for row in goals %}
         <li>
           <span><strong>{{ row.goal.name }}</strong>
+            {% if row.goal.reserve_months %}<span class="text-muted">({{ row.goal.reserve_months }} {{ row.goal.reserve_months|pluralize:"mês,meses" }} de custo de vida)</span>{% endif %}
             <span class="text-muted">{% if row.goal.target_date %}(até {{ row.goal.target_date|date:"d/m/Y" }}){% endif %}
             {% if not row.remaining %}Meta alcançada{% elif row.is_late %}O prazo passou: faltam {{ row.remaining|brl }}{% elif row.monthly_amount %}Faltam {{ row.remaining|brl }}: {{ row.monthly_amount|brl }} por mês{% else %}Faltam {{ row.remaining|brl }}{% endif %}</span></span>
           <span class="c-row-actions">

@@ -57,6 +57,11 @@ SECTIONS = (
             "app_categories",
             "app_delete_category",
             "app_cost_of_living",
+            "app_reserve",
+            "app_annual_bills",
+            "app_edit_annual_bill",
+            "app_pay_annual_bill",
+            "app_delete_annual_bill",
         ),
     ),
 )
@@ -67,6 +72,8 @@ PILLARS = (
         "Planejar",
         (
             ("app_planning", "Orçamento e metas"),
+            ("app_reserve", "Reserva"),
+            ("app_annual_bills", "Contas anuais"),
             ("app_categories", "Categorias"),
         ),
     ),
@@ -122,7 +129,8 @@ def _pillars(page) -> list[dict]:
         {
             "label": label,
             "url": f"web:{pages[0][0]}",
-            "is_current": any(page == url for url, _ in pages),
+            "is_current": any(page == url for url, _ in pages)
+            or (label == "Planejar" and "annual_bill" in page),
             "pages": [
                 {"url": f"web:{url}", "label": name, "is_current": page == url}
                 for url, name in pages

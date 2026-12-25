@@ -13,6 +13,9 @@ from apps.ledger.models import Transaction, TransactionSplit
 from apps.ledger.money import to_cents
 from apps.ledger.services import add_months
 
+from .annual import get_monthly_share
+from .models import AnnualBillPayment
+
 RECENT_MONTHS = 3
 ZERO = Decimal("0.00")
 
@@ -50,6 +53,7 @@ class CostOfLiving:
     months: list[date]
     fixed: Decimal = ZERO
     needed: Decimal = ZERO
+    annual: Decimal = ZERO
     wanted: Decimal = ZERO
     unmarked: Decimal = ZERO
     # Média mensal por categoria, em cada parte, da maior para a menor.
@@ -57,14 +61,15 @@ class CostOfLiving:
 
     @property
     def total(self) -> Decimal:
-        return self.fixed + self.needed
+        return self.fixed + self.needed + self.annual
 
 
 def get_cost_of_living(family_id: UUID, today: date) -> CostOfLiving:
     """Média mensal das despesas fixas e das variáveis marcadas como "preciso".
 
     Transferências e pagamentos de fatura não entram: no cartão contam as compras,
-    e cada parcela conta no seu mês.
+    e cada parcela conta no seu mês. As contas anuais entram divididas por doze, e
+    por isso os lançamentos que as pagaram ficam fora da média.
     """
     months = list_full_months(family_id, today)
     if not months:
@@ -75,6 +80,11 @@ def get_cost_of_living(family_id: UUID, today: date) -> CostOfLiving:
             transaction__type=Transaction.Type.EXPENSE,
             transaction__competence_date__gte=months[0],
             transaction__competence_date__lt=today.replace(day=1),
+        )
+        .exclude(
+            transaction_id__in=AnnualBillPayment.objects.filter(
+                bill__family_id=family_id
+            ).values("transaction_id")
         )
         .values("category_id", "own_need")
         .annotate(total=Sum("amount"))
@@ -98,5 +108,6 @@ def get_cost_of_living(family_id: UUID, today: date) -> CostOfLiving:
             )
             for part, by_name in sums.items()
         },
+        annual=get_monthly_share(family_id),
         **average,
     )

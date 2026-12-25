@@ -12,6 +12,7 @@
       <ul class="c-list">
         <li><span>Contas fixas</span><strong>{{ cost.fixed|brl }}</strong></li>
         <li><span>Variáveis marcadas como preciso</span><strong>{{ cost.needed|brl }}</strong></li>
+        <li><span><a href="{% url 'web:app_annual_bills' %}" class="c-clear-link">Contas anuais</a>, divididas por 12</span><strong>{{ cost.annual|brl }}</strong></li>
       </ul>
       <p class="c-note">Vale a data de cada compra ou parcela. Transferências e pagamentos de fatura não entram, para nada contar duas vezes.</p>
     {% else %}

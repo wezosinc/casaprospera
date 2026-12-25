@@ -1,0 +1,49 @@
+{% extends "web/pilar_base.html" %}
+{% load l10n money %}
+
+{% block page_title %}Reserva de emergência{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Reserva de emergência</h2>
+    {% if progress %}
+      {% if progress.covered is not None %}
+        <p class="c-big">{{ progress.covered|comma }} <span>de {{ progress.goal.reserve_months }} {{ progress.goal.reserve_months|pluralize:"mês,meses" }} de custo de vida</span></p>
+        <progress class="c-progress" max="{{ progress.goal.reserve_months }}" value="{{ progress.covered|unlocalize }}" aria-label="Meses já guardados"></progress>
+      {% else %}
+        <p class="c-note">O custo de vida ainda é zero. Mostramos o último valor calculado.</p>
+      {% endif %}
+      <ul class="c-list">
+        <li><span>Já guardado</span><strong>{{ progress.goal.current_amount|brl }}</strong></li>
+        <li><span>Necessário para {{ progress.goal.reserve_months }} {{ progress.goal.reserve_months|pluralize:"mês,meses" }}</span><strong>{{ progress.goal.target_amount|brl }}</strong></li>
+        <li><span>{% if progress.missing %}Falta{% else %}Reserva completa{% endif %}</span><strong class="{% if not progress.missing %}text-pos{% endif %}">{{ progress.missing|brl }}</strong></li>
+      </ul>
+      <p class="c-note">O valor necessário acompanha o <a href="{% url 'web:app_cost_of_living' %}" class="c-clear-link">custo de vida</a>, hoje em {{ cost.total|brl }} por mês.</p>
+    {% elif not cost.total %}
+      <p>Para calcular a reserva, o sistema precisa do <a href="{% url 'web:app_cost_of_living' %}" class="c-clear-link">custo de vida</a>: um mês completo com despesas e as categorias marcadas.</p>
+      {% if can_write %}<div class="c-links"><a href="{% url 'web:app_categories' %}#marcas" class="c-button is-secondary is-inline">Marcar categorias</a></div>{% endif %}
+    {% else %}
+      <p>A reserva é o dinheiro para um imprevisto, como perder uma renda ou um conserto urgente. O custo de vida da casa é de <strong>{{ cost.total|brl }}</strong> por mês.</p>
+      {% if not can_write %}<p class="text-muted">A família ainda não criou a reserva.</p>{% endif %}
+    {% endif %}
+  </section>
+
+  {% if can_write %}{% if progress or cost.total %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">{% if progress %}Alterar a reserva{% else %}Criar a reserva{% endif %}</h2>
+    <p class="c-note">Não existe um número certo de meses: depende de como a renda da família varia. O valor guardado é informado por você e não movimenta suas contas.</p>
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="save_reserve" />
+      <div class="c-grid-2">
+        {% for field in form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <button type="submit" class="c-button is-block is-gradient">Salvar reserva</button>
+    </form>
+    {% if progress %}<p><a href="{% url 'web:app_delete_goal' progress.goal.id %}" class="c-danger-link">Excluir a reserva</a></p>{% endif %}
+  </section>
+  {% endif %}{% endif %}
+{% endblock %}

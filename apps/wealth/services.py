@@ -5,6 +5,7 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db.models import Sum
+from django.utils import timezone
 
 from apps.accounts.models import Account
 from apps.ledger.money import to_cents
@@ -63,6 +64,10 @@ def save_goal(goal: FinancialGoal) -> FinancialGoal:
         raise ValidationError("O valor da meta deve ser maior que zero.")
     if goal.current_amount < 0:
         raise ValidationError("O valor já guardado não pode ser negativo.")
+    if goal.current_amount < goal.target_amount:
+        goal.reached_on = None
+    elif goal.reached_on is None:
+        goal.reached_on = timezone.localdate()
     goal.save()
     return goal
 

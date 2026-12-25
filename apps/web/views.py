@@ -73,6 +73,7 @@ from apps.ledger.services import (
     update_transaction,
 )
 from apps.planning.models import Budget
+from apps.planning.reserve import list_goals
 from apps.planning.services import (
     can_copy_budgets,
     copy_previous_budgets,
@@ -350,7 +351,7 @@ def dashboard(request):
         net_worth = get_net_worth_summary(family_id=selected_family.id)
 
         # 6. Visão Estratégica (Metas)
-        goals = FinancialGoal.objects.filter(family_id=selected_family.id)
+        goals = list_goals(selected_family.id, today)
 
         member = require_member(request.user, selected_family.id)
         has_transaction = _has_transactions(selected_family)
@@ -430,14 +431,20 @@ def _set_budget(family, month, data) -> str:
 
 def _create_goal(family, data) -> str:
     goal = save_goal(FinancialGoal(family_id=family.id, **data))
-    return f"Meta '{goal.name}' criada."
+    return f"Meta '{goal.name}' criada.{_celebrate(goal)}"
+
+
+def _celebrate(goal) -> str:
+    """Um parabéns curto no dia em que a meta é alcançada."""
+    reached_today = goal.reached_on == timezone.localdate()
+    return " Meta alcançada, parabéns!" if reached_today else ""
 
 
 def _update_goal(goal, data) -> str:
     for name, value in data.items():
         setattr(goal, name, value)
     save_goal(goal)
-    return f"Meta '{goal.name}' alterada."
+    return f"Meta '{goal.name}' alterada.{_celebrate(goal)}"
 
 
 def _budget_initial(request, items) -> dict:
@@ -529,7 +536,7 @@ def planning_view(request):
         }
         for item in items
     ]
-    goals = FinancialGoal.objects.filter(family_id=family.id).order_by("name", "id")
+    goals = list_goals(family.id, today)
     writer = can_write(member)
     return render(
         request,
@@ -569,6 +576,9 @@ def edit_goal_view(request, goal_id):
         return redirect(back_url)
     require_writer(request.user, family.id)
     goal = get_object_or_404(FinancialGoal, id=goal_id, family_id=family.id)
+    if goal.reserve_months:
+        # O valor da reserva vem do custo de vida; ela tem página própria.
+        return redirect("web:app_reserve")
     form = GoalForm(
         request.POST if request.method == "POST" else None,
         initial={

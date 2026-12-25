@@ -1,0 +1,23 @@
+{% extends "web/pilar_base.html" %}
+
+{% block page_title %}Alterar conta anual{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Alterar conta anual</h2>
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="edit_bill" />
+      <div class="c-grid-2">
+        {% for field in form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <div class="c-confirm__actions">
+        <a href="{% url 'web:app_annual_bills' %}" class="c-button is-secondary">Cancelar</a>
+        <button type="submit" class="c-button is-gradient">Salvar alterações</button>
+      </div>
+    </form>
+  </section>
+{% endblock %}

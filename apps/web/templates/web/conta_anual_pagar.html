@@ -1,0 +1,36 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Conta anual paga{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">{{ bill.name }} de {{ bill.next_due|date:"m/Y" }}</h2>
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="pay_bill" />
+      {{ form.due }}
+      <fieldset class="c-fieldset">
+        <legend>Qual lançamento pagou esta conta?</legend>
+        {% if form.transactions.field.choices %}
+          <p class="c-note">Se foi parcelada, marque todas as parcelas. O que você marcar conta como um doze avos por mês no custo de vida, e não como gasto de um mês só.</p>
+          <div class="c-choices">
+            {% for option in form.transactions %}
+              <label for="{{ option.id_for_label }}">{{ option.tag }} <span>{{ option.choice_label }}</span></label>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-muted">Nenhuma despesa recente para escolher.</p>
+        {% endif %}
+        {% if form.transactions.errors %}<p class="c-field-error">{{ form.transactions.errors|join:" " }}</p>{% endif %}
+        <p class="c-note">Ainda não lançou o pagamento? <a href="{% url 'web:app_transactions' %}?novo=despesa#novo" class="c-clear-link">Lance a despesa</a> e volte aqui. Também dá para marcar como paga sem escolher nenhum.</p>
+      </fieldset>
+      {% include "web/_field.html" with field=form.next_amount %}
+      <div class="c-confirm__actions">
+        <a href="{% url 'web:app_annual_bills' %}" class="c-button is-secondary">Cancelar</a>
+        <button type="submit" class="c-button is-gradient">Marcar como paga</button>
+      </div>
+    </form>
+  </section>
+{% endblock %}

@@ -6,7 +6,14 @@ from apps.governance.forms import LoginForm
 
 from .demo import enter_demo_view
 from .import_views import import_detail_view, import_view, undo_import_view
-from .pillar_views import cost_of_living_view
+from .pillar_views import (
+    annual_bills_view,
+    cost_of_living_view,
+    delete_annual_bill_view,
+    edit_annual_bill_view,
+    pay_annual_bill_view,
+    reserve_view,
+)
 from .views import (
     ResetConfirmView,
     ResetRequestView,
@@ -75,6 +82,25 @@ urlpatterns = [
     path("app/planejamento/", planning_view, name="app_planning"),
     path(
         "app/planejamento/custo-de-vida/", cost_of_living_view, name="app_cost_of_living"
+    ),
+    path("app/planejamento/reserva/", reserve_view, name="app_reserve"),
+    path(
+        "app/planejamento/contas-anuais/", annual_bills_view, name="app_annual_bills"
+    ),
+    path(
+        "app/planejamento/contas-anuais/<uuid:bill_id>/editar/",
+        edit_annual_bill_view,
+        name="app_edit_annual_bill",
+    ),
+    path(
+        "app/planejamento/contas-anuais/<uuid:bill_id>/pagar/",
+        pay_annual_bill_view,
+        name="app_pay_annual_bill",
+    ),
+    path(
+        "app/planejamento/contas-anuais/<uuid:bill_id>/excluir/",
+        delete_annual_bill_view,
+        name="app_delete_annual_bill",
     ),
     path(
         "app/planejamento/orcamento/<uuid:budget_id>/remover/",

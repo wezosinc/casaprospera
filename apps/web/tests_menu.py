@@ -144,7 +144,9 @@ class PlanningTests(CardTestCase):
             family_id=self.family.id, name="Viagem", target_amount=1000
         )
         other = Family.objects.create(name="Outra")
-        FinancialGoal.objects.create(family_id=other.id, name="X9", target_amount=1)
+        FinancialGoal.objects.create(
+            family_id=other.id, name="Meta de outra família", target_amount=1
+        )
         page = self.client.get(PLANNING)
         self.assertContains(page, "Viagem")
-        self.assertNotContains(page, "X9")
+        self.assertNotContains(page, "Meta de outra família")

@@ -25,7 +25,8 @@ class DailyItem(models.Model):
 
     class PaysWith(models.TextChoices):
         ALL = "ALL", "Tudo o que eu tiver investido"
-        RESULT = "RESULT", "Só o que eu ganhar"
+        RESULT = "RESULT", "Só o lucro, parando nos aportes do plano"
+        RESULT_MORE = "RESULT_MORE", "Só o lucro, continuando a aportar"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     family_id = models.UUIDField(null=True, blank=True, db_index=True)
@@ -51,6 +52,13 @@ class DailyItem(models.Model):
         max_digits=15, decimal_places=2, null=True, blank=True
     )
     planned_count = models.PositiveSmallIntegerField(null=True, blank=True)
+    planned_monthly = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Se a pessoa disse quanto por mês; o último aporte leva o resto.",
+    )
     planned_from = models.DateField(null=True, blank=True, help_text="Mês do primeiro aporte.")
     expected_return = models.DecimalField(
         max_digits=5, decimal_places=2, null=True, blank=True, help_text="Em %."
@@ -115,6 +123,9 @@ class DailyInstallment(models.Model):
     number = models.PositiveSmallIntegerField()
     date = models.DateField()
     amount = models.DecimalField(max_digits=15, decimal_places=2)
+    is_extra = models.BooleanField(
+        default=False, db_default=False, help_text="Depois do plano, até o lucro pagar."
+    )
 
     class Meta:
         verbose_name = "Aporte planejado da Zona de combate"

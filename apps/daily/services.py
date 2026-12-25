@@ -6,7 +6,8 @@ Só soma o que a pessoa lançou: não prevê, não recomenda e não movimenta co
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_UP, Decimal
+from functools import cached_property
 from uuid import UUID, uuid5
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -20,13 +21,26 @@ from apps.ledger.services import add_months
 from apps.wealth.investments import AssetView, describe_asset, get_average_return, list_assets
 
 from .links import get_balance_on
+from .forecast import (
+    MAX_INSTALLMENTS,
+    ZERO,
+    Calculation,
+    PaysWith,
+    PlannedRow,
+    RealForecast,
+    calculate,
+    count_months,
+    forecast_real,
+    forecast_way,
+    get_extra,
+    round_cents,
+    split_total,
+)
 from .models import DailyEntry, DailyInstallment, DailyInvestment, DailyItem
 
-ZERO = Decimal("0.00")
-CENT = Decimal("0.01")
 # Acima disso o número não ajuda ninguém, e nem cabe na conta.
 MAX_EXPECTED = Decimal(10) ** 13
-MAX_INSTALLMENTS = 120
+NEEDS_MONTHLY = "Para continuar aportando até o lucro pagar, informe o retorno ao mês."
 MAX_AGE = timedelta(days=366 * 50)
 Kind = DailyEntry.Kind
 READ_ONLY = "Seu papel neste núcleo permite apenas visualização."
@@ -208,7 +222,27 @@ class PlanView:
 
     @property
     def total(self) -> Decimal:
-        return self.item.planned_total
+        return sum((view.installment.amount for view in self.installments), ZERO)
+
+    @property
+    def rows(self) -> list[PlannedRow]:
+        return [
+            PlannedRow(
+                view.installment.number,
+                view.installment.date,
+                view.installment.amount,
+                is_loose=view.installment.is_extra and not view.entry,
+            )
+            for view in self.installments
+        ]
+
+    @property
+    def extra_amount(self) -> Decimal:
+        return get_extra(self.item)
+
+    @cached_property
+    def calculation(self) -> Calculation:
+        return calculate(self.item, self.rows)
 
     @property
     def done_count(self) -> int:
@@ -231,34 +265,12 @@ class PlanView:
             last = max(row.date for row in rows)
             gain = sum(
                 (
-                    row.amount * ((1 + rate / 100) ** (_count_months(row.date, last) + 1) - 1)
+                    row.amount * ((1 + rate / 100) ** (count_months(row.date, last) + 1) - 1)
                     for row in rows
                 ),
                 ZERO,
             )
-        return gain.quantize(CENT, ROUND_DOWN) if gain < MAX_EXPECTED else None
-
-    @property
-    def expected_total(self) -> Decimal | None:
-        gain = self.expected_gain
-        return None if gain is None else self.total + gain
-
-    @property
-    def expected_missing(self) -> Decimal:
-        """Quanto ainda faltaria para o preço, conforme o que vai pagar a compra."""
-        gain = self.expected_gain or ZERO
-        only_gain = self.item.pays_with == DailyItem.PaysWith.RESULT
-        return max(self.item.price - (gain if only_gain else self.total + gain), ZERO)
-
-
-def _count_months(start: date, end: date) -> int:
-    return (end.year - start.year) * 12 + end.month - start.month
-
-
-def split_total(total: Decimal, count: int) -> list[Decimal]:
-    """Partes iguais; os centavos que sobram vão para o último aporte."""
-    part = (total / count).quantize(CENT, ROUND_DOWN)
-    return [part] * (count - 1) + [total - part * (count - 1)]
+        return round_cents(gain) if gain < MAX_EXPECTED else None
 
 
 def get_plan(item: DailyItem, totals: Totals, today: date) -> PlanView | None:
@@ -283,20 +295,27 @@ def update_plan(item: DailyItem) -> None:
         # Sem plano, os lançamentos continuam como lançamentos comuns.
         item.installments.all().delete()
         return
-    left = item.planned_total - sum((row.amount for row in done), ZERO)
-    count = item.planned_count - len(done)
+    base = [row for row in done if not row.is_extra]
+    left = item.planned_total - sum((row.amount for row in base), ZERO)
+    count = item.planned_count - len(base)
+    if item.planned_monthly and left > 0:
+        count = count_installments(left, item.planned_monthly)
+        item.planned_count = len(base) + count
+        item.save(update_fields=["planned_count"])
     if count < 0 or left < 0 or (count > 0) != (left > 0):
         raise ValidationError(
-            f"Aportes já feitos: {len(done)}, com "
+            f"Aportes já feitos: {len(base)}, com "
             f"{format_brl(item.planned_total - left)} planejados. O total e o número de "
             "aportes precisam incluir esses e o que falta."
         )
     if not count:
         return
+    if item.planned_count > MAX_INSTALLMENTS:
+        raise ValidationError(f"O plano vai até {MAX_INSTALLMENTS} aportes.")
     if left * 100 < count:
         raise ValidationError("Dá menos de um centavo por aporte.")
     used = {row.number for row in done}
-    numbers = [n for n in range(1, item.planned_count + len(done) + 1) if n not in used]
+    numbers = [n for n in range(1, count + len(done) + 1) if n not in used]
     DailyInstallment.objects.bulk_create(
         DailyInstallment(
             item=item,
@@ -304,8 +323,61 @@ def update_plan(item: DailyItem) -> None:
             date=add_months(item.planned_from, number - 1),
             amount=amount,
         )
-        for number, amount in zip(numbers, split_total(left, count), strict=False)
+        for number, amount in zip(
+            numbers, split_total(left, count, item.planned_monthly), strict=False
+        )
     )
+
+
+def count_installments(total: Decimal, monthly: Decimal) -> int:
+    return int((total / monthly).to_integral_value(ROUND_UP))
+
+
+@transaction.atomic
+def update_extras(item: DailyItem) -> None:
+    """Os aportes além do plano só existem para quem escolheu continuar aportando."""
+    if not item.planned_total:
+        return
+    rows = list(item.installments.select_related("entry"))
+    loose = [row for row in rows if row.is_extra and not hasattr(row, "entry")]
+    kept = [row for row in rows if row not in loose]
+    wanted, last = 0, max(row.date for row in kept)
+    if item.pays_with == PaysWith.RESULT_MORE:
+        if not item.expected_return or item.return_period != DailyItem.ReturnPeriod.MONTH:
+            raise ValidationError(NEEDS_MONTHLY)
+        planned = [PlannedRow(row.number, row.date, row.amount) for row in kept]
+        forecast = forecast_way(item, planned, item.pays_with, rate=item.expected_return)
+        if not forecast.reached:
+            raise ValidationError(
+                f"Com esse retorno, o lucro não paga a compra em {MAX_INSTALLMENTS} aportes."
+            )
+        wanted = max(count_months(last, forecast.last.month), 0)
+    if len(loose) == wanted:
+        return
+    item.installments.filter(id__in=[row.id for row in loose]).delete()
+    number, amount = max(row.number for row in kept), get_extra(item)
+    DailyInstallment.objects.bulk_create(
+        DailyInstallment(
+            item=item,
+            number=number + step,
+            date=add_months(last, step),
+            amount=amount,
+            is_extra=True,
+        )
+        for step in range(1, wanted + 1)
+    )
+
+
+@transaction.atomic
+def choose_way(item_id: UUID, code: str) -> DailyItem:
+    """A pessoa escolhe como vai pagar, e o plano acompanha."""
+    item = DailyItem.objects.select_for_update().get(id=item_id)
+    if code not in PaysWith.values:
+        raise ValidationError("Escolha uma das opções.")
+    item.pays_with = code
+    item.save(update_fields=["pays_with"])
+    update_extras(item)
+    return item
 
 
 @transaction.atomic
@@ -319,8 +391,11 @@ def save_installment(row: DailyInstallment, today: date) -> None:
     if abs(row.date - today) > MAX_AGE:
         raise ValidationError("Confira o ano da data.")
     row.save()
-    item.planned_total = sum((r.amount for r in item.installments.all()), ZERO)
-    item.save(update_fields=["planned_total"])
+    rows = item.installments.filter(is_extra=False)
+    item.planned_total = sum((r.amount for r in rows), ZERO)
+    # Os valores deixam de ser iguais: refazer o plano seria perder o ajuste.
+    item.planned_monthly = None
+    item.save(update_fields=["planned_total", "planned_monthly"])
 
 
 @dataclass(frozen=True)
@@ -347,12 +422,38 @@ class ItemView:
     @property
     def counted(self) -> Decimal:
         """O que conta para a compra: tudo ou só o ganho, como a pessoa escolheu."""
-        if self.item.pays_with == DailyItem.PaysWith.ALL:
+        if self.item.pays_with == PaysWith.ALL:
             return self.value
-        linked = sum(
-            (v.asset.result.gain for v in self.investments if v.asset and v.asset.result), ZERO
+        return min(max(self.profit, ZERO), self.value)
+
+    @property
+    def profit(self) -> Decimal:
+        """O lucro até agora, com o dos investimentos ligados. Pode ser negativo."""
+        linked = (v.asset.result.gain for v in self.investments if v.asset and v.asset.result)
+        return self.totals.result + sum(linked, ZERO)
+
+    def get_real_forecast(self, today: date) -> RealForecast | None:
+        """Quando daria para comprar, do que foi lançado até hoje em diante."""
+        if not self.plan or not self.entries or not self.missing or self.item.finished_on:
+            return None
+        open_rows = [view for view in self.plan.installments if not view.entry]
+        late = [view.installment for view in open_rows if view.status == "atrasado"]
+        this_month = today.replace(day=1)
+        return forecast_real(
+            self.item,
+            [view.installment for view in open_rows if view.installment not in late],
+            late,
+            self.plan.calculation.chosen.forecast,
+            value=self.value,
+            gain=self.profit,
+            # Quem já lançou o resultado deste mês não o conta duas vezes.
+            skip_return=any(
+                entry.date >= this_month and entry.kind in (Kind.GAIN, Kind.LOSS)
+                for entry in self.entries
+            ),
+            last_number=max(row.number for row in self.plan.rows),
+            today=today,
         )
-        return min(max(self.totals.result + linked, ZERO), self.value)
 
     @property
     def missing(self) -> Decimal:

@@ -1,0 +1,63 @@
+{# Em quantos meses dá para comprar. Usado no objetivo e, sem gravar nada, no formulário. #}
+{% load money %}
+{% if preview_note %}<p class="c-note">{{ preview_note }}</p>{% endif %}
+{% if calculation %}{% with way=calculation.chosen forecast=calculation.chosen.forecast plain=calculation.plain %}
+{% if amounts %}<p>{{ amounts|length }} aporte{{ amounts|length|pluralize }} de {{ amounts.0|brl }}{% if amounts.0 != amounts|last %}, o último de {{ amounts|last|brl }}{% endif %}.</p>{% endif %}
+{% if forecast.reached %}
+<p class="c-conta__answer">Dá para comprar <strong>{% include "web/_zona_quando.html" %}</strong></p>
+<p>{% if way.code == "ALL" %}Previsto: {{ forecast.value|brl }}. Paga {{ forecast.price|brl }} e {% if forecast.stays %}sobram {{ forecast.stays|brl }}{% else %}não sobra nada{% endif %}.{% else %}Previsto: lucro de {{ forecast.amount|brl }}. Paga {{ forecast.price|brl }}, e {{ forecast.stays|brl }} continuam investidos.{% endif %}{% if forecast.last.number > 1 %} Um passo antes, ainda faltariam {{ forecast.missing_before|brl }}.{% endif %}</p>
+{% else %}
+<p class="c-conta__answer"><strong>Com este plano, não chega ao preço.</strong></p>
+<p>Previsto depois de {{ forecast.last.number }} {{ forecast.last.number|pluralize:"mês,meses" }}: {% if way.code != "ALL" %}lucro de {% endif %}{{ forecast.amount|brl }}. Faltariam {{ forecast.missing|brl }}.</p>
+{% endif %}
+{% if item.expected_return %}<p>Só guardando, sem retorno: {% if plain.reached %}{% include "web/_zona_quando.html" with forecast=plain %}{% else %}{{ plain.amount|brl }}, faltariam {{ plain.missing|brl }}{% endif %}.</p>{% endif %}
+{% if real %}{% with now=real.forecast %}
+<p class="c-conta__real"><strong>Com o que você já lançou:</strong> {% if now.reached %}{% include "web/_zona_quando.html" with forecast=now hide_number=True %}{% if real.delay is not None %}, {% if real.delay > 0 %}{{ real.delay }} {{ real.delay|pluralize:"mês,meses" }} depois do plano{% elif real.delay < 0 %}{{ real.early }} {{ real.early|pluralize:"mês,meses" }} antes do plano{% else %}no mesmo mês do plano{% endif %}{% endif %}{% else %}não chega ao preço, faltariam {{ now.missing|brl }}{% endif %}.{% if real.late %} Sem contar {{ real.late|join:", " }}, em atraso.{% endif %}{% if item.expected_return and not calculation.is_monthly %} Conta só os aportes que faltam, sem mais retorno.{% endif %}</p>
+{% endwith %}{% endif %}
+
+<h3 class="c-conta__title">Compare as formas de pagar</h3>
+<ul class="c-conta__ways">
+  {% for one in calculation.ways %}{% with forecast=one.forecast %}
+  <li{% if one.is_chosen %} class="is-chosen"{% endif %}>
+    <strong>{{ one.label }}</strong>
+    {% if forecast.reached %}
+    <span>{% include "web/_zona_quando.html" %}</span>
+    <span class="text-muted">Aportado: {{ forecast.applied|brl }}</span>
+    <span class="text-muted">Continua investido: {{ forecast.stays|brl }}</span>
+    {% else %}
+    <span>Não chega ao preço: faltariam {{ forecast.missing|brl }}</span>
+    <span class="text-muted">Aportado: {{ forecast.applied|brl }}</span>
+    {% endif %}
+    {% if one.is_chosen %}<span class="text-pos">É o que o plano segue</span>{% elif can_choose %}<form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="choose" />
+      <input type="hidden" name="way" value="{{ one.code }}" />
+      <button type="submit" class="c-button is-secondary is-touch" aria-label="Seguir: {{ one.label }}">Seguir este</button>
+    </form>{% endif %}
+  </li>
+  {% endwith %}{% endfor %}
+</ul>
+{% if item.expected_return and not calculation.is_monthly %}<p class="c-note">Com o retorno no total não há taxa mensal: ele entra só no fim do último aporte. Para ver a conta mês a mês, {% if can_choose %}<a href="{% url 'web:app_edit_daily' item.id %}#id_return_period" class="c-clear-link">troque para ao mês</a>{% else %}troque para ao mês{% endif %}.</p>{% endif %}
+
+<details class="c-conta__steps" data-open-wide>
+  <summary>Ver a conta mês a mês</summary>
+  <div class="c-table-wrap">
+    <table class="c-table">
+      <thead><tr><th scope="col">Mês</th><th scope="col">Aporte</th><th scope="col">Depois do aporte</th><th scope="col">Retorno</th><th scope="col">Fim do mês</th></tr></thead>
+      <tbody>
+        {% for month in way.forecast.months %}
+        <tr>
+          <th scope="row">{{ month.month|date:"m/Y" }}{% if month.label %} · {{ month.label }}{% endif %}</th>
+          <td data-label="Aporte">{{ month.applied|brl }}</td>
+          <td data-label="Depois do aporte">{{ month.after|brl }}</td>
+          <td data-label="Retorno">{{ month.gain|brl }}</td>
+          <td data-label="Fim do mês">{{ month.end|brl }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+<p class="c-note">{% if item.expected_return %}Valores previstos: seguem o retorno que você digitou, {{ item.expected_return|percent }} {{ item.get_return_period_display }}.{% else %}Valores previstos, sem contar retorno.{% endif %}</p>
+{% endwith %}{% endif %}

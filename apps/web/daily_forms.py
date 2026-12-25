@@ -6,7 +6,7 @@ from django import forms
 from django.utils import timezone
 
 from apps.daily.models import DailyEntry, DailyItem
-from apps.daily.services import MAX_AGE, MAX_INSTALLMENTS
+from apps.daily.services import MAX_AGE, MAX_INSTALLMENTS, NEEDS_MONTHLY, count_installments
 
 from .dream_forms import _text
 from .forms import ERRORS, DayField, ParsedField
@@ -36,7 +36,8 @@ class DailyItemForm(TokenForm):
     price = _money_field("Quanto custa (R$)")
     investment = _text("Onde estou investindo", 120, placeholder="Ex.: Pool de cripto")
     planned_total = _optional_money("Quanto vou investir no total (R$)")
-    planned_count = _optional_number("Em quantos aportes mensais", 1, MAX_INSTALLMENTS)
+    planned_monthly = _optional_money("Quanto por mês (R$)")
+    planned_count = _optional_number("Ou em quantos aportes mensais", 1, MAX_INSTALLMENTS)
     planned_from = DayField(label="Primeiro aporte em", required=False)
     expected_return = ParsedField(
         label="Esperando um retorno de (%)",
@@ -99,19 +100,23 @@ class DailyItemForm(TokenForm):
         data = super().clean()
         data["return_period"] = data.get("return_period") or DailyItem.ReturnPeriod.TOTAL
         data["pays_with"] = data.get("pays_with") or DailyItem.PaysWith.ALL
-        total, count = data.get("planned_total"), data.get("planned_count")
-        if "planned_total" in data and "planned_count" in data:
-            if total and not count:
-                self.add_error("planned_count", "Em quantos aportes?")
-            elif count and not total:
-                self.add_error("planned_total", "Informe o total.")
-            elif total and not data.get("planned_from"):
-                data["planned_from"] = timezone.localdate()
+        if {"planned_total", "planned_monthly", "planned_count"} <= set(data):
+            self._work_out_plan(data)
+        total = data.get("planned_total")
         start = data.get("planned_from")
         if start and abs(start - timezone.localdate()) > MAX_AGE:
             self.add_error("planned_from", "Confira o ano da data.")
         if data.get("expected_return") is not None and "planned_total" in data and not total:
             self.add_error("planned_total", "Informe quanto vai investir.")
+        if (
+            data["pays_with"] == DailyItem.PaysWith.RESULT_MORE
+            and "expected_return" in data
+            and (
+                not data["expected_return"]
+                or data["return_period"] != DailyItem.ReturnPeriod.MONTH
+            )
+        ):
+            self.add_error("return_period", NEEDS_MONTHLY)
         target = data.get("next_item")
         if target == OTHER_PLACE:
             data["next_item"] = None
@@ -120,6 +125,33 @@ class DailyItemForm(TokenForm):
         elif "next_item" in data:
             data["next_item"], data["next_goal"] = UUID(target) if target else None, ""
         return data
+
+
+    def _work_out_plan(self, data) -> None:
+        """De total, valor por mês e número de aportes, dois bastam."""
+        total, monthly, count = (
+            data[name] for name in ("planned_total", "planned_monthly", "planned_count")
+        )
+        if not (total or monthly or count):
+            return
+        if monthly and count and not total:
+            data["planned_total"] = total = monthly * count
+        if not total:
+            self.add_error("planned_total", "Informe o total.")
+        elif not (monthly or count):
+            self.add_error("planned_count", "Em quantos aportes, ou quanto por mês?")
+        elif monthly:
+            needed = count_installments(total, monthly)
+            if count and count != needed:
+                self.add_error(
+                    "planned_count",
+                    f"Com esse valor por mês seriam {needed}. Deixe um dos dois em branco.",
+                )
+            elif needed > MAX_INSTALLMENTS:
+                self.add_error("planned_monthly", f"Daria mais de {MAX_INSTALLMENTS} aportes.")
+            data["planned_count"] = needed
+        if not data.get("planned_from"):
+            data["planned_from"] = timezone.localdate()
 
 
 def _uuid_choice(label):

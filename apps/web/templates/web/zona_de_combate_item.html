@@ -1,5 +1,5 @@
 {% extends "web/pilar_base.html" %}
-{% load money %}
+{% load money static %}
 
 {% block page_title %}{{ item.name }}{% endblock %}
 
@@ -8,8 +8,8 @@
     {% include "web/_dream_icon.html" with dream=item %}
     <div class="c-daily">
       <h2>{{ item.name }}</h2>
-      {% if view.plan %}<p>Comprar <strong>{{ item.name }}</strong> investindo <strong>{{ view.plan.total|brl }}</strong> em <strong>{{ item.planned_count }}</strong> aporte{{ item.planned_count|pluralize }}{% if item.expected_return is not None %}, esperando um retorno de <strong>{{ item.expected_return|percent }}</strong> {{ item.get_return_period_display }}{% endif %}.{% if view.next_name %} Quando terminar, redirecionar o investimento para <strong>{{ view.next_name }}</strong>.{% endif %}</p>{% endif %}
-      {% if not item.bought_on %}<p class="c-big">{{ view.counted|brl }} <span>de {{ item.price|brl }}{% if item.pays_with == "RESULT" %}, só com o que ganhei{% endif %}</span></p>{% else %}<p class="c-big">{{ item.price|brl }}</p>{% endif %}
+      {% if view.plan %}<p>Comprar <strong>{{ item.name }}</strong> investindo <strong>{{ item.planned_total|brl }}</strong> em <strong>{{ item.planned_count }}</strong> aporte{{ item.planned_count|pluralize }}{% if item.pays_with == "RESULT_MORE" %} e seguindo com {{ view.plan.extra_amount|brl }} por mês até o lucro pagar{% endif %}{% if item.expected_return is not None %}, esperando um retorno de <strong>{{ item.expected_return|percent }}</strong> {{ item.get_return_period_display }}{% endif %}.{% if view.next_name %} Quando terminar, redirecionar o investimento para <strong>{{ view.next_name }}</strong>.{% endif %}</p>{% endif %}
+      {% if not item.bought_on %}<p class="c-big">{{ view.counted|brl }} <span>de {{ item.price|brl }}{% if item.pays_with != "ALL" %}, só com o lucro{% endif %}</span></p>{% else %}<p class="c-big">{{ item.price|brl }}</p>{% endif %}
       {% if item.bought_on %}
       <p class="text-pos">Comprado em {{ item.bought_on|date:"d/m/Y" }}. Usei {{ item.used_amount|brl }} e {% if view.value %}tenho {{ view.value|brl }} investidos{% else %}não tenho mais nada investido{% endif %}.</p>
       {% if expense %}<p class="text-muted">Despesa: {{ expense.description }}, {{ expense.total_amount|brl }}</p>{% endif %}
@@ -45,19 +45,23 @@
   </section>
 
   {% if view.plan %}{% with plan=view.plan %}
+  {% if not item.finished_on %}
+  <section class="c-panel" id="calculo">
+    <h2 class="c-panel__title">Em quantos meses dá para comprar</h2>
+    {% include "web/_zona_conta.html" %}
+  </section>
+  {% endif %}
+
   <section class="c-panel">
     <h2 class="c-panel__title">Planejamento</h2>
     <ul class="c-list">
       <li><span>Investimento total planejado</span><strong>{{ plan.total|brl }}</strong></li>
       <li><span>Já aportado</span><strong>{{ plan.applied|brl }}</strong></li>
-      {% if plan.expected_gain is not None %}<li><span>Retorno esperado, {{ item.expected_return|percent }} {{ item.get_return_period_display }}</span><strong>{{ plan.expected_gain|brl }}</strong></li>{% endif %}
+      {% if plan.expected_gain is not None %}<li><span>Retorno previsto até o último aporte, {{ item.expected_return|percent }} {{ item.get_return_period_display }}</span><strong>{{ plan.expected_gain|brl }}</strong></li>{% endif %}
       <li><span>Retorno real até agora</span><strong class="{% if view.totals.result > 0 %}text-pos{% elif view.totals.result < 0 %}text-neg{% endif %}">{{ view.totals.result|brl }}</strong></li>
       <li><span>Tenho hoje</span><strong>{{ view.value|brl }}</strong></li>
-      {% if not item.finished_on %}<li><span>Falta para o preço{% if item.pays_with == "RESULT" %}, só com o que ganhar{% endif %}</span><strong>{{ view.missing|brl }}</strong></li>{% endif %}
+      {% if not item.finished_on %}<li><span>Falta para o preço{% if item.pays_with != "ALL" %}, só com o lucro{% endif %}</span><strong>{{ view.missing|brl }}</strong></li>{% endif %}
     </ul>
-    {% if item.expected_return is not None and plan.expected_total is None %}<p class="c-note">Com {{ item.expected_return|percent }} {{ item.get_return_period_display }}, o resultado é grande demais para mostrar. Confira o percentual.</p>{% endif %}
-    {% if plan.expected_total is not None %}<p>Se der o retorno que você espera, no fim serão <strong>{{ plan.expected_total|brl }}</strong>{% if plan.expected_missing %}: {% if item.pays_with == "RESULT" %}só o ganho não chega ao preço, faltariam{% else %}ainda faltariam{% endif %} <strong>{{ plan.expected_missing|brl }}</strong>.{% else %}{% if item.pays_with == "RESULT" %}, e só o ganho{% else %}, o que{% endif %} já chega ao preço.{% endif %}</p>
-    {% if item.return_period == "MONTH" %}<p class="c-note">Conta com cada aporte no começo do mês, rendendo até o fim do mês do último.</p>{% endif %}{% endif %}
   </section>
 
   <section class="c-panel" id="aportes">
@@ -146,4 +150,5 @@
     </ul>
   </section>
   {% endif %}
+  <script src="{% static 'web/js/zona.js' %}" defer></script>
 {% endblock %}

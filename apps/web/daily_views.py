@@ -11,12 +11,14 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.services import list_cash_accounts
+from apps.daily.forecast import PlannedRow, calculate, split_total
 from apps.daily.models import DailyEntry, DailyInstallment, DailyInvestment, DailyItem
 from apps.daily.services import (
     buy_item,
     can_change,
     can_hide,
     check_day,
+    choose_way,
     close_item,
     delete_entry,
     delete_investment,
@@ -31,6 +33,7 @@ from apps.daily.services import (
     save_installment,
     save_investment,
     save_item,
+    update_extras,
     update_plan,
     update_value,
     visible_items,
@@ -38,6 +41,7 @@ from apps.daily.services import (
 from apps.governance.services import can_write
 from apps.ledger.models import Transaction
 from apps.ledger.money import format_amount, format_brl
+from apps.ledger.services import add_months
 from apps.wealth.investments import list_assets
 from apps.wealth.models import Asset
 
@@ -55,7 +59,7 @@ from .dream_views import _render_form, _submit
 from .pillar_views import family_page
 from .views import STALE_FORM, _build_form, _is_stale_form
 
-PLAN_FIELDS = ("planned_total", "planned_count", "planned_from")
+PLAN_FIELDS = ("planned_total", "planned_monthly", "planned_count", "planned_from")
 ITEM_FIELDS = (
     "name", "price", *PLAN_FIELDS, "expected_return", "return_period", "pays_with",
     "next_goal", "wanted_on", "icon", "color",
@@ -94,6 +98,41 @@ def _is_stale(request, family) -> bool:
     return request.method == "POST" and _is_stale_form(request, family)
 
 
+# O que a conta usa; erro em outro campo, como o nome vazio, não a impede.
+CALCULATION_FIELDS = (
+    "price", *PLAN_FIELDS, "expected_return", "return_period", "pays_with",
+)  # fmt: skip
+
+
+def _preview(form) -> dict:
+    """A conta do que está digitado, sem gravar nada."""
+    form.is_valid()
+    data = form.cleaned_data
+    for name in CALCULATION_FIELDS:
+        if error := form.errors.get(name):
+            return {"preview_note": f"{form.fields[name].label}: {error[0]}"}
+    if not data.get("planned_total"):
+        return {"preview_note": "Preencha o plano para ver em quantos meses dá para comprar."}
+    item = DailyItem(**{name: data[name] for name in CALCULATION_FIELDS})
+    amounts = split_total(item.planned_total, item.planned_count, item.planned_monthly)
+    rows = [
+        PlannedRow(number, add_months(item.planned_from, number - 1), amount)
+        for number, amount in enumerate(amounts, start=1)
+    ]
+    return {"calculation": calculate(item, rows), "item": item, "amounts": amounts}
+
+
+def _answer_preview(request, family, form):
+    """Só o pedaço da conta, para o script que a atualiza enquanto a pessoa digita."""
+    if request.headers.get("X-Requested-With") != "fetch":
+        return None
+    return render(request, "web/_zona_conta.html", {"family": family, **_preview(form)})
+
+
+def _wants_preview(request, stale) -> bool:
+    return "calcular" in request.POST and not stale
+
+
 @transaction.atomic
 def _save_item(request, member, item, data) -> str:
     is_new = item is None
@@ -110,22 +149,26 @@ def _save_item(request, member, item, data) -> str:
     # Mudar só o nome ou o retorno não desfaz as datas e os valores já ajustados.
     if is_new or before != [getattr(item, name) for name in PLAN_FIELDS]:
         update_plan(item)
+    update_extras(item)
     return f"'{item.name}' {'está na Zona de combate' if is_new else 'alterado'}."
 
 
 @family_page
 def daily_view(request, family, member):
     stale = _is_stale(request, family)
-    form = _build_form(
-        request,
-        DailyItemForm,
-        "create_item",
-        stale=stale,
-        can_share=can_write(member),
-        others=_list_others(request, family, member),
-    )
-    error = None
-    if request.method == "POST":
+    options = {
+        "can_share": can_write(member),
+        "others": _list_others(request, family, member),
+    }
+    form = _build_form(request, DailyItemForm, "create_item", stale=stale, **options)
+    error, preview = None, {}
+    if _wants_preview(request, stale) and form.is_bound:
+        if answer := _answer_preview(request, family, form):
+            return answer
+        preview = _preview(form)
+        # Repõe o que foi digitado, sem apontar erro no que ainda falta.
+        form = DailyItemForm(**options, initial=request.POST.dict())
+    elif request.method == "POST":
         error = _submit(request, form, partial(_save_item, request, member, None), stale=stale)
         if error is None:
             return redirect("web:app_daily")
@@ -143,6 +186,7 @@ def daily_view(request, family, member):
             "form": form,
             "error": error,
             "views": [view for view in views if not view.item.finished_on],
+            **preview,
             "finished": [view for view in views if view.item.finished_on],
         },
     )
@@ -240,6 +284,13 @@ def daily_item_view(request, family, member, item_id):
             close_item(view.item.id, timezone.localdate())
             messages.success(request, f"'{view.item.name}' encerrado.")
             return redirect(_item_url(view.item))
+        elif action == "choose":
+            try:
+                chosen = choose_way(view.item.id, request.POST.get("way", ""))
+                messages.success(request, f"O plano segue: {chosen.get_pays_with_display()}.")
+            except ValidationError as exc:
+                messages.error(request, exc.messages[0])
+            return redirect(f"{_item_url(view.item)}#calculo")
         elif action == "reopen":
             reopen_item(view.item.id)
             messages.success(request, f"'{view.item.name}' voltou para a Zona de combate.")
@@ -293,6 +344,9 @@ def daily_item_view(request, family, member, item_id):
             "error": error,
             "is_marking": bool(form and form.initial.get("installment_id")),
             "months": list_months(view.entries),
+            "calculation": view.plan.calculation if view.plan else None,
+            "real": view.get_real_forecast(timezone.localdate()),
+            "can_choose": view.can_change and not view.item.finished_on,
             "expense": expense,
         },
     )
@@ -304,34 +358,53 @@ def edit_daily_view(request, family, member, item_id):
     others = _list_others(request, family, member, item)
     known = {other.id for other in others}
     stale = _is_stale(request, family)
+    options = {
+        "can_share": can_write(member),
+        "can_hide": can_hide(item, request.user),
+        "editing": True,
+        "others": others,
+        "keep": str(item.next_item_id or "") if item.next_item_id not in known else "",
+    }
     form = _build_form(
         request,
         DailyItemForm,
         "edit_item",
         stale=stale,
+        **options,
         initial={
             **{name: getattr(item, name) for name in ITEM_FIELDS},
             "price": format_amount(item.price),
             "planned_total": _format_optional(item.planned_total),
+            "planned_monthly": _format_optional(item.planned_monthly),
+            # Dois dos três bastam: o terceiro fica vazio para poder mudar os outros.
+            "planned_count": None if item.planned_monthly else item.planned_count,
             "expected_return": _format_optional(item.expected_return),
             "scope": "person" if item.is_private else "family",
             "next_item": item.next_item_id or (OTHER_PLACE if item.next_goal else ""),
         },
-        others=others,
-        keep=str(item.next_item_id or "") if item.next_item_id not in known else "",
-        can_share=can_write(member),
-        can_hide=can_hide(item, request.user),
-        editing=True,
     )
-    error = None
-    if request.method == "POST":
+    error, preview = None, {}
+    if _wants_preview(request, stale) and form.is_bound:
+        if answer := _answer_preview(request, family, form):
+            return answer
+        preview = _preview(form)
+        form = DailyItemForm(**options, initial=request.POST.dict())
+    elif request.method == "POST":
         error = _submit(request, form, partial(_save_item, request, member, item), stale=stale)
         if error is None:
             return redirect(_item_url(item))
-    return _render_form(
-        request, family, form, error,
-        action="edit_item", title=f"Alterar {item.name}", back_url=_item_url(item),
-    )  # fmt: skip
+    return render(
+        request,
+        "web/zona_de_combate_editar.html",
+        {
+            "family": family,
+            "form": form,
+            "error": error,
+            "title": f"Alterar {item.name}",
+            "back_url": _item_url(item),
+            **preview,
+        },
+    )
 
 
 def _format_optional(value) -> str:

@@ -18,8 +18,8 @@
           <span class="text-muted">de {{ item.price|brl }}{% if item.wanted_on %}, até {{ item.wanted_on|date:"d/m/Y" }}{% endif %}</span>
           <progress class="c-daily-bar" max="100" value="{{ view.percent }}" aria-label="{{ view.percent }}% do preço"></progress>
           <span>{% if view.missing %}Faltam {{ view.missing|brl }}{% else %}Já dá para comprar{% endif %}</span>
-          {% if view.plan %}<span>Aportes: {{ view.plan.done_count }} de {{ item.planned_count }} · {{ view.plan.applied|brl }} de {{ view.plan.total|brl }}</span>{% endif %}
-          <span class="text-muted">{% if item.pays_with == "RESULT" %}Tenho {{ view.value|brl }} em {% endif %}{% for one in view.investments %}{{ one.investment.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if view.entries %}: {% if view.totals.result > 0 %}<span class="text-pos">ganho de {{ view.totals.result|abs_brl }}</span>{% elif view.totals.result < 0 %}<span class="text-neg">perda de {{ view.totals.result|abs_brl }}</span>{% else %}sem ganho nem perda{% endif %}{% endif %}</span>
+          {% if view.plan %}<span>Aportes: {{ view.plan.done_count }} de {{ view.plan.installments|length }} · {{ view.plan.applied|brl }} de {{ view.plan.total|brl }}</span>{% endif %}
+          <span class="text-muted">{% if item.pays_with != "ALL" %}Tenho {{ view.value|brl }} em {% endif %}{% for one in view.investments %}{{ one.investment.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if view.entries %}: {% if view.totals.result > 0 %}<span class="text-pos">ganho de {{ view.totals.result|abs_brl }}</span>{% elif view.totals.result < 0 %}<span class="text-neg">perda de {{ view.totals.result|abs_brl }}</span>{% else %}sem ganho nem perda{% endif %}{% endif %}</span>
           <span class="c-dream__scope">{% if item.is_private %}Só eu vejo{% else %}Da família{% endif %}</span>
         </a>
       </li>
@@ -30,7 +30,7 @@
 
   <section class="c-panel" id="novo">
     <h2 class="c-panel__title">Colocar na Zona de combate</h2>
-    {% include "web/_dream_form.html" with action="create_item" submit_label="Colocar na Zona de combate" %}
+    {% include "web/_zona_form.html" with action="create_item" submit_label="Colocar na Zona de combate" %}
     <p class="c-note">Os lançamentos são só um acompanhamento: nenhuma conta é movimentada. O que a família vê também soma no patrimônio dela.</p>
   </section>
 

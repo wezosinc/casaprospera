@@ -2,9 +2,10 @@ import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+from apps.daily.forecast import split_total
 from apps.daily.links import list_family_entries
 from apps.daily.models import DailyEntry, DailyInstallment, DailyInvestment, DailyItem
-from apps.daily.services import split_total, sum_entries
+from apps.daily.services import sum_entries
 from apps.governance.models import FamilyMember
 from apps.wealth.history import get_net_worth_history
 from apps.wealth.models import Asset
@@ -358,7 +359,7 @@ class NetWorthTests(DailyTestCase):
         self.assertEqual(sum_entries(investment.entries.all()).value, D("3.00"))
 
 
-class PlanTests(DailyTestCase):
+class PlanTestCase(DailyTestCase):
     PLAN = {"planned_total": "600,00", "planned_count": "6", "planned_from": TODAY.isoformat()}
 
     def plan(self, **extra):
@@ -373,6 +374,8 @@ class PlanTests(DailyTestCase):
             f"{DAILY}{item.id}/editar/", "edit_item", **{**self.PLAN, **extra}
         )
 
+
+class PlanTests(PlanTestCase):
     def test_cents_go_to_the_last_one(self):
         self.assertEqual(split_total(D("100.00"), 3), [D("33.33"), D("33.33"), D("33.34")])
         self.assertEqual(split_total(D("0.03"), 3), [D("0.01")] * 3)
@@ -398,29 +401,25 @@ class PlanTests(DailyTestCase):
         self.assertNotContains(page, "Se coloquei, qual aporte")
 
     def test_expected_return_in_total_and_by_month(self):
-        plan = self.view(self.plan(expected_return="5")).plan
-        self.assertEqual((plan.expected_gain, plan.expected_total), (D("30"), D("630")))
-        self.assertEqual(plan.expected_missing, 0)
-        plan = self.view(self.plan(expected_return="1", return_period="MONTH")).plan
-        # Mês a mês, à mão: entra 100 e tudo rende 1%, seis vezes.
-        value = D(0)
-        for _ in range(6):
-            value = (value + 100) * D("1.01")
-        self.assertEqual(plan.expected_total, value.quantize(D("0.01"), "ROUND_DOWN"))
-        plan = self.view(self.plan(expected_return="5", pays_with="RESULT")).plan
-        self.assertEqual(plan.expected_missing, D("570"))
+        self.assertEqual(self.view(self.plan(expected_return="5")).plan.expected_gain, D("30"))
+        item = self.plan(expected_return="5", return_period="MONTH")
+        self.assertEqual(self.view(item).plan.expected_gain, D("114.20"))
 
     def test_return_too_big_does_not_break_the_page(self):
         item = self.plan(planned_count="120", expected_return="999,99", return_period="MONTH")
-        self.assertContains(self.client.get(f"{DAILY}{item.id}/"), "grande demais")
+        self.assertEqual(self.client.get(f"{DAILY}{item.id}/").status_code, 200)
+        self.assertIsNone(self.view(item).plan.expected_gain)
 
     def test_plan_errors(self):
         for extra, text in (
-            ({"planned_count": ""}, "Em quantos aportes?"),
+            ({"planned_count": ""}, "Em quantos aportes, ou"),
             ({"planned_total": ""}, "Informe o total."),
             ({"planned_total": "0,05"}, "menos de um centavo"),
             ({"planned_count": "121"}, "de 1 a 120"),
             ({"planned_from": "9999-12-01"}, "Confira o ano"),
+            ({"planned_monthly": "90,00"}, "seriam 7. Deixe um dos dois em branco"),
+            ({"planned_monthly": "1,00", "planned_count": ""}, "mais de 120 aportes"),
+            ({"pays_with": "RESULT_MORE", "expected_return": "5"}, "informe o retorno ao mês"),
             ({"next_item": "outro"}, "Escreva o destino"),
         ):
             self.assertContains(self.post_item(**{**self.PLAN, **extra}), text)
@@ -504,6 +503,182 @@ class PlanTests(DailyTestCase):
         self.assertEqual((self.view(item).percent, self.view(item).missing), (0, D("50")))
         self.enter(item, "GAIN", 20)
         self.assertEqual(self.view(item).missing, D("30"))
+
+
+class ForecastTests(PlanTestCase):
+    """O exemplo: espelho de 600, em 6 aportes de 100, a 5% ao mês."""
+
+    MIRROR = {"expected_return": "5", "return_period": "MONTH"}
+
+    def calculate(self, **extra):
+        return self.view(self.plan(**{**self.MIRROR, **extra})).plan.calculation
+
+    def test_month_by_month(self):
+        months = self.calculate().chosen.forecast.months
+        self.assertEqual(
+            [month.after for month in months],
+            [D(v) for v in ("100.00", "205.00", "315.25", "431.01", "552.56", "680.19")],
+        )
+        self.assertEqual(
+            [month.end for month in months],
+            [D(v) for v in ("105.00", "215.25", "331.01", "452.56", "580.19", "714.20")],
+        )
+        for month in months:
+            self.assertEqual(month.after + month.gain, month.end)
+
+    def test_three_ways(self):
+        everything, stopping, going_on = (way.forecast for way in self.calculate().ways)
+        self.assertEqual((everything.last.label, everything.at_start), ("M6", True))
+        self.assertEqual((everything.stays, everything.missing_before), (D("80.19"), D("19.81")))
+        self.assertEqual((stopping.last.number, stopping.at_start), (17, False))
+        self.assertEqual((stopping.value, stopping.amount), (D("1221.53"), D("621.53")))
+        self.assertEqual((stopping.applied, stopping.stays), (D("600"), D("621.53")))
+        self.assertEqual(stopping.before, D("563.36"))
+        self.assertEqual(stopping.months[11].end, D("957.10"))
+        self.assertEqual(stopping.months[5].end - 600, D("114.20"))
+        self.assertEqual((going_on.last.number, going_on.at_start), (14, False))
+        self.assertEqual((going_on.applied, going_on.value), (D("1400"), D("2057.86")))
+        self.assertEqual((going_on.amount, going_on.stays), (D("657.86"), D("1457.86")))
+        self.assertEqual(going_on.before, D("559.86"))
+
+    def test_page_answers_and_compares(self):
+        item = self.plan(**self.MIRROR)
+        page = self.client.get(f"{DAILY}{item.id}/")
+        for text in ("no aporte M6, em", "sobram R$\xa080,19", "faltariam R$\xa019,81",
+                     "Só guardando, sem retorno", "(17º mês)", "(14º mês)", "Previsto"):  # fmt: skip
+            self.assertContains(page, text)
+        self.assertContains(page, "Seguir este", 2)
+
+    def test_exact_edges(self):
+        # No centavo exato dá; um centavo a mais, já não naquele momento.
+        self.assertEqual(self.calculate(price="680,19").chosen.forecast.at_start, True)
+        later = self.calculate(price="680,20").chosen.forecast
+        self.assertEqual((later.last.number, later.at_start), (6, False))
+        one = {"planned_total": "100,00", "planned_count": "1", "price": "110,00"}
+        after = self.calculate(**one).chosen.forecast
+        self.assertEqual((after.last.number, after.value), (2, D("110.25")))
+
+    def test_never_reaches(self):
+        forecast = self.calculate(price="700,00", expected_return="0").chosen.forecast
+        self.assertEqual((forecast.reached, forecast.missing), (False, D("100")))
+        self.assertEqual(forecast.last.number, 6)
+        tiny = self.calculate(price="900.000,00", expected_return="0,01").chosen.forecast
+        self.assertEqual((tiny.reached, len(tiny.months)), (False, 600))
+        item = self.plan(price="700,00")
+        self.assertContains(self.client.get(f"{DAILY}{item.id}/"), "não chega ao preço")
+
+    def test_total_return_has_no_monthly_rate(self):
+        item = self.plan(price="630,00", expected_return="5")
+        calculation = self.view(item).plan.calculation
+        forecast = calculation.chosen.forecast
+        self.assertEqual((forecast.last.number, forecast.at_start), (6, False))
+        self.assertEqual([m.gain for m in forecast.months], [0, 0, 0, 0, 0, D("30")])
+        self.assertEqual([way.code for way in calculation.ways], ["ALL", "RESULT"])
+        self.assertContains(self.client.get(f"{DAILY}{item.id}/"), "troque para ao mês")
+        item = self.plan(price="630,01", expected_return="5")
+        self.assertFalse(self.view(item).plan.calculation.chosen.forecast.reached)
+
+    def test_monthly_amount_and_total_give_the_count(self):
+        item = self.plan(planned_total="650,00", planned_monthly="100,00", planned_count="")
+        rows = [row.amount for row in item.installments.all()]
+        self.assertEqual((item.planned_count, rows), (7, [D("100")] * 6 + [D("50")]))
+        item = self.plan(planned_total="", planned_monthly="100,00", planned_count="6")
+        self.assertEqual(item.planned_total, D("600"))
+        page = self.client.get(f"{DAILY}{item.id}/editar/")
+        self.assertIsNone(page.context["form"].initial["planned_count"])
+        self.edit(item, planned_total="400,00", planned_monthly="100,00", planned_count="")
+        self.assertEqual(item.installments.count(), 4)
+
+    def test_choosing_to_go_on_extends_the_plan_and_back(self):
+        item = self.plan(**self.MIRROR)
+        url, base = f"{DAILY}{item.id}/", {**self.base, "action": "choose"}
+        self.client.post(url, {**base, "way": "RESULT_MORE"})
+        rows = item.installments.all()
+        self.assertEqual((rows.count(), rows.filter(is_extra=True).count()), (14, 8))
+        self.assertEqual(self.view(item).plan.total, D("1400"))
+        item.refresh_from_db()
+        self.assertEqual((item.planned_total, item.planned_count), (D("600"), 6))
+        self.assertContains(self.client.get(url), "seguindo com R$\xa0100,00 por mês")
+        self.mark(item, 7)
+        self.client.post(url, {**base, "way": "RESULT"})
+        self.assertEqual([row.number for row in rows.all()], [1, 2, 3, 4, 5, 6, 7])
+        self.client.post(url, {**base, "way": "OUTRA"})
+        item.refresh_from_db()
+        self.assertEqual(item.pays_with, "RESULT")
+        self.client.force_login(self.partner)
+        self.assertEqual(self.client.post(url, {**base, "way": "ALL"}).status_code, 404)
+
+    def test_going_on_needs_a_monthly_return_that_is_enough(self):
+        item = self.plan(expected_return="5")
+        self.client.post(
+            f"{DAILY}{item.id}/", {**self.base, "action": "choose", "way": "RESULT_MORE"}
+        )
+        item.refresh_from_db()
+        self.assertEqual((item.pays_with, item.installments.count()), ("ALL", 6))
+        few = {**self.MIRROR, "expected_return": "0,01", "pays_with": "RESULT_MORE"}
+        self.assertContains(self.post_item(**{**self.PLAN, **few}), "não paga a compra em 120")
+
+    def test_profit_so_far_is_compared_with_the_price(self):
+        item = self.plan(**self.MIRROR, pays_with="RESULT_MORE", price="50,00")
+        self.mark(item, 1)
+        self.enter(item, "LOSS", 10)
+        self.assertEqual((self.view(item).counted, self.view(item).missing), (0, D("50")))
+        self.enter(item, "GAIN", 40)
+        self.assertEqual(self.view(item).missing, D("20"))
+
+    def real(self, item):
+        return self.client.get(f"{DAILY}{item.id}/").context["real"]
+
+    def test_real_line_on_time_late_and_early(self):
+        item = self.plan(**self.MIRROR)
+        self.assertIsNone(self.real(item))
+        self.mark(item, 1)
+        real = self.real(item)
+        self.assertEqual((real.delay, real.late), (0, []))
+        self.assertEqual(real.forecast.amount, D("680.19"))
+        # Quem já lançou o resultado do mês não ganha o retorno dele de novo.
+        self.enter(item, "GAIN", 5)
+        self.assertEqual(self.real(item).forecast.amount, D("680.19"))
+        self.enter(item, "GAIN", 200)
+        self.assertLess(self.real(item).delay, 0)
+        self.assertContains(self.client.get(f"{DAILY}{item.id}/"), "antes do plano")
+
+    def test_late_contributions_are_not_assumed(self):
+        start = date(TODAY.year - 1, TODAY.month, 1)
+        item = self.plan(**self.MIRROR, planned_from=start.isoformat())
+        self.mark(item, 1)
+        real = self.real(item)
+        self.assertEqual(real.late, ["M2", "M3", "M4", "M5", "M6"])
+        self.assertEqual(real.forecast.applied, 0)
+        self.assertGreater(real.delay, 0)
+        page = self.client.get(f"{DAILY}{item.id}/")
+        self.assertContains(page, "Sem contar M2, M3")
+
+    def test_preview_while_typing_saves_nothing(self):
+        data = {
+            **self.base, **self.PLAN, **self.MIRROR, "action": "create_item", "calcular": "1",
+            "price": "600,00", "name": "", "scope": "person",
+        }  # fmt: skip
+        ajax = {"X-Requested-With": "fetch"}
+        page = self.client.post(DAILY, data, headers=ajax)
+        self.assertContains(page, "no aporte M6")
+        self.assertNotContains(page, "<html")
+        self.assertNotContains(page, "<form")
+        page = self.client.post(DAILY, data)
+        self.assertContains(page, "no aporte M6")
+        self.assertContains(page, 'value="600,00"')
+        self.assertNotContains(page, "c-field-error")
+        page = self.client.post(DAILY, {**data, "planned_total": "abc"}, headers=ajax)
+        self.assertContains(page, "Quanto vou investir no total")
+        self.assertFalse(DailyItem.objects.exists())
+        item = self.plan()
+        url = f"{DAILY}{item.id}/editar/"
+        page = self.client.post(url, {**data, "action": "edit_item"}, headers=ajax)
+        self.assertContains(page, "no aporte M6")
+        item.refresh_from_db()
+        self.assertIsNone(item.expected_return)
+        self.client.force_login(self.partner)
+        self.assertEqual(self.client.post(url, data, headers=ajax).status_code, 404)
 
 
 class RedirectTests(DailyTestCase):

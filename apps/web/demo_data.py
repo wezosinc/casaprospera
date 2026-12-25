@@ -145,11 +145,12 @@ DREAMS = (
 # Zona de combate, tudo inventado: item, preço, desenho, cor, só da Ana?, dias até a
 # data, planejamento, investimentos (nome, onde, lançamentos: dias atrás, tipo, valor,
 # anotação, número do aporte).
-# Planejamento: total, aportes, meses desde o primeiro, retorno % e o destino no fim.
+# Planejamento: total, aportes, meses desde o primeiro, retorno %, se é no total ou ao
+# mês, e o destino no fim.
 DAILY = (
     (
         "Espelho para a sala", "600", "sacola", "BLUE", True, 95,
-        ("600", 6, 2, "5", "Cafeteira"),
+        ("600", 6, 2, "5", "MONTH", "Cafeteira"),
         (
             (
                 "Price action de bitcoin", "Corretora de exemplo",
@@ -507,10 +508,10 @@ class _DemoFamily:
                 wanted_on=self.today + timedelta(days=days),
             )
             if plan:
-                total, count, months, expected, _ = plan
+                total, count, months, expected, period, _ = plan
                 item.planned_total, item.planned_count = Decimal(total), count
                 item.planned_from = add_months(self.today, -months)
-                item.expected_return = Decimal(expected)
+                item.expected_return, item.return_period = Decimal(expected), period
                 item.save()
                 update_plan(item)
             for title, place, entries in investments:

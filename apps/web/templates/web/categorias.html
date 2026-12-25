@@ -54,6 +54,11 @@
           <input type="hidden" name="action" value="create_category" />
           {% include "web/_field.html" with field=category_form.group_id %}
           {% include "web/_field.html" with field=category_form.name %}
+          <fieldset class="c-fieldset">
+            <legend>Só para despesas</legend>
+            {% include "web/_field.html" with field=category_form.nature %}
+            {% include "web/_field.html" with field=category_form.need %}
+          </fieldset>
           <button type="submit" class="c-button is-block is-gradient">Adicionar Categoria</button>
         </form>
       {% else %}
@@ -63,12 +68,43 @@
     {% endif %}
   </div>
 
+  {% if marks_form.categories %}
+  <section class="c-panel" id="marcas">
+    <h2 class="c-panel__title">Despesas</h2>
+    <p class="c-note"><strong>Fixa</strong> é a conta que vem todo mês. <strong>Preciso</strong> é o que a casa não pode ficar sem; <strong>quero</strong> é o que dá para adiar. Com isso o sistema calcula o <a href="{% url 'web:app_cost_of_living' %}" class="c-clear-link">custo de vida</a>. As marcas valem também para os meses anteriores e não mudam os lançamentos.</p>
+    {% if unmarked %}<p class="c-note"><strong>Variáveis ainda não marcadas: {{ unmarked }}.</strong> Os gastos delas ficam fora do custo de vida até você marcar.</p>{% endif %}
+    {% if can_write %}<form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="mark_categories" />{% endif %}
+      <ul class="c-list c-marks">
+        {% for row in marks_form.rows %}
+          <li>
+            <span>{{ row.category.group.name }} &gt; <strong>{{ row.category.name }}</strong></span>
+            <span class="c-row-actions">
+              {% if can_write %}
+                {% include "web/_field.html" with field=row.nature hide_label=True %}
+                {% include "web/_field.html" with field=row.need hide_label=True %}
+                <a href="{% url 'web:app_delete_category' row.category.id %}" class="c-danger-link" aria-label="Remover {{ row.category.name }}">Remover</a>
+              {% else %}
+                <span class="text-muted">{% if row.category.default_nature == "FIXED" %}Fixa{% else %}Variável{% endif %} · {% if row.category.default_priority == "ESSENTIAL" %}Preciso{% elif row.category.default_priority == "SUPERFLUOUS" %}Quero{% else %}Ainda não marcada{% endif %}</span>
+              {% endif %}
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% if can_write %}  <button type="submit" class="c-button is-block is-gradient">Salvar marcações</button>
+    </form>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if income_categories or not marks_form.categories %}
   <section class="c-panel">
-    <h3>Categorias Ativas</h3>
+    <h2 class="c-panel__title">Receitas</h2>
     <ul class="c-list">
-      {% for cat in categories %}
+      {% for cat in income_categories %}
         <li>
-          <span>{{ cat.group.name }} &gt; <strong>{{ cat.name }}</strong> <span class="text-muted">({{ cat.group.get_dimension_display }})</span></span>
+          <span>{{ cat.group.name }} &gt; <strong>{{ cat.name }}</strong></span>
           {% if can_write %}<a href="{% url 'web:app_delete_category' cat.id %}" class="c-danger-link" aria-label="Remover {{ cat.name }}">Remover</a>{% endif %}
         </li>
       {% empty %}
@@ -76,5 +112,6 @@
       {% endfor %}
     </ul>
   </section>
+  {% endif %}
 </main>
 {% endblock %}

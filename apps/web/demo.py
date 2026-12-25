@@ -28,6 +28,7 @@ ALLOWED_PAGES = frozenset(
         "app_delete_category",
         "app_planning",
         "app_delete_budget",
+        "app_cost_of_living",
         "app_edit_goal",
         "app_delete_goal",
         "app_transactions",

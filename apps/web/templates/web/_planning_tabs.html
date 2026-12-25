@@ -1,4 +1,14 @@
-<nav class="c-tabs" aria-label="Planejamento">
-  <a href="{% url 'web:app_planning' %}"{% if tab == 'planning' %} aria-current="page"{% endif %}>Orçamento e metas</a>
-  <a href="{% url 'web:app_categories' %}"{% if tab == 'categories' %} aria-current="page"{% endif %}>Categorias</a>
+<nav class="c-tabs" aria-label="Pilares do planejamento">
+  {% for pillar in app_nav.pillars %}
+    <a href="{% url pillar.url %}"{% if pillar.is_current %} aria-current="{% if pillar.pages|length == 1 %}page{% else %}true{% endif %}"{% endif %}>{{ pillar.label }}</a>
+  {% endfor %}
 </nav>
+{% for pillar in app_nav.pillars %}
+  {% if pillar.is_current and pillar.pages|length > 1 %}
+    <nav class="c-subtabs" aria-label="{{ pillar.label }}">
+      {% for page in pillar.pages %}
+        <a href="{% url page.url %}"{% if page.is_current %} aria-current="page"{% endif %}>{{ page.label }}</a>
+      {% endfor %}
+    </nav>
+  {% endif %}
+{% endfor %}

@@ -56,8 +56,21 @@ SECTIONS = (
             "app_delete_goal",
             "app_categories",
             "app_delete_category",
+            "app_cost_of_living",
         ),
     ),
+)
+
+# Planejamento, pelos quatro pilares: nome e páginas (endereço, nome).
+PILLARS = (
+    (
+        "Planejar",
+        (
+            ("app_planning", "Orçamento e metas"),
+            ("app_categories", "Categorias"),
+        ),
+    ),
+    ("Analisar", (("app_cost_of_living", "Custo de vida"),)),
 )
 
 
@@ -94,6 +107,7 @@ def family_menu(request):
                 }
                 for url, label, icon, pages in SECTIONS
             ],
+            "pillars": _pillars(page),
             "section": "family" if page == "app_family" else "",
             "person": user.first_name or user.get_username(),
             "invitations": list_invitations_for(user),
@@ -101,6 +115,21 @@ def family_menu(request):
         }
 
     return {"family_menu": build_family, "app_nav": build_nav}
+
+
+def _pillars(page) -> list[dict]:
+    return [
+        {
+            "label": label,
+            "url": f"web:{pages[0][0]}",
+            "is_current": any(page == url for url, _ in pages),
+            "pages": [
+                {"url": f"web:{url}", "label": name, "is_current": page == url}
+                for url, name in pages
+            ],
+        }
+        for label, pages in PILLARS
+    ]
 
 
 def _new_transaction_options(menu) -> list[dict]:

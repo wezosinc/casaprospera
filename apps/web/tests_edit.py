@@ -214,7 +214,7 @@ class EditCardPurchaseTests(EditTestCase):
         tx = Transaction.objects.get()
         self.assertEqual(
             set(self.client.get(self.url(tx)).context["form"].fields),
-            {"category_id", "amount", "description", "competence_date"},
+            {"category_id", "amount", "description", "competence_date", "own_need"},
         )
         self.edit(
             tx, competence_date="2026-12-15", amount="80,00", category_id=self.food.id
@@ -242,7 +242,7 @@ class EditCardPurchaseTests(EditTestCase):
         page = self.client.get(self.url(tx))
         self.assertContains(page, "só para esta parcela")
         self.assertEqual(
-            set(page.context["form"].fields), {"category_id", "description"}
+            set(page.context["form"].fields), {"category_id", "description", "own_need"}
         )
         self.edit(tx, category_id=self.food.id, amount="1,00")
         tx.refresh_from_db()

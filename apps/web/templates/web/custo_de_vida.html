@@ -1,0 +1,46 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Custo de vida{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Custo de vida</h2>
+    {% if cost.months %}
+      <p class="c-big">{{ cost.total|brl }} <span>por mês</span></p>
+      <p class="c-note">Média {% if cost.months|length == 1 %}de um mês completo{% else %}de {{ cost.months|length }} meses completos{% endif %}: {% for month in cost.months %}{{ month|date:"m/Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}.{% if cost.months|length < 3 %} Com 3 meses o número fica mais confiável.{% endif %}</p>
+      <ul class="c-list">
+        <li><span>Contas fixas</span><strong>{{ cost.fixed|brl }}</strong></li>
+        <li><span>Variáveis marcadas como preciso</span><strong>{{ cost.needed|brl }}</strong></li>
+      </ul>
+      <p class="c-note">Vale a data de cada compra ou parcela. Transferências e pagamentos de fatura não entram, para nada contar duas vezes.</p>
+    {% else %}
+      <p>Ainda não há um mês completo com despesas. O custo de vida aparece no início do mês que vem.</p>
+    {% endif %}
+  </section>
+
+  {% if cost.months %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Fora do custo de vida</h2>
+    <ul class="c-list">
+      <li><span>Quero: dá para adiar ou reduzir</span><strong>{{ cost.wanted|brl }}</strong></li>
+      <li><span>Ainda não marcado</span><strong>{{ cost.unmarked|brl }}</strong></li>
+    </ul>
+    {% if cost.unmarked and can_write %}<div class="c-links"><a href="{% url 'web:app_categories' %}#marcas" class="c-button is-secondary is-inline">Marcar categorias</a></div>{% endif %}
+  </section>
+
+  <div class="c-grid-2">
+    {% for part in parts %}
+      <section class="c-panel">
+        <h3>{{ part.label }}</h3>
+        <ul class="c-list">
+          {% for name, amount in part.rows %}
+            <li><span>{{ name }}</span><strong>{{ amount|brl }}</strong></li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+  </div>
+  <p class="c-note">Um gasto foi diferente do normal da categoria? Em Lançamentos, abra Alterar e marque só ele.</p>
+  {% endif %}
+{% endblock %}

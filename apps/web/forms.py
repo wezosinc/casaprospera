@@ -13,7 +13,8 @@ from django.utils import translation
 
 from apps.accounts.models import Account
 from apps.accounts.services import parse_day
-from apps.catalog.models import CategoryGroup
+from apps.catalog.models import CategoryGroup, Nature
+from apps.catalog.services import NATURE_CHOICES, NEED_CHOICES, CategoryMark
 from apps.governance.registration import ensure_email_available
 from apps.ledger.models import Transaction
 from apps.integrations.statement_file import Columns
@@ -455,12 +456,58 @@ class CategoryForm(FinanceForm):
         error_messages=ERRORS,
         widget=forms.TextInput(attrs={"placeholder": "Ex.: Aluguel, Supermercado"}),
     )
+    nature = forms.ChoiceField(label="Fixa ou variável", required=False, choices=NATURE_CHOICES)
+    need = forms.ChoiceField(label="Preciso ou quero", required=False, choices=NEED_CHOICES)
 
     def __init__(self, *args, groups, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["group_id"].choices = [
             (str(g.id), f"{g.name} ({g.get_dimension_display()})") for g in groups
         ]
+
+
+class CategoryMarksForm(FinanceForm):
+    """Marca várias categorias de despesa de uma vez."""
+
+    def __init__(self, *args, categories, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.categories = list(categories)
+        for category in self.categories:
+            is_fixed = category.default_nature == Nature.FIXED
+            for prefix, label, choices, initial in (
+                ("nature", "tipo", NATURE_CHOICES, Nature.FIXED if is_fixed else Nature.VARIABLE),
+                ("need", "preciso ou quero", NEED_CHOICES, category.default_priority),
+            ):
+                self.fields[f"{prefix}_{category.id}"] = forms.ChoiceField(
+                    label=f"{category.name}: {label}",
+                    choices=choices,
+                    initial=initial,
+                    error_messages=dict.fromkeys(
+                        ("required", "invalid_choice"), "Escolha uma opção."
+                    ),
+                    widget=forms.Select(attrs={"class": "c-input"}),
+                )
+
+    @property
+    def rows(self) -> list[dict]:
+        return [
+            {
+                "category": category,
+                "nature": self[f"nature_{category.id}"],
+                "need": self[f"need_{category.id}"],
+            }
+            for category in self.categories
+        ]
+
+    @property
+    def marks(self) -> dict:
+        return {
+            category.id: CategoryMark(
+                is_fixed=self.cleaned_data[f"nature_{category.id}"] == Nature.FIXED,
+                need=self.cleaned_data[f"need_{category.id}"],
+            )
+            for category in self.categories
+        }
 
 
 def _parse_not_negative(raw) -> Decimal:
@@ -755,6 +802,17 @@ class TransactionForm(FinanceForm):
 
 class TransactionEditForm(TransactionForm):
     """Os mesmos campos do lançamento, só com os que podem mudar neste caso."""
+
+    own_need = forms.ChoiceField(
+        label="Este gasto foi",
+        required=False,
+        choices=[
+            ("", "Como a categoria"),
+            ("ESSENTIAL", "Preciso"),
+            ("SUPERFLUOUS", "Quero"),
+        ],
+        error_messages={"invalid_choice": "Escolha uma opção."},
+    )
 
     def __init__(self, *args, current: dict, **kwargs):
         initial = {**current, **kwargs.pop("initial", {})}

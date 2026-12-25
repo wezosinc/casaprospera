@@ -149,9 +149,13 @@ class Transaction(models.Model):
     def editable_fields(self) -> frozenset[str]:
         """Campos que podem mudar sem desfazer faturas, parcelas ou rateios."""
         fields = {"description"}
-        if self.type == self.Type.TRANSFER or not self.can_be_deleted:
+        if self.type == self.Type.TRANSFER:
             return frozenset(fields)
         has_one_split = self.splits.count() == 1
+        if self.type == self.Type.EXPENSE and has_one_split:
+            fields.add("own_need")
+        if not self.can_be_deleted:
+            return frozenset(fields)
         if self.statement_id is None:
             fields.add("competence_date")
             if has_one_split:
@@ -223,6 +227,15 @@ class TransactionSplit(models.Model):
         max_length=16,
         choices=Priority.choices,
         default=Priority.IMPORTANT,
+    )
+    own_need = models.CharField(
+        max_length=16,
+        choices=[("ESSENTIAL", "Preciso"), ("SUPERFLUOUS", "Quero")],
+        blank=True,
+        default="",
+        # O padrão também no banco: uma versão anterior grava sem conhecer o campo.
+        db_default="",
+        help_text="Só quando a pessoa marca este gasto; vazio usa a marca da categoria.",
     )
 
     class Meta:

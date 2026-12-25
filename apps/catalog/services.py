@@ -36,6 +36,17 @@ _FIXED, _VARIABLE, _EVENTUAL = Nature.FIXED, Nature.VARIABLE, Nature.EVENTUAL
 _ESSENTIAL, _IMPORTANT = Priority.ESSENTIAL, Priority.IMPORTANT
 _SUPERFLUOUS = Priority.SUPERFLUOUS
 
+# Nas telas: "preciso", "quero" e, para IMPORTANT, "ainda não marcada".
+NEED_CHOICES = [
+    (Priority.IMPORTANT.value, "Ainda não marcada"),
+    (Priority.ESSENTIAL.value, "Preciso"),
+    (Priority.SUPERFLUOUS.value, "Quero"),
+]
+NATURE_CHOICES = [
+    (Nature.VARIABLE.value, "Variável"),
+    (Nature.FIXED.value, "Fixa"),
+]
+
 # (dimensão, grupo): [(categoria, natureza padrão, prioridade padrão)]
 SUGGESTED_CATEGORIES = {
     ("EXPENSE", "Moradia"): [
@@ -44,30 +55,30 @@ SUGGESTED_CATEGORIES = {
         ("Energia elétrica", _VARIABLE, _ESSENTIAL),
         ("Água", _VARIABLE, _ESSENTIAL),
         ("Gás", _VARIABLE, _ESSENTIAL),
-        ("Internet e telefone", _FIXED, _IMPORTANT),
+        ("Internet e telefone", _FIXED, _ESSENTIAL),
     ],
     ("EXPENSE", "Alimentação"): [
         ("Supermercado", _VARIABLE, _ESSENTIAL),
         ("Restaurantes e delivery", _VARIABLE, _SUPERFLUOUS),
     ],
     ("EXPENSE", "Transporte"): [
-        ("Combustível", _VARIABLE, _IMPORTANT),
-        ("Transporte público e apps", _VARIABLE, _IMPORTANT),
-        ("Manutenção do veículo", _EVENTUAL, _IMPORTANT),
+        ("Combustível", _VARIABLE, _ESSENTIAL),
+        ("Transporte público e apps", _VARIABLE, _ESSENTIAL),
+        ("Manutenção do veículo", _EVENTUAL, _ESSENTIAL),
     ],
     ("EXPENSE", "Saúde"): [
         ("Plano de saúde", _FIXED, _ESSENTIAL),
         ("Farmácia", _VARIABLE, _ESSENTIAL),
         ("Consultas e exames", _EVENTUAL, _ESSENTIAL),
     ],
-    ("EXPENSE", "Educação"): [("Escola e cursos", _FIXED, _IMPORTANT)],
+    ("EXPENSE", "Educação"): [("Escola e cursos", _FIXED, _ESSENTIAL)],
     ("EXPENSE", "Lazer"): [
         ("Passeios e viagens", _EVENTUAL, _SUPERFLUOUS),
         ("Assinaturas", _FIXED, _SUPERFLUOUS),
     ],
     ("EXPENSE", "Pessoal"): [
-        ("Roupas", _EVENTUAL, _IMPORTANT),
-        ("Cuidados pessoais", _VARIABLE, _IMPORTANT),
+        ("Roupas", _EVENTUAL, _ESSENTIAL),
+        ("Cuidados pessoais", _VARIABLE, _ESSENTIAL),
     ],
     ("EXPENSE", "Outros"): [
         ("Impostos e taxas", _EVENTUAL, _ESSENTIAL),
@@ -110,3 +121,35 @@ def create_suggested_categories(family_id: UUID) -> int:
             )
             count += 1
     return count
+
+
+@dataclass(frozen=True)
+class CategoryMark:
+    is_fixed: bool
+    need: str
+
+
+@transaction.atomic
+def mark_categories(family_id: UUID, marks: dict[UUID, CategoryMark]) -> int:
+    """Marca as despesas como fixas ou variáveis, "preciso" ou "quero".
+
+    Só grava o que mudou. "Eventual" conta como variável e continua como está.
+    """
+    categories = Category.objects.filter(
+        group__family_id=family_id,
+        group__dimension=CategoryGroup.Dimension.EXPENSE,
+        id__in=marks,
+    )
+    changed = 0
+    for category in categories:
+        mark = marks[category.id]
+        before = category.default_nature, category.default_priority
+        if mark.is_fixed:
+            category.default_nature = Nature.FIXED
+        elif category.default_nature == Nature.FIXED:
+            category.default_nature = Nature.VARIABLE
+        category.default_priority = mark.need
+        if before != (category.default_nature, category.default_priority):
+            category.save(update_fields=["default_nature", "default_priority"])
+            changed += 1
+    return changed

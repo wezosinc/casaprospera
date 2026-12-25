@@ -36,6 +36,15 @@ class SplitInput:
     priority: str | None = None
 
 
+def _get_own_need(split: SplitInput) -> str:
+    """Uma prioridade informada no próprio gasto vale mais que a da categoria."""
+    is_marked = split.priority in (
+        TransactionSplit.Priority.ESSENTIAL,
+        TransactionSplit.Priority.SUPERFLUOUS,
+    )
+    return split.priority if is_marked else ""
+
+
 def _validate_positive_amount(amount: Decimal, label: str = "Valor") -> None:
     if amount <= Decimal("0.00"):
         raise ValidationError(f"{label} deve ser maior que zero.")
@@ -112,6 +121,7 @@ def record_income_or_expense(
                 amount=s.amount,
                 nature=s.nature or defaults.nature,
                 priority=s.priority or defaults.priority,
+                own_need=_get_own_need(s),
             )
         )
     TransactionSplit.objects.bulk_create(split_objs)
@@ -467,6 +477,8 @@ def get_editable_values(tx: Transaction) -> dict:
         values["account_id"] = tx.entries.get().account_id
     if "category_id" in fields:
         values["category_id"] = tx.splits.get().category_id
+    if "own_need" in fields:
+        values["own_need"] = tx.splits.get().own_need
     return {name: value for name, value in values.items() if name in fields}
 
 
@@ -517,8 +529,9 @@ def update_transaction(
         entry.amount = tx.total_amount if income else -tx.total_amount
         entry.account_id = changed.get("account_id", entry.account_id)
         entry.save(update_fields=["amount", "account_id"])
-    if changed.keys() & {"category_id", "amount"}:
+    if changed.keys() & {"category_id", "amount", "own_need"}:
         split = tx.splits.get()
+        split.own_need = changed.get("own_need", split.own_need)
         split.amount = tx.total_amount
         if "category_id" in changed:
             defaults = get_category_defaults(changed["category_id"])
@@ -832,6 +845,7 @@ def record_credit_card_installment_purchase(
                     amount=s_amount,
                     nature=s.nature or defaults.nature,
                     priority=s.priority or defaults.priority,
+                    own_need=_get_own_need(s),
                 )
             )
         TransactionSplit.objects.bulk_create(split_objs)

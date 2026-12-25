@@ -6,6 +6,7 @@ from apps.governance.forms import LoginForm
 
 from .demo import enter_demo_view
 from .import_views import import_detail_view, import_view, undo_import_view
+from .pillar_views import cost_of_living_view
 from .views import (
     ResetConfirmView,
     ResetRequestView,
@@ -72,6 +73,9 @@ urlpatterns = [
     path("app/contas/", accounts_view, name="app_accounts"),
     path("app/categorias/", categories_view, name="app_categories"),
     path("app/planejamento/", planning_view, name="app_planning"),
+    path(
+        "app/planejamento/custo-de-vida/", cost_of_living_view, name="app_cost_of_living"
+    ),
     path(
         "app/planejamento/orcamento/<uuid:budget_id>/remover/",
         delete_budget_view,

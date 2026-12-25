@@ -25,8 +25,8 @@ from apps.accounts.services import (
     ensure_cash_accounts,
     list_cash_accounts,
 )
-from apps.catalog.models import Category, CategoryGroup
-from apps.catalog.services import create_suggested_categories
+from apps.catalog.models import Category, CategoryGroup, Nature, Priority
+from apps.catalog.services import create_suggested_categories, mark_categories
 from apps.governance.models import Family, FamilyInvitation, FamilyMember
 from apps.governance.login_limit import PasswordAttempt, clear_pause
 from apps.governance.password_reset import ResetRequestForm, reset_token
@@ -91,6 +91,7 @@ from .forms import (
     BudgetForm,
     CardConfigForm,
     CategoryForm,
+    CategoryMarksForm,
     GoalForm,
     GroupForm,
     StatementPaymentForm,
@@ -957,9 +958,22 @@ def _create_group(family, data) -> str:
 def _create_category(data) -> str:
     # Uma categoria removida com o mesmo nome volta para as listas.
     Category.objects.update_or_create(
-        group_id=data["group_id"], name=data["name"], defaults={"is_active": True}
+        group_id=data["group_id"],
+        name=data["name"],
+        defaults={
+            "is_active": True,
+            **({"default_nature": data["nature"]} if data["nature"] else {}),
+            **({"default_priority": data["need"]} if data["need"] else {}),
+        },
     )
     return f"Categoria '{data['name']}' adicionada."
+
+
+def _mark_categories(family, form) -> str:
+    count = mark_categories(family.id, form.marks)
+    if not count:
+        return "Nenhuma marcação mudou."
+    return f"Marcações salvas. Categorias alteradas: {count}."
 
 
 @login_required(login_url="/app/login/")
@@ -984,6 +998,18 @@ def categories_view(request):
         groups=groups,
     )
 
+    categories = _active_categories(family).order_by("group__name", "name")
+    marks_form = _build_form(
+        request,
+        CategoryMarksForm,
+        "mark_categories",
+        stale=stale,
+        auto_id="id_mark_%s",
+        categories=[
+            c for c in categories if c.group.dimension == CategoryGroup.Dimension.EXPENSE
+        ],
+    )
+
     error = STALE_FORM if stale else None
     if request.method == "POST" and not stale:
         require_writer(request.user, family.id)
@@ -999,17 +1025,25 @@ def categories_view(request):
         for form, save in (
             (group_form, partial(_create_group, family)),
             (category_form, _create_category),
+            (marks_form, lambda data: _mark_categories(family, marks_form)),
         ):
             if form.is_bound:
                 if _save_form(request, form, save):
                     return redirect("web:app_categories")
                 error = form.summary
 
-    categories = _active_categories(family)
     return render(
         request,
         "web/categorias.html",
         {
+            "marks_form": marks_form,
+            "unmarked": sum(
+                c.default_priority == Priority.IMPORTANT and c.default_nature != Nature.FIXED
+                for c in marks_form.categories
+            ),
+            "income_categories": [
+                c for c in categories if c.group.dimension == CategoryGroup.Dimension.INCOME
+            ],
             "groups": groups,
             "group_form": group_form,
             "category_form": category_form,
@@ -1323,6 +1357,7 @@ CHANGE_LABELS = {
     "amount": "Valor",
     "description": "Descrição",
     "competence_date": "Data",
+    "own_need": "Este gasto foi",
 }
 
 
@@ -1349,6 +1384,9 @@ def _transaction_history(family, tx) -> list[dict]:
     def show(field, value):
         if field in names:
             return names[field].get(value, "—")
+        if field == "own_need":
+            labels = {"ESSENTIAL": "Preciso", "SUPERFLUOUS": "Quero"}
+            return labels.get(value, "Como a categoria")
         if field == "tx_type":
             return Transaction.Type(value).label
         if field == "amount":
@@ -1386,7 +1424,10 @@ def _edit_note(tx, fields) -> str:
             "valor ou a data, exclua e registre de novo."
         )
     if not tx.can_be_deleted:
-        return "Esta compra está em uma fatura paga: só a descrição pode mudar."
+        return (
+            "Esta compra está em uma fatura paga: só a descrição e a marca "
+            "de preciso ou quero podem mudar."
+        )
     if "category_id" not in fields:
         return (
             "Este lançamento está dividido entre categorias: valor e categoria não "

@@ -1,0 +1,110 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Dívidas{% endblock %}
+
+{% block page %}
+  <section class="c-panel" id="lista">
+    <h2 class="c-panel__title">Dívidas</h2>
+    {% if outlooks %}
+      <p class="c-big">{{ total|brl }} <span>de saldo devedor{% if installments %}, com {{ installments|brl }} de parcelas por mês{% endif %}</span></p>
+      {% if outlooks|length > 1 %}
+      <nav class="c-subtabs c-order" aria-label="Ordem das dívidas">
+        <a href="?ordem=juros{% if extra_text %}&amp;extra={{ extra_text|urlencode }}{% endif %}"{% if order == "juros" %} aria-current="true"{% endif %}>Maior juro primeiro</a>
+        <a href="?ordem=saldo{% if extra_text %}&amp;extra={{ extra_text|urlencode }}{% endif %}"{% if order == "saldo" %} aria-current="true"{% endif %}>Menor saldo primeiro</a>
+      </nav>
+      <p class="c-note">{% if order == "juros" %}Começar pelo maior juro costuma custar menos no total.{% else %}Começar pelo menor saldo faz a primeira dívida sumir mais cedo, o que ajuda a manter o ânimo.{% endif %}</p>
+      {% endif %}
+    {% endif %}
+    <ul class="c-list c-wishes">
+      {% for o in outlooks %}{% with debt=o.debt %}
+        <li>
+          <span>
+            <strong>{{ debt.name }}</strong> · {{ debt.outstanding_balance|brl }}<br />
+            <span class="text-muted">{{ debt.get_type_display }}{% if debt.installment_amount %} · parcela de {{ debt.installment_amount|brl }}{% endif %}{% if debt.due_day %}, dia {{ debt.due_day }}{% endif %}{% if o.monthly_rate is not None %} · {% if debt.rate_period == "YEAR" %}{{ debt.interest_rate|percent }} ao ano ({{ o.monthly_rate|rate }} ao mês){% else %}{{ o.monthly_rate|rate }} ao mês{% endif %}{% else %} · taxa não informada{% endif %}</span><br />
+            {% if o.never_ends %}
+              <span class="text-warn">Com esta parcela a dívida não acaba:</span> os juros de um mês são {{ o.first_interest|brl }}. Ela só começa a cair com uma parcela maior que esse valor.
+            {% elif o.months %}
+              Acaba em <strong>{{ o.end|date:"m/Y" }}</strong> ({{ o.months }} {{ o.months|pluralize:"parcela,parcelas" }}), com <strong>{{ o.interest|brl }}</strong> de juros até lá.
+            {% elif o.at_least %}
+              Faltam pelo menos {{ o.at_least }} {{ o.at_least|pluralize:"parcela,parcelas" }}, sem contar os juros. Com a taxa, dá para saber quando acaba.
+            {% else %}
+              Informe a parcela para saber quando acaba.
+            {% endif %}
+            {% if o.differs_from_contract %}<br /><span class="text-muted">Você informou {{ debt.remaining_installments }} {{ debt.remaining_installments|pluralize:"parcela,parcelas" }}, e a conta não fecha com o saldo{% if o.monthly_rate is not None %} e a taxa{% endif %}. Confira esses valores no contrato.</span>{% endif %}
+            {% if debt.tracking %}<br /><span class="text-muted">{% if debt.tracking == "CARD" %}Já está nas faturas do cartão: não é somada de novo no patrimônio.{% else %}As parcelas já estão em Lançamentos: não são somadas de novo na renda comprometida.{% endif %}</span>{% endif %}
+            {% if debt.balance_date %}<br /><span class="text-muted">Saldo de {{ debt.balance_date|date:"d/m/Y" }}</span>{% endif %}
+          </span>
+          {% if can_write %}<span class="c-row-actions">
+            <a href="{% url 'web:app_pay_debt' debt.id %}" class="c-edit-link" aria-label="Registrar pagamento de {{ debt.name }}">Registrar pagamento</a>
+            <a href="{% url 'web:app_edit_debt' debt.id %}" class="c-edit-link" aria-label="Alterar {{ debt.name }}">Alterar</a>
+            <a href="{% url 'web:app_delete_debt' debt.id %}" class="c-danger-link" aria-label="Excluir {{ debt.name }}">Excluir</a>
+          </span>{% endif %}
+        </li>
+      {% endwith %}{% empty %}
+        <li class="text-muted">Nenhuma dívida cadastrada. As faturas dos cartões cadastrados já são acompanhadas em Contas e cartões.</li>
+      {% endfor %}
+    </ul>
+    {% if outlooks %}<p class="c-note">São estimativas: juros sobre o saldo a cada mês e parcela fixa. O contrato pode ter outras regras, como tarifas, seguro e correção.</p>{% endif %}
+  </section>
+
+  {% if can_simulate %}
+  <section class="c-panel" id="simular">
+    <h2 class="c-panel__title">E se pagar um pouco a mais?</h2>
+    <form method="get" action="#simular" class="c-form">
+      <input type="hidden" name="ordem" value="{{ order }}" />
+      <div class="c-form-group">
+        <label for="extra">Valor a mais por mês (R$)</label>
+        <input type="text" name="extra" id="extra" value="{{ extra_text }}" inputmode="decimal" placeholder="Ex.: 200,00" class="c-input"{% if extra_error %} aria-invalid="true" aria-describedby="extra_error"{% endif %} />
+        {% if extra_error %}<p id="extra_error" class="c-field-error">{{ extra_error }}</p>{% endif %}
+      </div>
+      <button type="submit" class="c-button is-secondary is-touch">Calcular</button>
+    </form>
+    {% if plans %}
+      <ul class="c-list">
+        <li><span><strong>Como está hoje</strong></span><span>{% if current.months %}{{ current.months }} {{ current.months|pluralize:"mês,meses" }} · {{ current.interest|brl }} de juros{% else %}<span class="text-warn">Não acaba com as parcelas de hoje</span>{% endif %}</span></li>
+        {% for row in plans %}
+        <li>
+          <span><strong>{{ row.label }}</strong>, com {{ extra|brl }} a mais
+            {% if row.plan.months and row.plan.steps|length > 1 %}<br /><span class="text-muted">{% for name, end in row.plan.steps %}{{ name }}: {{ end }} {{ end|pluralize:"mês,meses" }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>{% endif %}
+          </span>
+          <span>{% if row.plan.months %}{{ row.plan.months }} {{ row.plan.months|pluralize:"mês,meses" }} · {{ row.plan.interest|brl }} de juros{% if row.saved %}<br /><strong class="{% if row.saved > 0 %}text-pos{% endif %}">{% if row.saved > 0 %}{{ row.saved|brl }} a menos de juros{% else %}{{ row.saved|abs_brl }} a mais de juros{% endif %}</strong>{% endif %}{% else %}<span class="text-warn">Ainda não acaba com esse valor</span>{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="c-note">Quando uma dívida acaba, a parcela dela passa para a próxima da ordem.</p>
+    {% endif %}
+    {% if left_out %}<p class="c-note">Fora desta conta, por falta da taxa ou da parcela: {{ left_out|join:", " }}.</p>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if can_write %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Nova dívida</h2>
+    <p class="c-note">O sistema só calcula: nenhum dinheiro é movimentado e nenhum lançamento é criado.</p>
+    <form method="post" action="{% url 'web:app_debts' %}" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="create_debt" />
+      {{ form.token }}
+      <div class="c-grid-2">
+        {% for field in form.visible_fields %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <button type="submit" class="c-button is-block is-gradient">Adicionar dívida</button>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if settled %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Quitadas</h2>
+    <ul class="c-list">
+      {% for debt in settled %}
+        <li><span>{{ debt.name }}</span><span class="text-pos">Quitada em {{ debt.settled_on|date:"d/m/Y" }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+{% endblock %}

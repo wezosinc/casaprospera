@@ -50,6 +50,12 @@ TIPS = (
         "no orçamento, a compra foi pensada.",
     ),
     Tip(
+        "conferir-cpf",
+        "app_debts",
+        "O Registrato, do Banco Central, mostra de graça as dívidas em seu CPF. É um bom "
+        "lugar para conferir se falta alguma aqui: registrato.bcb.gov.br.",
+    ),
+    Tip(
         "comemorar",
         "app_summary",
         "Um mês dentro do previsto merece ser comemorado, com algo que também caiba no "

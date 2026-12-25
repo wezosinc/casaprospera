@@ -34,7 +34,20 @@ class Liability(models.Model):
     class LiabilityType(models.TextChoices):
         MORTGAGE = "MORTGAGE", "Financiamento Imobiliário"
         LOAN = "LOAN", "Empréstimo"
+        VEHICLE = "VEHICLE", "Financiamento de veículo"
+        CARD = "CARD", "Cartão ou fatura parcelada"
         OTHER = "OTHER", "Outro"
+
+    class RatePeriod(models.TextChoices):
+        MONTH = "MONTH", "% ao mês"
+        YEAR = "YEAR", "% ao ano"
+
+    class Tracking(models.TextChoices):
+        """Onde as parcelas já aparecem, para o sistema não contar duas vezes."""
+
+        NONE = "", "Não, só aqui"
+        CARD = "CARD", "Sim, nas faturas do cartão cadastrado"
+        POSTED = "POSTED", "Sim, já estão em Lançamentos"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     family_id = models.UUIDField(db_index=True)
@@ -46,8 +59,28 @@ class Liability(models.Model):
         max_digits=5,
         decimal_places=2,
         default=Decimal("0.00"),
-        help_text="Taxa de juros mensal (%).",
+        help_text="Taxa de juros (%), no período indicado.",
     )
+    rate_period = models.CharField(
+        max_length=8,
+        choices=RatePeriod.choices,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="Vazio com taxa zero: a pessoa não sabe a taxa.",
+    )
+    installment_amount = models.DecimalField(
+        max_digits=15, decimal_places=2, null=True, blank=True
+    )
+    due_day = models.PositiveSmallIntegerField(null=True, blank=True)
+    remaining_installments = models.PositiveSmallIntegerField(null=True, blank=True)
+    tracking = models.CharField(
+        max_length=8, choices=Tracking.choices, blank=True, default="", db_default=""
+    )
+    balance_date = models.DateField(
+        null=True, blank=True, help_text="Dia a que o saldo devedor se refere."
+    )
+    settled_on = models.DateField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -56,6 +89,22 @@ class Liability(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name} (saldo devedor: {self.outstanding_balance})"
+
+
+class DebtPayment(models.Model):
+    """Pagamento ou correção de saldo de uma dívida. Não movimenta contas."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    debt = models.ForeignKey(Liability, on_delete=models.CASCADE, related_name="payments")
+    date = models.DateField()
+    amount = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    balance_after = models.DecimalField(max_digits=15, decimal_places=2)
+    transaction_id = models.UUIDField(null=True, blank=True, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Pagamento de dívida"
+        verbose_name_plural = "Pagamentos de dívidas"
 
 
 class FinancialGoal(models.Model):

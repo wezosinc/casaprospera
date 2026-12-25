@@ -5,6 +5,7 @@ from functools import partial, wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -23,7 +24,7 @@ from apps.governance.services import (
 )
 from apps.ledger.bank_check import get_last_checks, get_result, save_check
 from apps.ledger.models import BalanceCheck
-from apps.ledger.money import format_amount, format_brl
+from apps.ledger.money import format_amount, format_brl, parse_amount
 from apps.ledger.services import add_months
 from apps.planning.annual import (
     get_next_due,
@@ -32,24 +33,42 @@ from apps.planning.annual import (
     pay_bill,
     save_bill,
 )
+from apps.planning.committed import get_committed_income
 from apps.planning.cost import FIXED, NEEDED, UNMARKED, WANTED, get_cost_of_living
 from apps.planning.models import AnnualBill, Wish
 from apps.planning.reserve import get_reserve, get_reserve_progress, save_reserve
 from apps.planning.services import get_budget_vs_actual
 from apps.planning.summary import get_month_destination, get_month_summary
 from apps.planning.wishes import add_wish, decide, wait_longer
-from apps.wealth.models import FinancialGoal
+from apps.wealth.debts import (
+    HIGHEST_RATE,
+    SMALLEST_BALANCE,
+    can_simulate,
+    get_current_plan,
+    get_outlook,
+    has_credit_card,
+    list_debts,
+    register_payment,
+    save_debt,
+    simulate_plan,
+    sort_debts,
+)
+from apps.wealth.debts import list_payment_options as list_debt_payment_options
+from apps.wealth.models import FinancialGoal, Liability
 from apps.wealth.services import get_net_worth_summary
 
 from .pillar_forms import (
     AnnualBillForm,
     AnnualPaymentForm,
     BankCheckForm,
+    DebtForm,
+    DebtPaymentForm,
+    HourValueForm,
     ReserveForm,
     WaitForm,
     WishForm,
 )
-from .models import DismissedTip
+from .models import DismissedTip, HourValue
 from .tips import TIP_KEYS
 from .views import (
     STALE_FORM,
@@ -467,6 +486,7 @@ def wishes_view(request, family, member):
         Category.objects.filter(group__family_id=family.id).values_list("id", "name")
     )
     wishes = Wish.objects.filter(family_id=family.id)
+    hour_value = HourValue.objects.filter(user=request.user).first()
     waiting = []
     for wish in wishes.filter(status=Wish.Status.WAITING).order_by("wait_until", "created_at"):
         budget = budgets.get(wish.category_id)
@@ -478,6 +498,7 @@ def wishes_view(request, family, member):
                 "category": names.get(wish.category_id, ""),
                 "budget": budget,
                 "after": after,
+                "hours": _describe_hours(wish.price, hour_value.amount) if hour_value else "",
                 "over": -after if after is not None and after < 0 else None,
             }
         )
@@ -490,6 +511,8 @@ def wishes_view(request, family, member):
             "form": form,
             "error": error,
             "waiting": waiting,
+            "hour_value": hour_value,
+            "hour_form": HourValueForm(),
             "decided": wishes.exclude(status=Wish.Status.WAITING).order_by(
                 "-decided_on", "-created_at"
             )[:5],
@@ -552,3 +575,273 @@ def dismiss_tip_view(request, key):
     ):
         return redirect(target)
     return redirect("web:app_planning")
+
+
+def _describe_hours(price, hour_amount) -> str:
+    hours = price / hour_amount
+    if hours < 1:
+        return f"cerca de {max(round(hours * 60), 1)} min do seu trabalho"
+    text = f"{hours:,.1f}".removesuffix(".0").translate(str.maketrans(",.", ".,"))
+    return f"cerca de {text} {'hora' if text == '1' else 'horas'} do seu trabalho"
+
+
+@require_POST
+@family_page
+def hour_value_view(request, family, member):
+    """Valor da hora da própria pessoa. Quem só visualiza a família também pode usar."""
+    if request.POST.get("action") == "remove":
+        HourValue.objects.filter(user=request.user).delete()
+        messages.success(request, "Valor da hora apagado.")
+        return redirect("web:app_wishes")
+    form = HourValueForm(request.POST)
+    if form.is_valid():
+        HourValue.objects.update_or_create(
+            user=request.user, defaults={"amount": form.cleaned_data["amount"]}
+        )
+        messages.success(request, "Valor da hora guardado. Só você vê.")
+    else:
+        messages.error(request, form.summary)
+    return redirect("web:app_wishes")
+
+
+def _parse_extra(raw):
+    """Valor a mais por mês, digitado no endereço. Retorna (valor, erro)."""
+    if not raw:
+        return None, ""
+    try:
+        extra = parse_amount(raw)
+    except ValidationError as exc:
+        return None, " ".join(exc.messages)
+    if extra < 0:
+        return None, "O valor a mais não pode ser negativo."
+    return extra, ""
+
+
+def _simulate_debts(request, debts, today) -> dict:
+    """Compara as parcelas de hoje com um valor a mais, nas duas ordens."""
+    extra, error = _parse_extra(request.GET.get("extra", "").strip())
+    known = [debt for debt in debts if can_simulate(debt)]
+    context = {
+        "extra_text": request.GET.get("extra", ""),
+        "extra_error": error,
+        "can_simulate": bool(known),
+        "left_out": [debt.name for debt in debts if not can_simulate(debt)],
+    }
+    if extra is None or not known:
+        return context
+    current = get_current_plan(known, today)
+    options = [(HIGHEST_RATE, "Maior juro primeiro"), (SMALLEST_BALANCE, "Menor saldo primeiro")]
+    if sort_debts(known, HIGHEST_RATE) == sort_debts(known, SMALLEST_BALANCE):
+        # Uma dívida só, ou as duas ordens iguais: não há o que comparar.
+        options = [(HIGHEST_RATE, "Pagando a mais")]
+    plans = []
+    for order, label in options:
+        plan = simulate_plan(known, extra, order)
+        saved = None
+        if plan.months and current.months:
+            saved = current.interest - plan.interest
+        plans.append({"order": order, "label": label, "plan": plan, "saved": saved})
+    return {**context, "extra": extra, "current": current, "plans": plans}
+
+
+def _save_debt(family, debt, data) -> str:
+    is_new = debt is None
+    data = dict(data)
+    token = data.pop("token")
+    if is_new and Liability.objects.filter(id=token, family_id=family.id).exists():
+        return f"Dívida '{data['name']}' já estava adicionada."
+    debt = debt or Liability(id=token, family_id=family.id)
+    for name, value in data.items():
+        setattr(debt, name, value)
+    save_debt(debt, timezone.localdate())
+    text = f"Dívida '{debt.name}' {'adicionada' if is_new else 'alterada'}."
+    is_card = debt.type == Liability.LiabilityType.CARD
+    if is_card and not debt.tracking and has_credit_card(family.id):
+        text += (
+            " Se ela já aparece nas faturas do cartão cadastrado, altere e marque isso, "
+            "para não contar duas vezes."
+        )
+    return text
+
+
+@family_page
+def debts_view(request, family, member):
+    """Dívidas, quando acabam e o efeito de pagar mais por mês."""
+    today = timezone.localdate()
+    stale = request.method == "POST" and _is_stale_form(request, family)
+    form = _build_form(request, DebtForm, "create_debt", stale=stale)
+    error = None
+    if request.method == "POST":
+        error = _submit(request, family, form, partial(_save_debt, family, None), stale=stale)
+        if error is None:
+            return redirect("web:app_debts")
+    order = request.GET.get("ordem")
+    if order != SMALLEST_BALANCE:
+        order = HIGHEST_RATE
+    debts = sort_debts(list(list_debts(family.id)), order)
+    return render(
+        request,
+        "web/dividas.html",
+        {
+            "family": family,
+            "can_write": can_write(member),
+            "outlooks": [get_outlook(debt, today) for debt in debts],
+            "total": sum(debt.outstanding_balance for debt in debts),
+            "installments": sum(debt.installment_amount or 0 for debt in debts),
+            "order": order,
+            "settled": Liability.objects.filter(
+                family_id=family.id, settled_on__isnull=False
+            ).order_by("-settled_on", "name")[:5],
+            "form": form,
+            "error": error,
+            **_simulate_debts(request, debts, today),
+        },
+    )
+
+
+def _get_debt(family, debt_id) -> Liability:
+    return get_object_or_404(Liability, id=debt_id, family_id=family.id)
+
+
+@family_page
+def edit_debt_view(request, family, member, debt_id):
+    require_writer(request.user, family.id)
+    debt = _get_debt(family, debt_id)
+    knows_rate = debt.rate_period or debt.interest_rate
+    stale = request.method == "POST" and _is_stale_form(request, family)
+    form = _build_form(
+        request,
+        DebtForm,
+        "edit_debt",
+        stale=stale,
+        initial={
+            "name": debt.name,
+            "type": debt.type,
+            "outstanding_balance": format_amount(debt.outstanding_balance),
+            "installment_amount": format_amount(debt.installment_amount)
+            if debt.installment_amount
+            else "",
+            "interest_rate": format_amount(debt.interest_rate) if knows_rate else "",
+            "rate_period": debt.rate_period
+            or (Liability.RatePeriod.MONTH if knows_rate else ""),
+            "due_day": debt.due_day,
+            "remaining_installments": debt.remaining_installments,
+            "tracking": debt.tracking,
+        },
+    )
+    error = None
+    if request.method == "POST":
+        error = _submit(request, family, form, partial(_save_debt, family, debt), stale=stale)
+        if error is None:
+            return redirect("web:app_debts")
+    return render(
+        request, "web/divida_editar.html", {"family": family, "form": form, "error": error}
+    )
+
+
+@family_page
+def pay_debt_view(request, family, member, debt_id):
+    """Registra um pagamento ou o novo saldo. Não cria lançamento."""
+    require_writer(request.user, family.id)
+    debt = _get_debt(family, debt_id)
+    today = timezone.localdate()
+    options = [
+        (
+            str(tx.id),
+            f"{tx.competence_date:%d/%m/%Y} · {tx.description} · {format_brl(tx.total_amount)}",
+        )
+        for tx in list_debt_payment_options(debt, today)
+    ]
+    stale = request.method == "POST" and _is_stale_form(request, family)
+    # Depois de um clique repetido, o lançamento escolhido já saiu da lista.
+    if request.method == "POST" and not stale:
+        require_writer(request.user, family.id)
+        token = request.POST.get("token", "")
+        if any(str(done) == token for done in debt.payments.values_list("id", flat=True)):
+            messages.info(request, "Este pagamento já estava registrado.")
+            return redirect("web:app_debts")
+    form = _build_form(
+        request,
+        DebtPaymentForm,
+        "pay_debt",
+        stale=stale,
+        options=options,
+        initial={"date": today},
+    )
+
+    def save(data):
+        data = dict(data)
+        paid = register_payment(
+            payment_id=data.pop("token"),
+            family_id=family.id,
+            debt_id=debt.id,
+            day=data.pop("date"),
+            today=today,
+            **data,
+        )
+        if paid is None:
+            return "Este pagamento já estava registrado."
+        if paid.settled_on:
+            return f"Dívida '{paid.name}' quitada. Parabéns!"
+        balance = format_brl(paid.outstanding_balance)
+        if data["new_balance"] is None:
+            return (
+                f"Pagamento registrado. Saldo estimado de '{paid.name}': {balance}. "
+                "Se o banco mostrar outro valor, informe o novo saldo."
+            )
+        return f"Novo saldo de '{paid.name}': {balance}."
+
+    error = None
+    if request.method == "POST":
+        error = _submit(request, family, form, save, stale=stale)
+        if error is None:
+            return redirect("web:app_debts")
+    return render(
+        request,
+        "web/divida_pagar.html",
+        {
+            "family": family,
+            "debt": debt,
+            "form": form,
+            "error": error,
+            "payments": debt.payments.order_by("-date", "-created_at")[:12],
+        },
+    )
+
+
+@login_required(login_url="/app/login/")
+def delete_debt_view(request, debt_id):
+    def remove(family, debt):
+        debt.delete()
+        return f"Dívida '{debt.name}' excluída."
+
+    return _removal_view(
+        request,
+        list_url="web:app_debts",
+        load=lambda family: _get_debt(family, debt_id),
+        describe=lambda debt: {
+            "title": "Excluir dívida",
+            "details": [
+                ("Nome", debt.name),
+                ("Saldo", format_brl(debt.outstanding_balance)),
+            ],
+            "consequence": "O saldo e os pagamentos registrados nela são apagados, e ela sai "
+            "do patrimônio. Os lançamentos não mudam. Se a dívida foi paga, prefira "
+            "registrar o pagamento.",
+            "submit_label": "Excluir dívida",
+        },
+        remove=remove,
+    )
+
+
+@family_page
+def committed_income_view(request, family, member):
+    """Quanto dos próximos seis meses já tem destino."""
+    return render(
+        request,
+        "web/renda_comprometida.html",
+        {
+            "family": family,
+            "committed": get_committed_income(family.id, timezone.localdate()),
+        },
+    )

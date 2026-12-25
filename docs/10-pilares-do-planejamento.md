@@ -10,8 +10,10 @@ O Planejamento é organizado por quatro pilares. Cada página responde a uma per
 | | Quero comprar | Esta compra pode esperar? |
 | | Categorias | O que é fixo ou variável, preciso ou quero? |
 | **Controlar** | Conferir com o banco | O sistema bate com o saldo real? |
+| | Dívidas | Quando acabam, e quanto custam de juros? |
 | **Analisar** | Resumo do mês | O que entrou, saiu, sobrou e mudou? |
 | | Custo de vida | Quanto a casa precisa por mês? |
+| | Renda comprometida | Quanto dos próximos meses já tem destino? |
 | **Investir** | Investir | Quanto temos, e para onde foi o que sobrou? |
 
 ## Ideias usadas como referência
@@ -45,6 +47,19 @@ Referências: [Contabilizei](https://www.contabilizei.com.br/contabilidade-onlin
 
 **Conferir com o banco.** Saldo digitado − (saldo inicial + lançamentos pagos até o dia). O sistema nunca cria um ajuste.
 
+**Dívidas.** A cada mês, juros sobre o saldo, arredondados em centavos, menos a parcela. A taxa ao ano vira mensal por juros compostos: (1 + taxa)^(1/12) − 1.
+- Parcela menor ou igual aos juros de um mês: a dívida não acaba, e a página diz isso.
+- Sem a taxa, vale o número de parcelas informado; sem os dois, só o mínimo de parcelas, sem juros.
+- Valor a mais por mês: o total pago por mês não muda até o fim. Quando uma dívida acaba, a parcela dela vai para a próxima, por maior juro ou por menor saldo.
+- Ao registrar um pagamento sem o novo saldo, os juros são os dos dias desde o último saldo, com mês de 30 dias.
+- Nenhum lançamento é criado. São estimativas: o contrato pode ter outras regras.
+
+**Sem contar duas vezes.** Cada dívida diz se as parcelas já aparecem no sistema. Nas faturas do cartão: fica fora do patrimônio e da renda comprometida, que já contam a fatura. Em Lançamentos: conta no patrimônio, mas fica fora da soma de dívidas da renda comprometida. O custo de vida nunca soma dívidas: só conta os lançamentos.
+
+**Renda comprometida.** Nos 6 meses seguintes ao atual: parcelas do cartão + parcelas de dívidas + outras despesas futuras ainda não pagas, divididas pela renda média dos 3 últimos meses completos. Vale a data de cada parcela.
+
+**Preço em horas.** Preço ÷ valor da hora. O valor da hora é de cada pessoa, e o resto da família não vê.
+
 ## Ainda não existe
 
-Cadastro de bens e dívidas nas telas, contas que se repetem todo mês e simulação de cenários.
+Cadastro de bens e investimentos nas telas, evolução do patrimônio, contas que se repetem todo mês e plano de 12 meses.

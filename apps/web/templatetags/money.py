@@ -28,3 +28,14 @@ def signed_brl(value) -> str:
 @register.filter
 def abs_brl(value) -> str:
     return format_brl(abs(value))
+
+
+@register.filter
+def rate(value) -> str:
+    """Taxa em fração como porcentagem: 0,0199 vira 1,99%."""
+    return percent(value * 100)
+
+
+@register.filter
+def percent(value) -> str:
+    return f"{value:.2f}%".replace(".", ",")

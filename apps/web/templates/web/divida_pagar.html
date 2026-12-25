@@ -1,0 +1,38 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Registrar pagamento{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">{{ debt.name }}</h2>
+    <p class="c-big">{{ debt.outstanding_balance|brl }} <span>de saldo{% if debt.balance_date %} em {{ debt.balance_date|date:"d/m/Y" }}{% endif %}</span></p>
+    <p class="c-note">Informe quanto pagou, e o sistema estima o novo saldo. Se o banco mostrar o saldo, digite-o: ele vale mais que a estimativa. Nenhum lançamento é criado aqui.</p>
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="pay_debt" />
+      {{ form.token }}
+      <div class="c-grid-2">
+        {% for field in form.visible_fields %}{% if field.name != "settled" %}
+          {% include "web/_field.html" %}
+        {% endif %}{% endfor %}
+      </div>
+      <div class="c-choices"><label>{{ form.settled }} {{ form.settled.label }}</label></div>
+      <div class="c-confirm__actions">
+        <a href="{% url 'web:app_debts' %}" class="c-button is-secondary">Cancelar</a>
+        <button type="submit" class="c-button is-gradient">Salvar</button>
+      </div>
+    </form>
+  </section>
+  {% if payments %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Registros anteriores</h2>
+    <ul class="c-list">
+      {% for payment in payments %}
+        <li><span>{{ payment.date|date:"d/m/Y" }} · {% if payment.amount %}pagou {{ payment.amount|brl }}{% else %}saldo corrigido{% endif %}</span><span class="text-muted">saldo {{ payment.balance_after|brl }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+{% endblock %}

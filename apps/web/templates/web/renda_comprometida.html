@@ -1,0 +1,27 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Renda comprometida{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Renda comprometida</h2>
+    <p>O que já tem destino nos próximos seis meses: parcelas do cartão, parcelas de dívidas e outras despesas futuras já lançadas.</p>
+    {% if committed.income %}
+      <p class="c-note">A comparação usa a renda média de {{ committed.income|brl }} por mês, {% if committed.income_months == 1 %}do último mês completo{% else %}dos últimos {{ committed.income_months }} meses completos{% endif %}.</p>
+    {% else %}
+      <p class="c-note">Ainda não há receita em um mês completo para comparar. Por enquanto, mostramos só os valores.</p>
+    {% endif %}
+    <ul class="c-list c-months-list">
+      {% for item in committed.months %}
+        <li>
+          <div class="c-months-list__head"><strong>{{ item.month|date:"m/Y" }}</strong><span><strong>{{ item.total|brl }}</strong>{% if item.percent is not None %} · {{ item.percent }}% da renda{% endif %}</span></div>
+          {% if item.percent is not None %}<progress class="c-progress" max="100" value="{{ item.percent }}" aria-label="Parte da renda já comprometida em {{ item.month|date:'m/Y' }}"></progress>{% endif %}
+          <span class="text-muted">{% if item.total %}{% if item.card %}<span class="u-nowrap">Cartão {{ item.card|brl }}</span> {% endif %}{% if item.debts %}{% if item.card %}· {% endif %}<span class="u-nowrap">Dívidas {{ item.debts|brl }}</span> {% endif %}{% if item.others %}{% if item.card or item.debts %}· {% endif %}<span class="u-nowrap">Outras {{ item.others|brl }}</span>{% endif %}{% else %}Nada lançado para este mês{% endif %}</span>
+        </li>
+      {% endfor %}
+    </ul>
+    {% if committed.without_installment %}<p class="c-note">Sem a parcela informada, ficam fora: {{ committed.without_installment|join:", " }}. <a href="{% url 'web:app_debts' %}" class="c-clear-link">Ver dívidas</a></p>{% endif %}
+    <p class="c-note">Vale a data de cada parcela, como no orçamento. Contas que ainda não foram lançadas, como aluguel e mercado, não aparecem aqui. As contas anuais têm <a href="{% url 'web:app_annual_bills' %}" class="c-clear-link">página própria</a>.</p>
+  </section>
+{% endblock %}

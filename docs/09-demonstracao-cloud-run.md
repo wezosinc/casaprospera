@@ -116,14 +116,14 @@ O GitHub Actions pode publicar a cada envio ao `demo`, sem guardar uma chave do 
 Sem Docker, na pasta do projeto (Ctrl+C encerra). O banco é temporário e fica fora da pasta:
 
 ```bash
-env -u DEBUG DEMO=1 SECRET_KEY=so-para-ver-neste-computador sh -c '.venv/bin/python manage.py prepare_demo && .venv/bin/python manage.py runserver --noreload --insecure 127.0.0.1:8090'
+env -u DEBUG DEMO=1 SECRET_KEY=so-para-ver-neste-computador sh -c '.venv/bin/python manage.py prepare_demo && .venv/bin/python manage.py runserver --noreload --insecure 127.0.0.1:8050'
 ```
 
 Como no Cloud Run, com Docker:
 
 ```bash
 docker build -t casaprospera-demo .
-docker run --rm -p 8090:8080 -e PORT=8080 -e DEMO=1 -e SECRET_KEY=somente-para-teste casaprospera-demo
+docker run --rm -p 8050:8080 -e PORT=8080 -e DEMO=1 -e SECRET_KEY=somente-para-teste casaprospera-demo
 ```
 
-Nos dois casos, abra `http://localhost:8090`. Os cookies exigem HTTPS, mas o Chrome e o Firefox os aceitam em `localhost`.
+Nos dois casos, abra `http://localhost:8050`. Os cookies exigem HTTPS, mas o Chrome e o Firefox os aceitam em `localhost`.

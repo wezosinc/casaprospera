@@ -10,7 +10,7 @@
       {% for row in waiting %}
         <li>
           <span>
-            <strong>{{ row.wish.name }}</strong> · {{ row.wish.price|brl }}<br />
+            <strong>{{ row.wish.name }}</strong> · {{ row.wish.price|brl }}{% if row.hours %} <span class="text-muted">· {{ row.hours }}</span>{% endif %}<br />
             {% if row.is_ready %}<span class="c-badge">Hora de decidir</span>{% else %}<span class="text-muted">Esperando até {{ row.wish.wait_until|date:"d/m/Y" }}</span>{% endif %}
             <br /><span class="text-muted">{% if not row.category %}Sem categoria{% elif not row.budget %}{{ row.category }}: sem orçamento neste mês{% elif row.over %}{{ row.category }}: comprando agora, o orçamento do mês passa {{ row.over|brl }}{% else %}{{ row.category }}: comprando agora, restam {{ row.after|brl }} no orçamento do mês{% endif %}</span>
           </span>
@@ -56,6 +56,28 @@
     </form>
   </section>
   {% endif %}
+
+  <section class="c-panel" id="hora">
+    <h2 class="c-panel__title">Preço em horas de trabalho</h2>
+    <p class="c-note">{% if hour_value %}Sua hora: {{ hour_value.amount|brl }}. {% endif %}É opcional e mostra quantas horas do seu trabalho cada item custa. Só você vê: o resto da família não tem acesso.</p>
+    <form method="post" action="{% url 'web:app_hour_value' %}" class="c-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save" />
+      <div class="c-grid-2">
+        {% for field in hour_form %}
+          {% include "web/_field.html" %}
+        {% endfor %}
+      </div>
+      <button type="submit" class="c-button is-secondary is-touch">Guardar</button>
+    </form>
+    {% if hour_value %}
+    <form method="post" action="{% url 'web:app_hour_value' %}">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="remove" />
+      <button type="submit" class="c-button is-secondary is-touch">Apagar o valor da minha hora</button>
+    </form>
+    {% endif %}
+  </section>
 
   {% if decided %}
   <section class="c-panel">

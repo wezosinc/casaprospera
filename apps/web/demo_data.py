@@ -27,7 +27,8 @@ from apps.ledger.services import (
 from apps.planning.annual import save_bill
 from apps.planning.models import AnnualBill, Wish
 from apps.planning.services import upsert_budget
-from apps.wealth.models import FinancialGoal
+from apps.wealth.debts import save_debt
+from apps.wealth.models import FinancialGoal, Liability
 from apps.wealth.services import save_goal
 
 from .demo import DEMO_USERNAME
@@ -77,6 +78,12 @@ BUDGETS = (
 ANNUAL_BILLS = (
     ("IPVA", 1680, 900, "Impostos e taxas", 2),
     ("Seguro do carro", 2100, 0, "Outras despesas", 7),
+)
+# (nome, tipo, saldo, parcela, taxa, período, dia, parcelas que faltam)
+DEBTS = (
+    ("Financiamento do carro", "VEHICLE", 14200, 610, 19.9, "YEAR", 20, None),
+    ("Fatura parcelada de outro banco", "CARD", 2300, 390, 8.5, "MONTH", 12, None),
+    ("Curso parcelado", "OTHER", 900, 150, 0, "MONTH", 5, 6),
 )
 # (nome, preço, categoria, dias até decidir)
 WISHES = (
@@ -276,6 +283,21 @@ class _DemoFamily:
                 price=_money(price),
                 category_id=self.categories[category],
                 wait_until=self.today + timedelta(days=days),
+            )
+        for name, kind, balance, installment, rate, period, day, left in DEBTS:
+            save_debt(
+                Liability(
+                    family_id=self.family_id,
+                    name=name,
+                    type=kind,
+                    outstanding_balance=_money(balance),
+                    installment_amount=_money(installment),
+                    interest_rate=_money(rate),
+                    rate_period=period,
+                    due_day=day,
+                    remaining_installments=left,
+                ),
+                self.today,
             )
         save_check(
             family_id=self.family_id,

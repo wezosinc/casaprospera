@@ -40,7 +40,10 @@ def get_net_worth_summary(*, family_id: UUID) -> NetWorthSummary:
     )
 
     liabilities_total = to_cents(
-        Liability.objects.filter(family_id=family_id).aggregate(
+        # A dívida que já está nas faturas do cartão conta por elas.
+        Liability.objects.filter(family_id=family_id)
+        .exclude(tracking=Liability.Tracking.CARD)
+        .aggregate(
             total=Sum("outstanding_balance")
         )["total"]
     )

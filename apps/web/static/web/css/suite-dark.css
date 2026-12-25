@@ -1310,3 +1310,22 @@ body.l-dashboard {
     width: 100%;
   }
 }
+
+.c-months-list li {
+  display: block;
+}
+
+.c-months-list__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.c-order {
+  margin: 0.75rem 0;
+}
+
+.c-button.is-touch {
+  min-height: 44px;
+}

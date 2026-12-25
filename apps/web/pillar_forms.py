@@ -1,12 +1,16 @@
 """Formulários das páginas dos quatro pilares."""
 
+import re
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from django import forms
+from django.core.exceptions import ValidationError
 
-from apps.ledger.money import parse_amount
+from apps.ledger.money import parse_amount, to_cents
 from apps.planning.reserve import MAX_MONTHS
 from apps.planning.wishes import MAX_DAYS
+from apps.wealth.models import Liability
 
 from .forms import (
     CASH_ACCOUNT_ERRORS,
@@ -196,3 +200,125 @@ class BankCheckForm(FinanceForm):
             ("", "Escolha uma conta"),
             *((str(a.id), a.name) for a in accounts),
         ]
+
+
+def _parse_blank_or(parser):
+    """Campo opcional em que o vazio é diferente de zero."""
+    return lambda raw: parser(raw) if raw else None
+
+
+def _parse_rate(raw) -> Decimal:
+    text = raw.replace("%", "").replace(" ", "")
+    if not re.fullmatch(r"\d{1,3}([.,]\d{1,2})?", text):
+        raise ValidationError("Use um número como 1,99, com até duas casas.")
+    return Decimal(text.replace(",", "."))
+
+
+def _optional_money(label, *, zero=False):
+    return ParsedField(
+        label=label,
+        required=False,
+        parser=_parse_blank_or(_parse_not_negative if zero else _parse_positive),
+        widget=forms.TextInput(attrs=MONEY_ATTRS),
+    )
+
+
+def _optional_number(label, low, high):
+    message = f"Use um número de {low} a {high}."
+    return forms.IntegerField(
+        label=label,
+        required=False,
+        min_value=low,
+        max_value=high,
+        error_messages=dict.fromkeys(("invalid", "min_value", "max_value"), message),
+        widget=forms.NumberInput(attrs={"min": low, "max": high}),
+    )
+
+
+class DebtForm(TokenForm):
+    name = forms.CharField(
+        label="Nome",
+        max_length=120,
+        error_messages=ERRORS,
+        widget=forms.TextInput(attrs={"placeholder": "Ex.: Financiamento do carro"}),
+    )
+    type = forms.ChoiceField(
+        label="Tipo",
+        choices=[("", "Escolha o tipo"), *Liability.LiabilityType.choices],
+        error_messages={**ERRORS, "invalid_choice": "Escolha o tipo."},
+    )
+    outstanding_balance = _money_field("Quanto deve hoje (R$)")
+    installment_amount = _optional_money("Valor da parcela por mês (R$, opcional)")
+    interest_rate = ParsedField(
+        label="Taxa de juros (%, opcional)",
+        required=False,
+        parser=_parse_blank_or(_parse_rate),
+        widget=forms.TextInput(attrs={"inputmode": "decimal", "placeholder": "Ex.: 1,99"}),
+    )
+    rate_period = forms.ChoiceField(
+        label="A taxa é",
+        required=False,
+        choices=[("", "Não sei a taxa"), *Liability.RatePeriod.choices],
+        error_messages={"invalid_choice": "Escolha ao mês ou ao ano."},
+    )
+    due_day = _optional_number("Dia do vencimento (opcional)", 1, 31)
+    remaining_installments = _optional_number("Quantas parcelas faltam (opcional)", 1, 600)
+    tracking = forms.ChoiceField(
+        label="As parcelas já aparecem no sistema?",
+        required=False,
+        choices=Liability.Tracking.choices,
+        error_messages={"invalid_choice": "Escolha uma das opções."},
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        if self.errors:
+            return cleaned
+        rate, period = cleaned["interest_rate"], cleaned["rate_period"]
+        if rate is not None and not period:
+            self.add_error("rate_period", "Diga se a taxa é ao mês ou ao ano.")
+        if rate is None and period:
+            self.add_error("interest_rate", "Informe a taxa ou escolha que não sabe.")
+        cleaned["interest_rate"] = rate or Decimal("0.00")
+        return cleaned
+
+
+class DebtPaymentForm(TokenForm):
+    date = DayField(label="Data")
+    amount = _optional_money("Quanto pagou (R$)")
+    new_balance = _optional_money("Novo saldo, se o banco informou (R$)", zero=True)
+    transaction_id = forms.ChoiceField(
+        label="Lançamento deste pagamento (opcional)",
+        required=False,
+        error_messages={"invalid_choice": "Lançamento não encontrado. Escolha de novo."},
+    )
+    settled = forms.BooleanField(label="A dívida foi quitada", required=False)
+
+    def __init__(self, *args, options, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["transaction_id"].choices = [("", "Não ligar"), *options]
+        del self.fields["settled"].widget.attrs["class"]
+
+    def clean_transaction_id(self):
+        value = self.cleaned_data["transaction_id"]
+        return UUID(value) if value else None
+
+
+class HourValueForm(FinanceForm):
+    """A hora, direto ou calculada pelo mês. Só o valor da hora é guardado."""
+
+    hour_amount = _optional_money("Quanto ganha por hora (R$)")
+    month_amount = _optional_money("Ou quanto ganha por mês (R$)")
+    month_hours = _optional_number("E quantas horas trabalha por mês", 1, 744)
+
+    def clean(self):
+        cleaned = super().clean()
+        if self.errors:
+            return cleaned
+        amount = cleaned["hour_amount"]
+        if amount is None and cleaned["month_amount"] and cleaned["month_hours"]:
+            amount = to_cents(cleaned["month_amount"] / cleaned["month_hours"])
+        if not amount:
+            raise ValidationError("Informe o valor da hora, ou o do mês e as horas.")
+        cleaned["amount"] = amount
+        return cleaned

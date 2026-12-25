@@ -12,7 +12,7 @@ from apps.accounts.models import Account
 from apps.ledger.models import Transaction, TransactionEntry
 from apps.ledger.money import to_cents
 from apps.ledger.services import add_months
-from apps.wealth.models import FinancialGoal
+from apps.wealth.models import FinancialGoal, Liability
 
 from .services import BudgetVsActualItem, get_budget_vs_actual, get_expenses_by_category
 
@@ -55,6 +55,7 @@ class MonthSummary:
     exceeded: list[BudgetVsActualItem]
     is_within_budget: bool
     goals_reached: list[FinancialGoal]
+    debts_settled: list[Liability]
 
 
 def get_totals_by_month(family_id: UUID, first: date, last: date) -> dict[date, MonthTotals]:
@@ -93,23 +94,37 @@ def _get_average(totals: list[MonthTotals]) -> MonthTotals | None:
     )
 
 
-def get_month_summary(family_id: UUID, month: date, today: date) -> MonthSummary:
-    month = month.replace(day=1)
+def get_past_average(
+    family_id: UUID, month: date
+) -> tuple[MonthTotals | None, int]:
+    """Média dos meses completos antes de `month`, e quantos meses ela usou."""
+    past = _get_past_totals(family_id, month.replace(day=1))
+    return _get_average(past), len(past)
+
+
+def _get_past_totals(family_id: UUID, month: date) -> list[MonthTotals]:
+    """Até três meses anteriores, do mais novo ao mais antigo."""
     before = [add_months(month, -back) for back in range(1, COMPARED_MONTHS + 1)]
-    totals = get_totals_by_month(family_id, before[-1], month)
+    totals = get_totals_by_month(family_id, before[-1], before[0])
     first = Transaction.objects.filter(
         family_id=family_id, type__in=[Transaction.Type.INCOME, Transaction.Type.EXPENSE]
     ).aggregate(first=Min("competence_date"))["first"]
     # Um mês sem nada, depois do primeiro lançamento, conta como zero.
-    before = [m for m in before if first and m >= first.replace(day=1)]
-    past = [totals.get(m, MonthTotals()) for m in before]
+    return [
+        totals.get(m, MonthTotals()) for m in before if first and m >= first.replace(day=1)
+    ]
 
+
+def get_month_summary(family_id: UUID, month: date, today: date) -> MonthSummary:
+    month = month.replace(day=1)
+    totals = get_totals_by_month(family_id, month, month)
+    past = _get_past_totals(family_id, month)
     now, last = (
         get_expenses_by_category(family_id, m) for m in (month, add_months(month, -1))
     )
     changes = [
         CategoryChange(category_id, last.get(category_id, ZERO), now.get(category_id, ZERO))
-        for category_id in (now.keys() | last.keys() if before else ())
+        for category_id in (now.keys() | last.keys() if past else ())
     ]
     changes = [change for change in changes if change.difference]
     budgets = get_budget_vs_actual(family_id=family_id, reference_month=month)
@@ -132,6 +147,11 @@ def get_month_summary(family_id: UUID, month: date, today: date) -> MonthSummary
                 family_id=family_id,
                 reached_on__gte=month,
                 reached_on__lt=add_months(month, 1),
+            ).order_by("name")
+        ),
+        debts_settled=list(
+            Liability.objects.filter(
+                family_id=family_id, settled_on__gte=month, settled_on__lt=add_months(month, 1)
             ).order_by("name")
         ),
     )

@@ -60,6 +60,12 @@ SECTIONS = (
             "app_delete_category",
             "app_cost_of_living",
             "app_reserve",
+            "app_debts",
+            "app_edit_debt",
+            "app_pay_debt",
+            "app_delete_debt",
+            "app_committed_income",
+            "app_hour_value",
             "app_summary",
             "app_bank_check",
             "app_wishes",
@@ -85,13 +91,23 @@ PILLARS = (
             ("app_categories", "Categorias"),
         ),
     ),
-    ("Controlar", (("app_bank_check", "Conferir com o banco"),)),
+    (
+        "Controlar",
+        (("app_bank_check", "Conferir com o banco"), ("app_debts", "Dívidas")),
+    ),
     (
         "Analisar",
-        (("app_summary", "Resumo do mês"), ("app_cost_of_living", "Custo de vida")),
+        (
+            ("app_summary", "Resumo do mês"),
+            ("app_cost_of_living", "Custo de vida"),
+            ("app_committed_income", "Renda comprometida"),
+        ),
     ),
     ("Investir", (("app_invest", "Investir"),)),
 )
+
+# Páginas internas (alterar, pagar, excluir) que mantêm o pilar marcado.
+INNER_PAGES = {"Planejar": "annual_bill", "Controlar": "_debt"}
 
 
 def family_menu(request):
@@ -144,7 +160,7 @@ def _pillars(page) -> list[dict]:
             "label": label,
             "url": f"web:{pages[0][0]}",
             "is_current": any(page == url for url, _ in pages)
-            or (label == "Planejar" and "annual_bill" in page),
+            or (label in INNER_PAGES and INNER_PAGES[label] in page),
             "pages": [
                 {"url": f"web:{url}", "label": name, "is_current": page == url}
                 for url, name in pages

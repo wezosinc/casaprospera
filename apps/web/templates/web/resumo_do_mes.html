@@ -4,7 +4,7 @@
 {% block page_title %}Resumo do mês{% endblock %}
 
 {% block page %}
-  {% if summary.is_within_budget or summary.goals_reached %}
+  {% if summary.is_within_budget or summary.goals_reached or summary.debts_settled %}
   <section class="c-panel c-cheer" aria-label="Conquistas">
     <span class="c-cheer__icon" aria-hidden="true">★</span>
     <div>
@@ -12,6 +12,7 @@
       <ul>
         {% if summary.is_within_budget %}<li>Todos os orçamentos de {{ summary.month|date:"m/Y" }} ficaram dentro do previsto.</li>{% endif %}
         {% for goal in summary.goals_reached %}<li>Meta alcançada: <strong>{{ goal.name }}</strong>.</li>{% endfor %}
+        {% for debt in summary.debts_settled %}<li>Dívida quitada: <strong>{{ debt.name }}</strong>.</li>{% endfor %}
       </ul>
     </div>
   </section>

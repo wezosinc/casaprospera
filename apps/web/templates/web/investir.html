@@ -11,7 +11,7 @@
       <li><span>O que a família tem</span><strong>{{ net_worth.total_assets|brl }}</strong></li>
       <li><span>O que a família deve</span><strong>{{ net_worth.total_liabilities|brl }}</strong></li>
     </ul>
-    <p class="c-note">Conta o saldo das contas e as faturas a pagar. O cadastro de bens, investimentos e empréstimos ainda não está nesta página.</p>
+    <p class="c-note">Conta o saldo das contas, as faturas a pagar e as <a href="{% url 'web:app_debts' %}" class="c-clear-link">dívidas</a>. O cadastro de bens e investimentos ainda não está nesta página.</p>
   </section>
 
   <div class="c-grid-2">

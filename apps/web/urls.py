@@ -6,6 +6,17 @@ from apps.governance.forms import LoginForm
 
 from .demo import enter_demo_view
 from .import_views import import_detail_view, import_view, undo_import_view
+from .daily_views import (
+    buy_daily_view,
+    daily_investment_view,
+    daily_item_view,
+    daily_view,
+    delete_daily_entry_view,
+    delete_daily_investment_view,
+    delete_daily_view,
+    edit_daily_entry_view,
+    edit_daily_view,
+)
 from .dream_views import (
     delete_dream_view,
     delete_note_view,
@@ -77,7 +88,42 @@ from .views import (
 
 app_name = "web"
 
+DAILY = "app/sonhos/dia-a-dia/"
+daily_urls = [
+    path(DAILY, daily_view, name="app_daily"),
+    path(f"{DAILY}<uuid:item_id>/", daily_item_view, name="app_daily_item"),
+    path(f"{DAILY}<uuid:item_id>/editar/", edit_daily_view, name="app_edit_daily"),
+    path(f"{DAILY}<uuid:item_id>/comprar/", buy_daily_view, name="app_buy_daily"),
+    path(f"{DAILY}<uuid:item_id>/excluir/", delete_daily_view, name="app_delete_daily"),
+    path(
+        f"{DAILY}<uuid:item_id>/investimentos/novo/",
+        daily_investment_view,
+        name="app_add_daily_investment",
+    ),
+    path(
+        f"{DAILY}<uuid:item_id>/investimentos/<uuid:investment_id>/",
+        daily_investment_view,
+        name="app_edit_daily_investment",
+    ),
+    path(
+        f"{DAILY}<uuid:item_id>/investimentos/<uuid:investment_id>/excluir/",
+        delete_daily_investment_view,
+        name="app_delete_daily_investment",
+    ),
+    path(
+        f"{DAILY}<uuid:item_id>/lancamentos/<uuid:entry_id>/",
+        edit_daily_entry_view,
+        name="app_edit_daily_entry",
+    ),
+    path(
+        f"{DAILY}<uuid:item_id>/lancamentos/<uuid:entry_id>/excluir/",
+        delete_daily_entry_view,
+        name="app_delete_daily_entry",
+    ),
+]
+
 urlpatterns = [
+    *daily_urls,
     path("", RedirectView.as_view(pattern_name="web:suite", permanent=False), name="root"),
     path("suite/", suite_hub, name="suite"),
     # Portal 1: Financeiro (Usuário / Família)

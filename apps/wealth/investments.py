@@ -81,6 +81,24 @@ def get_value_on(asset: Asset, day: date) -> Decimal | None:
     return max(total, ZERO)
 
 
+def get_average_return(
+    gain: Decimal, flows: list[tuple[date, Decimal]], start: date, end: date
+) -> Decimal | None:
+    """Percentual do ganho sobre o valor médio aplicado (Dietz modificado).
+
+    `flows` são as entradas (positivas) e saídas (negativas), com o dia. None se não
+    passou nenhum dia ou se ficou pouco dinheiro na maior parte do tempo.
+    """
+    days = (end - start).days
+    invested = sum((value for _, value in flows if value > 0), ZERO)
+    if days <= 0 or not invested:
+        return None
+    average = sum((v * (Decimal((end - day).days) / days) for day, v in flows), ZERO)
+    if average < invested * MIN_AVERAGE_SHARE:
+        return None
+    return (gain * 100 / average).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
 def get_result(asset: Asset) -> AssetResult | None:
     """Ganho em reais e percentual pelo valor médio aplicado (Dietz modificado).
 
@@ -101,20 +119,15 @@ def get_result(asset: Asset) -> AssetResult | None:
         # Sem depósito informado até o primeiro valor: conta a partir dele.
         opening, start = values[0].value, values[0].date
         flows = [item for item in flows if _comes_after(item, values[0])]
-    days = (last.date - start).days
-    if days <= 0:
+    if last.date <= start:
         return None
     totals = dict.fromkeys(Kind.values, ZERO)
-    average = opening
+    signed = [(start, opening)]
     for item in flows:
         totals[item.kind] += item.amount
-        weight = Decimal((last.date - item.date).days) / days
-        average += item.amount * weight * (1 if item.kind == Kind.APPLIED else -1)
+        signed.append((item.date, item.amount if item.kind == Kind.APPLIED else -item.amount))
     invested = opening + totals[Kind.APPLIED]
     gain = last.value + totals[Kind.REDEEMED] + totals[Kind.INCOME] - invested
-    percent = None
-    if invested and average >= invested * MIN_AVERAGE_SHARE:
-        percent = (gain * 100 / average).quantize(Decimal("0.01"), ROUND_HALF_UP)
     return AssetResult(
         start=start,
         end=last.date,
@@ -123,7 +136,7 @@ def get_result(asset: Asset) -> AssetResult | None:
         redeemed=totals[Kind.REDEEMED],
         income=totals[Kind.INCOME],
         gain=gain,
-        percent=percent,
+        percent=get_average_return(gain, signed, start, last.date),
     )
 
 

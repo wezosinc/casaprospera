@@ -1,0 +1,94 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}{{ item.name }}{% endblock %}
+
+{% block page %}
+  <section class="c-panel c-dream-head is-{{ item.color|lower }}">
+    {% include "web/_dream_icon.html" with dream=item %}
+    <div class="c-daily">
+      <h2>{{ item.name }}</h2>
+      <p class="c-big">{{ view.value|brl }} <span>de {{ item.price|brl }}</span></p>
+      {% if item.bought_on %}
+      <p class="text-pos">Comprado em {{ item.bought_on|date:"d/m/Y" }}. Usei {{ item.used_amount|brl }} e {% if view.value %}sobraram {{ view.value|brl }}{% else %}não sobrou nada{% endif %}.</p>
+      {% if expense %}<p class="text-muted">Despesa: {{ expense.description }}, {{ expense.total_amount|brl }}</p>{% endif %}
+      {% else %}
+      <progress class="c-daily-bar" max="100" value="{{ view.percent }}" aria-label="{{ view.percent }}% do preço"></progress>
+      <p>{% if view.missing %}Faltam <strong>{{ view.missing|brl }}</strong>{% if item.wanted_on %}, até {{ item.wanted_on|date:"d/m/Y" }}{% endif %}{% else %}<strong class="text-pos">Já dá para comprar</strong>{% endif %}</p>
+      {% endif %}
+      <p class="text-muted">{% if item.is_private %}Só eu vejo{% else %}Da família{% endif %}</p>
+      {% if view.can_change %}<div class="c-links">
+        {% if item.bought_on %}<form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="family_id" value="{{ family.id }}" />
+          <input type="hidden" name="action" value="undo_purchase" />
+          <button type="submit" class="c-button is-secondary is-touch">Desfazer a compra</button>
+        </form>{% else %}<a href="{% url 'web:app_buy_daily' item.id %}" class="c-button is-secondary is-touch">Comprei</a>{% endif %}
+        <a href="{% url 'web:app_edit_daily' item.id %}" class="c-edit-link">Alterar</a>
+        <a href="{% url 'web:app_delete_daily' item.id %}" class="c-danger-link">Excluir</a>
+      </div>{% endif %}
+    </div>
+  </section>
+
+  {% if view.can_change and form %}
+  <section class="c-panel" id="lancar">
+    <h2 class="c-panel__title">Lançar</h2>
+    {% include "web/_dream_form.html" with action="add_entry" submit_label="Lançar" %}
+  </section>
+  {% endif %}
+
+  {% if view.entries %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Resultado</h2>
+    <p>{% if view.totals.result > 0 %}Ganho de <strong class="text-pos">{{ view.totals.result|abs_brl }}</strong>{% elif view.totals.result < 0 %}Perda de <strong class="text-neg">{{ view.totals.result|abs_brl }}</strong>{% else %}Sem ganho nem perda{% endif %}{% if view.totals.percent is not None and view.totals.result %} ({{ view.totals.percent|percent }}){% endif %}</p>
+    <ul class="c-list">
+      <li><span>Coloquei</span><strong>{{ view.totals.applied|brl }}</strong></li>
+      <li><span>Ganhei</span><strong>{{ view.totals.gain|brl }}</strong></li>
+      <li><span>Perdi</span><strong>{{ view.totals.loss|brl }}</strong></li>
+      <li><span>Taxas</span><strong>{{ view.totals.fee|brl }}</strong></li>
+      <li><span>Retirei</span><strong>{{ view.totals.withdrawn|brl }}</strong></li>
+      <li><span>Tenho</span><strong>{{ view.totals.value|brl }}</strong></li>
+    </ul>
+    {% if view.totals.percent is not None and view.totals.result %}<p class="c-note">Percentual sobre o valor médio que ficou aplicado, no período todo.</p>{% endif %}
+  </section>
+  {% endif %}
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Onde está</h2>
+    <ul class="c-list c-wishes">
+      {% for one in view.investments %}{% with investment=one.investment %}
+      <li>
+        <span><strong>{{ investment.name }}</strong>{% if investment.place %} · {{ investment.place }}{% endif %}<br /><span class="text-muted">{% if one.asset %}Valor de {{ one.asset.asset.name }}, em <a href="{% url 'web:app_asset' one.asset.asset.id %}" class="c-clear-link">Investimentos</a>{% elif investment.asset_id %}O investimento ligado não está mais disponível para você{% else %}{% if one.totals.result > 0 %}<span class="text-pos">ganho de {{ one.totals.result|abs_brl }}</span>{% elif one.totals.result < 0 %}<span class="text-neg">perda de {{ one.totals.result|abs_brl }}</span>{% else %}sem ganho nem perda{% endif %}{% endif %}{% if investment.note %}<br />{{ investment.note }}{% endif %}</span></span>
+        <span class="c-row-actions"><strong>{{ one.value|brl }}</strong>{% if view.can_change %} <a href="{% url 'web:app_edit_daily_investment' item.id investment.id %}" class="c-edit-link" aria-label="Alterar {{ investment.name }}">Alterar</a> <a href="{% url 'web:app_delete_daily_investment' item.id investment.id %}" class="c-danger-link" aria-label="Excluir {{ investment.name }}">Excluir</a>{% endif %}</span>
+      </li>
+      {% endwith %}{% empty %}<li class="text-muted">Nenhum investimento. Adicione um para começar a lançar.</li>{% endfor %}
+    </ul>
+    {% if view.can_change %}<p><a href="{% url 'web:app_add_daily_investment' item.id %}" class="c-button is-secondary is-touch">Outro investimento</a></p>{% endif %}
+  </section>
+
+  {% if view.entries %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Lançamentos</h2>
+    <ul class="c-list c-wishes">
+      {% for entry in view.entries %}
+      <li>
+        <span>{{ entry.date|date:"d/m/Y" }} · {{ entry.get_kind_display }} <strong class="{% if entry.kind == "GAIN" %}text-pos{% elif entry.kind == "LOSS" or entry.kind == "FEE" %}text-neg{% endif %}">{{ entry.amount|brl }}</strong><br /><span class="text-muted">{{ entry.investment.name }}{% if entry.is_purchase %} · usado na compra{% endif %}{% if entry.new_value is not None %} · total atualizado para {{ entry.new_value|brl }}{% endif %}{% if entry.note %} · {{ entry.note }}{% endif %}</span></span>
+        {% if view.can_change and not entry.is_purchase %}<span class="c-row-actions"><a href="{% url 'web:app_edit_daily_entry' item.id entry.id %}" class="c-edit-link" aria-label="Alterar {{ entry.get_kind_display }} {{ entry.amount|brl }} de {{ entry.date|date:"d/m/Y" }}">Alterar</a> <a href="{% url 'web:app_delete_daily_entry' item.id entry.id %}" class="c-danger-link" aria-label="Excluir {{ entry.get_kind_display }} {{ entry.amount|brl }} de {{ entry.date|date:"d/m/Y" }}">Excluir</a></span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Mês a mês</h2>
+    <ul class="c-list c-wishes">
+      {% for month in months %}
+      <li>
+        <span><strong>{{ month.month|date:"m/Y" }}</strong><br /><span class="text-muted">coloquei {{ month.applied|brl }}{% if month.withdrawn %} · retirei {{ month.withdrawn|brl }}{% endif %} · {% if month.result > 0 %}<span class="text-pos">ganho de {{ month.result|abs_brl }}</span>{% elif month.result < 0 %}<span class="text-neg">perda de {{ month.result|abs_brl }}</span>{% else %}sem ganho nem perda{% endif %}</span></span>
+        <strong>{{ month.value|brl }}</strong>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+{% endblock %}

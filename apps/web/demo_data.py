@@ -12,6 +12,7 @@ from django.db import transaction
 from apps.accounts.models import Account
 from apps.accounts.services import configure_credit_card
 from apps.catalog.models import Category
+from apps.daily.models import DailyEntry, DailyInvestment, DailyItem
 from apps.dreams.models import Dream, DreamStep, LifeProfile, MomentNote
 from apps.dreams.services import get_horizons
 from apps.governance.models import FamilyMember
@@ -140,6 +141,39 @@ DREAMS = (
     ),
 )
 # (sonho realizado, área, cor, dias atrás)
+# Quadro do dia a dia, tudo inventado: item, preço, desenho, cor, só da Ana?, dias até a
+# data, investimentos (nome, onde, lançamentos: dias atrás, tipo, valor, anotação).
+DAILY = (
+    (
+        "Espelho para a sala", "600", "sacola", "BLUE", True, 95,
+        (
+            (
+                "Price action de bitcoin", "Corretora de exemplo",
+                (
+                    (62, "APPLIED", "200", ""),
+                    (55, "GAIN", "34.50", "Operação da manhã"),
+                    (41, "LOSS", "58.20", "Saí no limite que combinei"),
+                    (40, "FEE", "1.30", ""),
+                    (30, "APPLIED", "100", ""),
+                    (12, "GAIN", "27.80", ""),
+                ),
+            ),
+            (
+                "Fundo imobiliário", "",
+                ((33, "APPLIED", "100", ""), (3, "GAIN", "0.90", "Rendimento do mês")),
+            ),
+        ),
+    ),
+    (
+        "Cafeteira", "350", "casa", "AMBER", False, 40,
+        (
+            (
+                "Pool de cripto", "",
+                ((75, "APPLIED", "330", ""), (20, "GAIN", "24.60", "Taxas da pool")),
+            ),
+        ),
+    ),
+)  # fmt: skip
 ACHIEVED = (("Morar juntos", "FAMILY", "PINK", 1400), ("Primeiro carro", "HOME", "AMBER", 700))
 # (da Ana, tipo, texto, o que fazer, sonho, a família vê)
 NOTES = (
@@ -202,6 +236,7 @@ class _DemoFamily:
         self._plan()
         self._dream()
         self._invest()
+        self._follow_daily()
 
     def _create_people(self) -> None:
         users = get_user_model().objects
@@ -450,6 +485,30 @@ class _DemoFamily:
                 plan=plan,
                 dream=dreams.get(title),
             )
+
+    def _follow_daily(self) -> None:
+        owner = FamilyMember.objects.get(id=self.member_id).user
+        for name, price, icon, color, private, days, investments in DAILY:
+            item = DailyItem.objects.create(
+                family_id=None if private else self.family_id,
+                owner=owner if private else None,
+                created_by=owner,
+                name=name,
+                price=Decimal(price),
+                icon=icon,
+                color=color,
+                wanted_on=self.today + timedelta(days=days),
+            )
+            for title, place, entries in investments:
+                investment = DailyInvestment.objects.create(item=item, name=title, place=place)
+                for ago, kind, amount, note in entries:
+                    DailyEntry.objects.create(
+                        investment=investment,
+                        date=self.today - timedelta(days=ago),
+                        kind=kind,
+                        amount=Decimal(amount),
+                        note=note,
+                    )
 
     def _invest(self) -> None:
         goals = dict(

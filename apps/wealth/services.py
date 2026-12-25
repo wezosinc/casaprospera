@@ -8,6 +8,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from apps.accounts.models import Account
+from apps.daily.links import get_balance_on, list_family_entries
 from apps.ledger.money import to_cents
 from apps.ledger.services import get_settled_entries_sum, get_unsettled_entries_sum
 from .models import Asset, FinancialGoal, Liability
@@ -39,6 +40,12 @@ def get_net_worth_summary(*, family_id: UUID) -> NetWorthSummary:
         # O que já está no saldo de uma conta conta por ela.
         .exclude(account_id__isnull=False, account_id__in=[acc.id for acc in accounts])
         .aggregate(total=Sum("current_value"))["total"]
+    )
+
+    today = timezone.localdate()
+    assets_total += sum(
+        get_balance_on(entries, today)
+        for entries in list_family_entries(family_id, [acc.id for acc in accounts])
     )
 
     liabilities_total = to_cents(

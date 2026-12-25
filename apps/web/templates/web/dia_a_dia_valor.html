@@ -1,0 +1,26 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Atualizar o total{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">{% if difference > 0 %}Ganho{% else %}Perda{% endif %} de <span class="{% if difference > 0 %}text-pos{% else %}text-neg{% endif %}">{{ difference|abs_brl }}</span></h2>
+    <ul class="c-list">
+      <li><span>{{ investment.name }}, em {{ day|date:"d/m/Y" }}</span><strong>{{ before|brl }}</strong></li>
+      <li><span>Tenho agora</span><strong>{{ after|brl }}</strong></li>
+    </ul>
+    <p class="c-note">Se colocou ou retirou dinheiro e ainda não lançou, cancele e lance isso antes.</p>
+    <form method="post" action="{% url 'web:app_daily_item' item.id %}">
+      {% csrf_token %}
+      <input type="hidden" name="family_id" value="{{ family.id }}" />
+      <input type="hidden" name="action" value="confirm_value" />
+      <input type="hidden" name="expected" value="{{ difference|stringformat:"s" }}" />
+      {% for field in form %}{{ field.as_hidden }}{% endfor %}
+      <div class="c-confirm__actions">
+        <a href="{% url 'web:app_daily_item' item.id %}" class="c-button is-secondary">Cancelar</a>
+        <button type="submit" class="c-button is-gradient">Lançar {% if difference > 0 %}ganho{% else %}perda{% endif %}</button>
+      </div>
+    </form>
+  </section>
+{% endblock %}

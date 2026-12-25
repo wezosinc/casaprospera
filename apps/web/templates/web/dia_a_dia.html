@@ -1,0 +1,44 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Quadro do dia a dia{% endblock %}
+
+{% block page %}
+  <section>
+    <h2 class="c-dream-title">Quadro do dia a dia</h2>
+    <p class="c-note">Para acompanhar à mão o investimento que vai pagar uma compra.</p>
+    {% if views %}
+    <ul class="c-dreams">
+      {% for view in views %}{% with item=view.item %}
+      <li>
+        <a href="{% url 'web:app_daily_item' item.id %}" class="c-dream is-{{ item.color|lower }}">
+          {% include "web/_dream_icon.html" with dream=item %}
+          <strong>{{ item.name }}</strong>
+          <span class="c-dream__year">{{ view.value|brl }}</span>
+          <span class="text-muted">de {{ item.price|brl }}{% if item.wanted_on %}, até {{ item.wanted_on|date:"d/m/Y" }}{% endif %}</span>
+          <progress class="c-daily-bar" max="100" value="{{ view.percent }}" aria-label="{{ view.percent }}% do preço"></progress>
+          <span>{% if view.missing %}Faltam {{ view.missing|brl }}{% else %}Já dá para comprar{% endif %}</span>
+          <span class="text-muted">{% for one in view.investments %}{{ one.investment.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if view.entries %}: {% if view.totals.result > 0 %}<span class="text-pos">ganho de {{ view.totals.result|abs_brl }}</span>{% elif view.totals.result < 0 %}<span class="text-neg">perda de {{ view.totals.result|abs_brl }}</span>{% else %}sem ganho nem perda{% endif %}{% endif %}</span>
+          <span class="c-dream__scope">{% if item.is_private %}Só eu vejo{% else %}Da família{% endif %}</span>
+        </a>
+      </li>
+      {% endwith %}{% endfor %}
+    </ul>
+    {% else %}<p class="c-panel">Nada no quadro ainda. Coloque algo que você quer comprar e vá lançando o que acontece no investimento.</p>{% endif %}
+  </section>
+
+  <section class="c-panel" id="novo">
+    <h2 class="c-panel__title">Colocar no quadro</h2>
+    {% include "web/_dream_form.html" with action="create_item" submit_label="Colocar no quadro" %}
+    <p class="c-note">Os lançamentos são só um acompanhamento: nenhuma conta é movimentada. O que a família vê também soma no patrimônio dela.</p>
+  </section>
+
+  {% if bought %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Já comprei</h2>
+    <ul class="c-list">
+      {% for view in bought %}<li><span>{{ view.item.name }} <span class="text-muted">{{ view.item.bought_on|date:"d/m/Y" }}</span></span><a href="{% url 'web:app_daily_item' view.item.id %}" class="c-edit-link" aria-label="Ver {{ view.item.name }}">Ver</a></li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+{% endblock %}

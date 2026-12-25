@@ -76,6 +76,17 @@ Referências: [Contabilizei](https://www.contabilizei.com.br/contabilidade-onlin
 
 **Painel.** Dois números por área, só com o que é da família, cada um com a explicação de como é calculado.
 
+## Quadro do dia a dia
+
+Para acompanhar, com lançamentos feitos à mão, o investimento que vai pagar uma compra pequena. Só soma o que foi lançado: não prevê, não busca preços e não movimenta contas. É um módulo à parte (`apps/daily`), com tabelas próprias; o resto do sistema só lê dele o que está em `apps/daily/links.py`.
+
+- **Tenho** = coloquei + ganhei − perdi − taxas − retirei, por data. Nunca sai mais do que havia; perder tudo pode.
+- **Resultado** = ganhos − perdas − taxas. O percentual usa a mesma conta dos investimentos, do primeiro ao último lançamento.
+- **Atualizar o total:** a diferença até o valor informado aparece antes e só então vira ganho ou perda.
+- **Comprei:** pode ser antes de juntar tudo. O que foi usado vira retirada, o que sobrou continua no item, e a compra entra na linha da vida. Ligar a uma despesa já lançada é opcional; nenhuma é criada.
+- **Só eu:** é o padrão. Fica fora do patrimônio, da API e de qualquer total da família, e continua com a pessoa se ela sair da família.
+- **Da família:** soma no patrimônio, menos o que está ligado a um investimento já cadastrado ou marcado como dentro de uma conta ativa. Fica com a família se quem criou sair. Só quem criou pode voltar para "só eu"; nesse caso ele deixa o patrimônio, também nos meses passados.
+
 ## Investimentos e patrimônio
 
 São da família: todos os membros veem, e quem só visualiza não altera. Nada movimenta contas nem cria lançamentos.

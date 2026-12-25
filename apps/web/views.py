@@ -357,6 +357,9 @@ def dashboard(request):
 
         member = require_member(request.user, selected_family.id)
         has_transaction = _has_transactions(selected_family)
+        # Aqui para evitar a importação circular entre os módulos de páginas.
+        from .dream_views import get_nearest_dream
+
         first_steps = None
         if can_write(member):
             first_steps = _first_steps(
@@ -367,6 +370,7 @@ def dashboard(request):
         context.update(
             {
                 "first_steps": first_steps,
+                "nearest_dream": get_nearest_dream(request.user, member, today),
                 "read_only_empty": not can_write(member) and not has_transaction,
                 "has_data": bool(accounts_data) or has_transaction,
                 "accounts_data": accounts_data,

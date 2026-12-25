@@ -49,6 +49,21 @@
       <p class="c-panel">Ainda não há lançamentos nesta família. Você tem acesso somente para visualizar.</p>
     {% endif %}
 
+    {% if nearest_dream %}
+      <a href="{% url 'web:app_dream' nearest_dream.dream.id %}" class="c-panel c-dream-line">
+        {% include "web/_dream_icon.html" with dream=nearest_dream.dream %}
+        <span><span class="text-muted">Próximo sonho, {{ nearest_dream.dream.target_year }}</span><br /><strong>{{ nearest_dream.dream.title }}</strong>{% if nearest_dream.next_step %}<br /><span class="text-muted">Próxima etapa: {{ nearest_dream.next_step.step.name }}</span>{% endif %}</span>
+      </a>
+    {% elif first_steps %}
+      <section class="c-panel">
+        <h3>Comece pelo sonho</h3>
+        <p>Antes dos números, que tal dizer para que eles servem? Conte um sonho, seu ou da família. É opcional: os passos abaixo funcionam sem ele.</p>
+        <div class="c-links"><a href="{% url 'web:app_dreams' %}#novo" class="c-button is-secondary is-inline">Abrir o mapa dos sonhos</a></div>
+      </section>
+    {% elif has_data %}
+      <p class="c-note"><a href="{% url 'web:app_dreams' %}" class="c-clear-link">Comece seu mapa dos sonhos</a></p>
+    {% endif %}
+
     {% if first_steps %}
       {% include "web/_first_steps.html" %}
     {% endif %}

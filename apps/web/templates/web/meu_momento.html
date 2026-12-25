@@ -1,0 +1,52 @@
+{% extends "web/pilar_base.html" %}
+
+{% block page_title %}Meu momento{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Meu momento</h2>
+    <p class="c-note">Um retrato de onde você está. Só você vê, a não ser as anotações que escolher mostrar para a família.</p>
+    <div class="c-grid-2">
+      {% for group in groups %}
+      <div class="c-moment">
+        <h3>{{ group.label }}</h3>
+        <ul class="c-list">
+          {% for note in group.notes %}
+          <li>
+            <span>{{ note.text }}{% if note.plan %}<br /><span class="text-muted">O que vou fazer: {{ note.plan }}</span>{% endif %}{% if note.dream %}<br /><span class="text-muted">Sonho: {{ note.dream.title }}</span>{% endif %}{% if note.shared_family_id %}<br /><span class="c-badge">{% if note.shared_family_id == family.id %}A família vê{% else %}Outra família vê{% endif %}</span>{% endif %}</span>
+            <span class="c-row-actions">
+              <a href="{% url 'web:app_edit_dream_note' note.id %}" class="c-edit-link" aria-label="Alterar: {{ note.text|truncatechars:40 }}">Alterar</a>
+              <a href="{% url 'web:app_delete_dream_note' note.id %}" class="c-danger-link" aria-label="Excluir: {{ note.text|truncatechars:40 }}">Excluir</a>
+            </span>
+          </li>
+          {% empty %}<li class="text-muted">Nada anotado.</li>{% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Carreira</h2>
+    <ul class="c-list">
+      {% for view in career %}
+      <li><span><strong>{{ view.dream.title }}</strong> · {{ view.dream.target_year }}{% if view.dream.starting_point %}<br /><span class="text-muted">Hoje: {{ view.dream.starting_point }}</span>{% endif %}<br /><span class="text-muted">{% if view.steps %}{{ view.steps_done }} de {{ view.steps|length }} {{ view.steps|length|pluralize:"etapa,etapas" }}{% else %}Sem etapas ainda{% endif %}</span></span><a href="{% url 'web:app_dream' view.dream.id %}" class="c-edit-link" aria-label="Ver {{ view.dream.title }}">Ver plano</a></li>
+      {% empty %}<li class="text-muted">Um plano de carreira é um sonho com etapas: onde está hoje, aonde quer chegar e o caminho entre os dois.</li>{% endfor %}
+    </ul>
+    <div class="c-links"><a href="{% url 'web:app_dreams' %}?area=CAREER#novo" class="c-button is-secondary is-touch">Novo plano de carreira</a></div>
+  </section>
+
+  {% if shared %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Compartilhado com a família</h2>
+    <ul class="c-list">
+      {% for item in shared %}<li><span><span class="text-muted">{{ item.name }} · {{ item.note.get_kind_display }}</span><br />{{ item.note.text }}{% if item.note.plan %}<br /><span class="text-muted">O que vai fazer: {{ item.note.plan }}</span>{% endif %}{% if item.dream %}<br /><span class="text-muted">Sonho: {{ item.dream.title }}</span>{% endif %}</span></li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Nova anotação</h2>
+    {% include "web/_dream_form.html" with action="create_note" submit_label="Guardar" %}
+  </section>
+{% endblock %}

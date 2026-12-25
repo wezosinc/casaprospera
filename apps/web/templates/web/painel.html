@@ -1,0 +1,22 @@
+{% extends "web/pilar_base.html" %}
+
+{% block page_title %}Painel{% endblock %}
+
+{% block page %}
+  <h2 class="c-dream-title">Como estamos</h2>
+  <div class="c-grid-2 is-pairs">
+    {% for title, indicators in panel %}
+    <section class="c-panel">
+      <h3>{{ title }}</h3>
+      {% for item in indicators %}
+      <div class="c-indicator">
+        <a href="{% url item.url %}">{{ item.label }}</a>
+        <p class="{% if item.value %}c-indicator__value{% else %}text-muted{% endif %}">{{ item.value|default:"Ainda sem dados" }}</p>
+        <p class="c-note">{{ item.how }}</p>
+      </div>
+      {% endfor %}
+    </section>
+    {% endfor %}
+  </div>
+  <p class="c-note">Aqui só entra o que é da família. Os sonhos e as anotações que são só de uma pessoa não são contados.</p>
+{% endblock %}

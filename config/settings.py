@@ -103,6 +103,8 @@ INSTALLED_APPS = [
     "apps.integrations",
     # Módulos de domínio (Fase 3)
     "apps.wealth",
+    # Sonhos, carreira e linha da vida
+    "apps.dreams",
     # Frontend Web (Fase 4)
     "apps.web",
 ]

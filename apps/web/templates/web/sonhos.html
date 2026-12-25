@@ -1,0 +1,35 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Mapa dos sonhos{% endblock %}
+
+{% block page %}
+  <section>
+    <h2 class="c-dream-title">Mapa dos sonhos</h2>
+    {% if dreams %}
+    <ul class="c-dreams">
+      {% for view in dreams %}{% with dream=view.dream %}
+      <li>
+        <a href="{% url 'web:app_dream' dream.id %}" class="c-dream is-{{ dream.color|lower }}">
+          {% include "web/_dream_icon.html" %}
+          <span class="c-dream__year">{{ dream.target_year }}</span>
+          <strong>{{ dream.title }}</strong>
+          {% if dream.why %}<span class="c-dream__why">{{ dream.why|truncatechars:90 }}</span>{% endif %}
+          <span class="text-muted">{% if view.is_late %}Que tal escolher um novo ano?{% elif view.next_step %}Próxima etapa: {{ view.next_step.step.name }}{% else %}Qual seria a primeira etapa?{% endif %}</span>
+          <span class="c-dream__scope">{{ dream.get_area_display }} · {% if dream.is_private %}Só meu{% else %}Da família{% endif %}</span>
+        </a>
+      </li>
+      {% endwith %}{% endfor %}
+    </ul>
+    {% else %}
+    <p class="c-panel">Todo plano começa com um motivo. Conte aqui o primeiro sonho: pode ser grande ou pequeno, seu ou da família.</p>
+    {% endif %}
+    {% if achieved %}<p class="c-note">{{ achieved }} {{ achieved|pluralize:"sonho já realizado,sonhos já realizados" }}: veja na <a href="{% url 'web:app_lifeline' %}" class="c-clear-link">linha da vida</a>.</p>{% endif %}
+  </section>
+
+  <section class="c-panel" id="novo">
+    <h2 class="c-panel__title">Novo sonho</h2>
+    <p class="c-note">Guardamos o ano, e não a distância: o sonho vai chegando mais perto com o tempo. O valor é só uma ideia, em dinheiro de hoje.</p>
+    {% include "web/_dream_form.html" with action="create_dream" submit_label="Colocar no mapa" %}
+  </section>
+{% endblock %}

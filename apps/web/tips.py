@@ -14,6 +14,12 @@ class Tip:
 
 TIPS = (
     Tip(
+        "sonhos",
+        "app_dreams",
+        "Comece por um sonho só. Uma primeira etapa pequena, para este ano ou o próximo, "
+        "já tira o plano do papel.",
+    ),
+    Tip(
         "controle",
         "app_transactions",
         "Lançar no mesmo dia dá menos trabalho do que lembrar de tudo no fim do mês. "

@@ -1329,3 +1329,219 @@ body.l-dashboard {
 .c-button.is-touch {
   min-height: 44px;
 }
+
+/* Mapa dos sonhos */
+.is-green { --dream: #34d399; }
+.is-blue { --dream: #60a5fa; }
+.is-purple { --dream: #a78bfa; }
+.is-pink { --dream: #f472b6; }
+.is-amber { --dream: #fbbf24; }
+
+.c-dream-title {
+  margin-bottom: 0.75rem;
+  font-size: 1.25rem;
+}
+
+.c-dreams {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 1rem;
+  list-style: none;
+}
+
+.c-dreams li {
+  display: flex;
+}
+
+.c-dream {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 1.25rem;
+  border: 1px solid var(--card-border);
+  border-top: 4px solid var(--dream);
+  border-radius: 14px;
+  background: var(--card-bg);
+  color: var(--text-main);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.c-dream:hover {
+  border-color: var(--dream);
+}
+
+.c-dream:focus-visible,
+.c-dream-line:focus-visible {
+  outline: 2px solid var(--accent-1);
+  outline-offset: 2px;
+}
+
+.c-dream strong {
+  font-size: 1.05rem;
+}
+
+.c-dream__year {
+  color: var(--dream);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.c-dream__why {
+  font-style: italic;
+}
+
+.c-dream__scope {
+  margin-top: auto;
+  padding-top: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.c-dream-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border: 1px solid var(--dream);
+  border-radius: 50%;
+  color: var(--dream);
+}
+
+.c-dream-icon svg {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.c-dream-line,
+.c-dream-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  color: var(--text-main);
+  line-height: 1.5;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.c-dream-head {
+  border-top: 4px solid var(--dream);
+}
+
+.c-path,
+.c-chapters,
+.c-chapter ul {
+  list-style: none;
+}
+
+.c-path > li,
+.c-chapter {
+  position: relative;
+  padding: 0 0 1.25rem 1.5rem;
+  border-left: 2px solid #374151;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.c-path > li:last-child,
+.c-chapter:last-child {
+  border-left-color: transparent;
+  padding-bottom: 0;
+}
+
+.c-path > li::before,
+.c-chapter::before {
+  position: absolute;
+  top: 0.25rem;
+  left: -0.5rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid var(--accent-1);
+  border-radius: 50%;
+  background: var(--card-bg);
+  content: "";
+}
+
+.c-path > .is-done::before,
+.c-path > .is-dream::before,
+.c-chapter.is-past::before,
+.c-chapter.is-now::before {
+  background: var(--accent-1);
+}
+
+.c-path__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.c-path .c-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.c-path .c-button,
+.c-links .c-button {
+  min-height: 44px;
+}
+
+.c-chapter h3 {
+  font-size: 1.1rem;
+}
+
+.c-chapter a {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.c-chapter li {
+  min-height: 1.75rem;
+}
+
+.c-chapter__dream {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0;
+}
+
+.c-chapter .c-dream-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.c-indicator {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #1f2937;
+}
+
+.c-indicator:last-child {
+  border-bottom: 0;
+}
+
+.c-indicator a {
+  color: var(--text-main);
+  font-size: 0.9rem;
+}
+
+.c-indicator__value {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+@media (min-width: 720px) {
+  .c-grid-2.is-pairs {
+    grid-template-columns: 1fr 1fr;
+  }
+}

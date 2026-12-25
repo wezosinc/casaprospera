@@ -60,6 +60,22 @@ Referências: [Contabilizei](https://www.contabilizei.com.br/contabilidade-onlin
 
 **Preço em horas.** Preço ÷ valor da hora. O valor da hora é de cada pessoa, e o resto da família não vê.
 
+## Mapa dos sonhos
+
+É a entrada do planejamento: os quatro pilares são o caminho até os sonhos.
+
+**Ano.** No registro escolhe-se este ano, ano que vem ou 2, 3, 5, 10, 20 e 30 anos, e só o ano é gravado. As distâncias contam a partir do ano da edição (27 → 2027) ou do ano atual, o que for maior: em 2026, "30 anos" é 2057. A pessoa pode escrever outro ano, até 80 anos à frente.
+
+**De quem é.** Da família, ou só da pessoa, e aí ninguém mais vê: nem em listas, nem na linha da vida, nem no painel. Um sonho só da pessoa pode passar para a família, mas não o contrário. Quem só visualiza também pode ter os seus sonhos e anotações.
+
+**Quem sai da família.** Os sonhos e as anotações só da pessoa continuam com ela. O que era da família fica na família. As anotações que ela compartilhou deixam de aparecer para os outros.
+
+**Etapas e metas.** Um sonho ou etapa pode apontar para uma meta que já existe. O progresso e o valor do mês vêm da meta, e nada é somado duas vezes. A meta é sempre da família; a que nasce de um sonho só da pessoa se chama "Meta pessoal de…", sem o nome do sonho.
+
+**Linha da vida.** Um capítulo por ano com algo a contar. Os vividos juntam sonhos realizados, etapas cumpridas, metas alcançadas e dívidas quitadas. Uma etapa atrasada aparece no ano atual; um sonho cujo ano passou é convidado a escolher outro.
+
+**Painel.** Dois números por área, só com o que é da família, cada um com a explicação de como é calculado.
+
 ## Ainda não existe
 
 Cadastro de bens e investimentos nas telas, evolução do patrimônio, contas que se repetem todo mês e plano de 12 meses.

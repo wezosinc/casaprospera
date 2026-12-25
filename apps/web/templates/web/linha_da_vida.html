@@ -1,0 +1,61 @@
+{% extends "web/pilar_base.html" %}
+
+{% block page_title %}Linha da vida{% endblock %}
+
+{% block page %}
+  {% if line.late %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Esperando um novo ano</h2>
+    <p class="c-note">O ano imaginado passou, e tudo bem: os planos mudam.</p>
+    <ul class="c-list">
+      {% for dream in line.late %}<li><span>{{ dream.title }} <span class="text-muted">era para {{ dream.target_year }}</span></span><a href="{% url 'web:app_dream' dream.id %}" class="c-edit-link" aria-label="Ver {{ dream.title }}">Ver sonho</a></li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Linha da vida</h2>
+    <ol class="c-chapters">
+      {% for chapter in line.past %}<li class="c-chapter is-past">
+        <h3>{{ chapter.year }} <span class="c-badge">Já vivido</span></h3>
+        {% if chapter.ages %}<p class="text-muted">{% for name, age in chapter.ages %}{{ name }}, {{ age }} {{ age|pluralize:"ano,anos" }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+        <ul>
+          {% for day, text in chapter.achievements %}<li><span class="text-pos" aria-hidden="true">★</span> {{ text }} <span class="text-muted">{{ day|date:"d/m" }}</span></li>{% endfor %}
+          {% for dream in chapter.dreams %}<li class="c-chapter__dream">{% include "web/_dream_icon.html" %}<a href="{% url 'web:app_dream' dream.id %}">{{ dream.title }}</a>{% if dream.is_private %} <span class="text-muted">só meu</span>{% endif %}</li>{% endfor %}
+          {% for step in chapter.steps %}<li>Etapa: <a href="{% url 'web:app_dream' step.dream_id %}">{{ step.name }}</a></li>{% endfor %}
+        </ul>
+        {% if not chapter.achievements and not chapter.dreams and not chapter.steps %}<p class="text-muted">Uma página em branco.</p>{% endif %}
+      </li>{% endfor %}
+      {% with chapter=line.current %}<li class="c-chapter is-now">
+        <h3>{{ chapter.year }} <span class="c-badge">Agora</span></h3>
+        {% if chapter.ages %}<p class="text-muted">{% for name, age in chapter.ages %}{{ name }}, {{ age }} {{ age|pluralize:"ano,anos" }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+        <ul>
+          {% for day, text in chapter.achievements %}<li><span class="text-pos" aria-hidden="true">★</span> {{ text }} <span class="text-muted">{{ day|date:"d/m" }}</span></li>{% endfor %}
+          {% for dream in chapter.dreams %}<li class="c-chapter__dream">{% include "web/_dream_icon.html" %}<a href="{% url 'web:app_dream' dream.id %}">{{ dream.title }}</a>{% if dream.is_private %} <span class="text-muted">só meu</span>{% endif %}</li>{% endfor %}
+          {% for step in chapter.steps %}<li>Etapa: <a href="{% url 'web:app_dream' step.dream_id %}">{{ step.name }}</a></li>{% endfor %}
+        </ul>
+        {% if not chapter.achievements and not chapter.dreams and not chapter.steps %}<p class="text-muted">Uma página em branco.</p>{% endif %}
+      </li>{% endwith %}
+      {% for chapter in line.future %}<li class="c-chapter">
+        <h3>{{ chapter.year }}</h3>
+        {% if chapter.ages %}<p class="text-muted">{% for name, age in chapter.ages %}{{ name }}, {{ age }} {{ age|pluralize:"ano,anos" }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+        <ul>
+          {% for day, text in chapter.achievements %}<li><span class="text-pos" aria-hidden="true">★</span> {{ text }} <span class="text-muted">{{ day|date:"d/m" }}</span></li>{% endfor %}
+          {% for dream in chapter.dreams %}<li class="c-chapter__dream">{% include "web/_dream_icon.html" %}<a href="{% url 'web:app_dream' dream.id %}">{{ dream.title }}</a>{% if dream.is_private %} <span class="text-muted">só meu</span>{% endif %}</li>{% endfor %}
+          {% for step in chapter.steps %}<li>Etapa: <a href="{% url 'web:app_dream' step.dream_id %}">{{ step.name }}</a></li>{% endfor %}
+        </ul>
+        {% if not chapter.achievements and not chapter.dreams and not chapter.steps %}<p class="text-muted">Uma página em branco.</p>{% endif %}
+      </li>{% endfor %}
+    </ol>
+  </section>
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Sua idade nos capítulos</h2>
+    <p class="c-note">Opcional. Guardamos só o ano. Quem participa de uma família com você vê a sua idade em cada capítulo. Para tirar, apague o ano e salve.</p>
+    <form method="post" class="c-form">
+      {% csrf_token %}
+      {% for field in form %}{% include "web/_field.html" %}{% endfor %}
+      <button type="submit" class="c-button is-secondary is-touch">Salvar</button>
+    </form>
+  </section>
+{% endblock %}

@@ -53,6 +53,17 @@ SECTIONS = (
         "M5 20V11M12 20V4M19 20v-6",
         (
             "app_planning",
+            "app_dreams",
+            "app_dream",
+            "app_edit_dream",
+            "app_delete_dream",
+            "app_edit_dream_step",
+            "app_delete_dream_step",
+            "app_lifeline",
+            "app_dream_moment",
+            "app_edit_dream_note",
+            "app_delete_dream_note",
+            "app_dream_panel",
             "app_delete_budget",
             "app_edit_goal",
             "app_delete_goal",
@@ -79,8 +90,17 @@ SECTIONS = (
     ),
 )
 
-# Planejamento, pelos quatro pilares: nome e páginas (endereço, nome).
+# Planejamento: os sonhos e os quatro pilares que levam a eles (endereço, nome).
 PILLARS = (
+    (
+        "Sonhos",
+        (
+            ("app_dreams", "Mapa dos sonhos"),
+            ("app_lifeline", "Linha da vida"),
+            ("app_dream_moment", "Meu momento"),
+            ("app_dream_panel", "Painel"),
+        ),
+    ),
     (
         "Planejar",
         (
@@ -107,7 +127,7 @@ PILLARS = (
 )
 
 # Páginas internas (alterar, pagar, excluir) que mantêm o pilar marcado.
-INNER_PAGES = {"Planejar": "annual_bill", "Controlar": "_debt"}
+INNER_PAGES = {"Sonhos": "_dream", "Planejar": "annual_bill", "Controlar": "_debt"}
 
 
 def family_menu(request):

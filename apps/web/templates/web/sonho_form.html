@@ -1,0 +1,10 @@
+{% extends "web/pilar_base.html" %}
+
+{% block page_title %}{{ title }}{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">{{ title }}</h2>
+    {% include "web/_dream_form.html" with action=form_action %}
+  </section>
+{% endblock %}

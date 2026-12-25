@@ -6,6 +6,19 @@ from apps.governance.forms import LoginForm
 
 from .demo import enter_demo_view
 from .import_views import import_detail_view, import_view, undo_import_view
+from .dream_views import (
+    delete_dream_view,
+    delete_note_view,
+    delete_step_view,
+    dream_view,
+    dreams_view,
+    edit_dream_view,
+    edit_note_view,
+    edit_step_view,
+    life_line_view,
+    my_moment_view,
+    panel_view,
+)
 from .pillar_views import (
     annual_bills_view,
     bank_check_view,
@@ -94,6 +107,33 @@ urlpatterns = [
     path("app/planejamento/", planning_view, name="app_planning"),
     path(
         "app/planejamento/custo-de-vida/", cost_of_living_view, name="app_cost_of_living"
+    ),
+    path("app/sonhos/", dreams_view, name="app_dreams"),
+    path("app/sonhos/linha-da-vida/", life_line_view, name="app_lifeline"),
+    path("app/sonhos/meu-momento/", my_moment_view, name="app_dream_moment"),
+    path(
+        "app/sonhos/meu-momento/<uuid:note_id>/editar/",
+        edit_note_view,
+        name="app_edit_dream_note",
+    ),
+    path(
+        "app/sonhos/meu-momento/<uuid:note_id>/excluir/",
+        delete_note_view,
+        name="app_delete_dream_note",
+    ),
+    path("app/sonhos/painel/", panel_view, name="app_dream_panel"),
+    path("app/sonhos/<uuid:dream_id>/", dream_view, name="app_dream"),
+    path("app/sonhos/<uuid:dream_id>/editar/", edit_dream_view, name="app_edit_dream"),
+    path("app/sonhos/<uuid:dream_id>/excluir/", delete_dream_view, name="app_delete_dream"),
+    path(
+        "app/sonhos/<uuid:dream_id>/etapas/<uuid:step_id>/editar/",
+        edit_step_view,
+        name="app_edit_dream_step",
+    ),
+    path(
+        "app/sonhos/<uuid:dream_id>/etapas/<uuid:step_id>/excluir/",
+        delete_step_view,
+        name="app_delete_dream_step",
     ),
     path("app/planejamento/resumo/", month_summary_view, name="app_summary"),
     path("app/planejamento/conferir/", bank_check_view, name="app_bank_check"),

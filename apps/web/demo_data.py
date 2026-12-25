@@ -11,6 +11,8 @@ from django.db import transaction
 from apps.accounts.models import Account
 from apps.accounts.services import configure_credit_card
 from apps.catalog.models import Category
+from apps.dreams.models import Dream, DreamStep, LifeProfile, MomentNote
+from apps.dreams.services import get_horizons
 from apps.governance.models import FamilyMember
 from apps.governance.services import create_family
 from apps.ledger.bank_check import save_check
@@ -91,6 +93,62 @@ WISHES = (
     ("Jantar de aniversário", 160, "Restaurantes e delivery", 6),
 )
 
+# A história da família: (sonho, motivo, área, cor, anos, valor, só da Ana, etapas).
+# As etapas são (nome, anos, meta de dinheiro).
+DREAMS = (
+    (
+        "Férias na praia",
+        "Uma semana juntos, sem relógio.",
+        "TRAVEL", "BLUE", 1, 6000, False,
+        (("Escolher a cidade", 0, None), ("Juntar o dinheiro", 1, "Viagem de férias")),
+    ),
+    (
+        "Coordenar uma equipe",
+        "Quero ensinar o que aprendi e ter mais tempo em casa.",
+        "CAREER", "PURPLE", 4, None, True,
+        (("Terminar o curso de gestão", 1, None), ("Assumir um projeto pequeno", 2, None)),
+    ),
+    (
+        "Casa com quintal",
+        "Espaço para as plantas e para receber os amigos.",
+        "HOME", "GREEN", 11, 420000, False,
+        (
+            ("Reserva completa", 1, "Reserva de emergência"),
+            ("Quitar o carro", 3, None),
+            ("Juntar a entrada", 7, None),
+        ),
+    ),
+    (
+        "Bruno de volta à faculdade",
+        "O diploma que ficou para depois.",
+        "GROWTH", "AMBER", 6, 30000, False,
+        (("Voltar a estudar à noite", 2, None),),
+    ),
+    (
+        "Trabalhar menos dias por semana",
+        "Tempo para a horta, os netos e os livros.",
+        "FAMILY", "PINK", 21, None, False,
+        (),
+    ),
+    (
+        "Uma casinha perto do mar",
+        "Acordar devagar e contar esta história.",
+        "HOME", "BLUE", 31, 300000, False,
+        (),
+    ),
+)
+# (sonho realizado, área, cor, dias atrás)
+ACHIEVED = (("Morar juntos", "FAMILY", "PINK", 1400), ("Primeiro carro", "HOME", "AMBER", 700))
+# (da Ana, tipo, texto, o que fazer, sonho, a família vê)
+NOTES = (
+    (True, "STRENGTH", "Explico bem as coisas", "", "Coordenar uma equipe", True),
+    (True, "IMPROVE", "Falar em público", "Apresentar uma reunião por mês", "Coordenar uma equipe", False),
+    (True, "OPPORTUNITY", "A empresa paga metade do curso", "Pedir a inscrição", None, False),
+    (True, "RISK", "Ficar sem tempo para estudar", "Reservar duas noites por semana", None, False),
+    (True, "GROWTH", "Caminhar três vezes por semana", "", None, False),
+    (False, "STRENGTH", "Sei consertar quase tudo em casa", "", "Casa com quintal", True),
+)
+
 
 def _money(value) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.01"))
@@ -120,6 +178,7 @@ class _DemoFamily:
         self._add_installments()
         self._pay_statements()
         self._plan()
+        self._dream()
 
     def _create_people(self) -> None:
         users = get_user_model().objects
@@ -307,6 +366,63 @@ class _DemoFamily:
             member_id=self.member_id,
             today=self.today,
         )
+
+    def _dream(self) -> None:
+        people = {m.display_name: m.user for m in FamilyMember.objects.filter(family_id=self.family_id)}
+        for name, age in (("Ana", 32), ("Bruno", 34)):
+            LifeProfile.objects.create(user=people[name], birth_year=self.today.year - age)
+        goals = dict(
+            FinancialGoal.objects.filter(family_id=self.family_id).values_list("name", "id")
+        )
+        # O último ano da história é o mesmo que a página sugere para 30 anos.
+        base = get_horizons(self.today)[-1][0] - 31
+        dreams = {}
+        for title, why, area, color, years, amount, private, steps in DREAMS:
+            dream = dreams[title] = Dream.objects.create(
+                family_id=None if private else self.family_id,
+                owner=people["Ana"] if private else None,
+                title=title,
+                why=why,
+                area=area,
+                color=color,
+                target_year=base + years,
+                amount=_money(amount) if amount else None,
+                starting_point="Analista há cinco anos" if private else "",
+            )
+            for name, step_years, goal in steps:
+                DreamStep.objects.create(
+                    dream=dream,
+                    name=name,
+                    target_year=base + step_years,
+                    goal_id=goals.get(goal),
+                )
+        for title, area, color, days in ACHIEVED:
+            day = self.today - timedelta(days=days)
+            Dream.objects.create(
+                family_id=self.family_id,
+                title=title,
+                area=area,
+                color=color,
+                target_year=day.year,
+                achieved_on=day,
+            )
+        Liability.objects.create(
+            family_id=self.family_id,
+            name="Empréstimo dos móveis",
+            original_amount=_money(4500),
+            type="OTHER",
+            outstanding_balance=0,
+            settled_on=self.today - timedelta(days=400),
+        )
+        for is_ana, kind, text, plan, title, shared in NOTES:
+            MomentNote.objects.create(
+                owner=people["Ana" if is_ana else "Bruno"],
+                shared_family_id=self.family_id if shared else None,
+                kind=kind,
+                text=text,
+                plan=plan,
+                dream=dreams.get(title),
+            )
 
 
 # (dias atrás, descrição, valor), com os sinais de cada tipo de arquivo.

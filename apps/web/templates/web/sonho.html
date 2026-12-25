@@ -1,0 +1,90 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}{{ dream.title }}{% endblock %}
+
+{% block page %}
+  <section class="c-panel c-dream-head is-{{ dream.color|lower }}">
+    {% include "web/_dream_icon.html" %}
+    <div>
+      <p class="text-muted">{{ dream.get_area_display }} · {% if dream.is_private %}Só meu{% else %}Da família{% endif %}</p>
+      <h2>{{ dream.title }}</h2>
+      {% if dream.achieved_on %}<p class="text-pos">Realizado em {{ dream.achieved_on|date:"d/m/Y" }}</p>
+      {% else %}<p class="c-big">{{ dream.target_year }}{% if age_text %} <span>{{ age_text }}</span>{% endif %}</p>{% endif %}
+      {% if dream.why %}<p>{{ dream.why }}</p>{% endif %}
+      {% if dream.amount %}<p class="c-note">Cerca de {{ dream.amount|brl }}, em dinheiro de hoje.</p>{% endif %}
+      {% if view.is_late %}<p class="c-note">Este ano já passou, e tudo bem: os planos mudam. Quer escolher um novo ano?</p>{% endif %}
+    </div>
+  </section>
+
+  {% if not dream.achieved_on %}{% with month=view.month_progress %}{% if view.next_step or month %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">O próximo passo</h2>
+    {% if view.next_step %}<p><strong>{{ view.next_step.step.name }}</strong>, em {{ view.next_step.step.target_year }}</p>{% endif %}
+    {% if month.monthly_amount %}<p>Para chegar lá: guardar <strong>{{ month.monthly_amount|brl }}</strong> neste mês, na meta {{ month.goal.name }}.</p>{% endif %}
+  </section>
+  {% endif %}{% endwith %}{% endif %}
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Do hoje até o sonho</h2>
+    <ol class="c-path">
+      {% if dream.starting_point %}<li><strong>Hoje</strong><br />{{ dream.starting_point }}</li>{% endif %}
+      {% for item in view.steps %}
+        <li class="{% if item.step.done_on %}is-done{% endif %}">
+          <div class="c-path__row">
+            <span><strong>{{ item.step.name }}</strong> · {{ item.step.target_year }}{% if item.step.done_on %}<br /><span class="text-pos">Cumprida em {{ item.step.done_on|date:"d/m/Y" }}</span>{% endif %}{% if item.progress %}{% if item.progress.remaining %}<br /><span class="text-muted">Meta de dinheiro: {{ item.progress.goal.current_amount|brl }} de {{ item.progress.goal.target_amount|brl }} ({{ item.progress.percent }}%)</span>{% else %}<br /><span class="text-pos">Meta de dinheiro alcançada</span>{% endif %}{% endif %}</span>
+            {% if view.can_change %}<span class="c-row-actions">
+              {% if item.step.done_on %}<form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="family_id" value="{{ family.id }}" />
+              <input type="hidden" name="action" value="reopen_step" />
+              <input type="hidden" name="step_id" value="{{ item.step.id }}" />
+              <button type="submit" class="c-button is-secondary is-inline" aria-label="Reabrir a etapa {{ item.step.name }}">Reabrir</button>
+            </form>{% else %}<form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="family_id" value="{{ family.id }}" />
+              <input type="hidden" name="action" value="finish_step" />
+              <input type="hidden" name="step_id" value="{{ item.step.id }}" />
+              <button type="submit" class="c-button is-secondary is-inline" aria-label="Marcar {{ item.step.name }} como cumprida">Cumprida</button>
+            </form>{% endif %}
+              <a href="{% url 'web:app_edit_dream_step' dream.id item.step.id %}" class="c-edit-link" aria-label="Alterar a etapa {{ item.step.name }}">Alterar</a>
+              <a href="{% url 'web:app_delete_dream_step' dream.id item.step.id %}" class="c-danger-link" aria-label="Excluir a etapa {{ item.step.name }}">Excluir</a>
+            </span>{% endif %}
+          </div>
+        </li>
+      {% endfor %}
+      <li class="is-dream"><strong>{{ dream.title }}</strong> · {{ dream.target_year }}{% if view.progress %}{% if view.progress.remaining %}<br /><span class="text-muted">Meta de dinheiro: {{ view.progress.goal.current_amount|brl }} de {{ view.progress.goal.target_amount|brl }} ({{ view.progress.percent }}%)</span>{% else %}<br /><span class="text-pos">Meta de dinheiro alcançada</span>{% endif %}{% endif %}</li>
+    </ol>
+    {% if view.can_change %}<div class="c-links">
+      {% if dream.achieved_on %}<form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="family_id" value="{{ family.id }}" />
+              <input type="hidden" name="action" value="reopen" />
+              <button type="submit" class="c-button is-secondary is-inline">Voltar para o mapa</button>
+            </form>{% else %}<form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="family_id" value="{{ family.id }}" />
+              <input type="hidden" name="action" value="achieve" />
+              <button type="submit" class="c-button is-gradient is-touch">Sonho realizado</button>
+            </form>{% endif %}
+      <a href="{% url 'web:app_edit_dream' dream.id %}" class="c-button is-secondary is-touch">Alterar sonho</a>
+      <a href="{% url 'web:app_delete_dream' dream.id %}" class="c-danger-link">Excluir sonho</a>
+    </div>{% endif %}
+  </section>
+
+  {% if notes %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">O que ajuda e o que cuidar</h2>
+    <ul class="c-list">
+      {% for note, name in notes %}<li><span><span class="text-muted">{% if note.owner_id != request.user.id %}{{ name }} · {% endif %}{{ note.get_kind_display }}{% if note.owner_id == request.user.id and not note.shared_family_id %} · só eu vejo{% endif %}</span><br />{{ note.text }}{% if note.plan %}<br /><span class="text-muted">O que fazer: {{ note.plan }}</span>{% endif %}</span></li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if view.can_change and not dream.achieved_on %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Nova etapa</h2>
+    {% include "web/_dream_form.html" with action="add_step" submit_label="Adicionar etapa" %}
+  </section>
+  {% endif %}
+{% endblock %}

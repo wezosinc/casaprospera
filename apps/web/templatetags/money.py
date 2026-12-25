@@ -1,6 +1,7 @@
 from django import template
 
 from apps.ledger.money import format_brl
+from apps.web.icons import get_icon_path
 
 register = template.Library()
 register.filter("brl", format_brl)
@@ -39,3 +40,9 @@ def rate(value) -> str:
 @register.filter
 def percent(value) -> str:
     return f"{value:.2f}%".replace(".", ",")
+
+
+@register.filter
+def icon_path(dream) -> str:
+    """Traço do desenho escolhido para o sonho, ou o da área dele."""
+    return get_icon_path(dream)

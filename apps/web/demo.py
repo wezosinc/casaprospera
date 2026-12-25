@@ -91,7 +91,9 @@ DELETE_PAGES = ("web:app_delete_", "web:app_undo_")
 
 # O banco fica na memória: sem limite, um visitante poderia derrubar a página.
 MAX_RECORDS = 10_000
-COUNTED_APPS = ("accounts", "catalog", "ledger", "planning", "integrations", "wealth", "dreams")
+COUNTED_APPS = (
+    "accounts", "catalog", "ledger", "planning", "integrations", "wealth", "dreams", "daily",
+)  # fmt: skip
 
 
 def count_records() -> int:

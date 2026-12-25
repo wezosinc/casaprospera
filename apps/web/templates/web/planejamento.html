@@ -30,6 +30,7 @@
     {% if budgets or unbudgeted %}
       <p class="c-totals"><strong>Previsto {{ planned_total|brl }}</strong> · Gasto {{ actual_total|brl }}{% if unbudgeted %} · Gasto sem orçamento {{ unbudgeted_total|brl }}{% endif %}</p>
     {% endif %}
+    {% if gifts_planned %}<p>Presentes previstos para este mês: <strong>{{ gifts_planned|brl }}</strong>. <span class="text-muted">É previsão: só entra no gasto quando a despesa for lançada.</span> <a href="{% url 'web:app_gifts' %}" class="c-clear-link">Ver as datas</a></p>{% endif %}
     <p class="c-note">Entram as despesas com data neste mês, pagas ou não. No cartão, vale a data da compra ou de cada parcela, e não o mês da fatura.</p>
     <ul class="c-list">
       {% for row in budgets %}

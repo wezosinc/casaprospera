@@ -1,0 +1,18 @@
+{% extends "web/pilar_base.html" %}
+
+{% block page_title %}{{ title }}{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">{{ title }}</h2>
+    {% if note %}<p class="c-note">{{ note }}</p>{% endif %}
+    {% if is_purchase %}<p class="c-note">Nenhuma despesa é criada aqui. Para ela entrar nas contas, <a href="{% url 'web:app_transactions' %}?novo=despesa#novo" class="c-clear-link">lance a despesa</a> e volte para ligar. Se for surpresa, lembre: a despesa aparece em Lançamentos, no orçamento e nos saldos para toda a família, ligada ou não. Escolha uma descrição que não entregue o presente.</p>{% endif %}
+    <form method="post" class="c-form">
+      {% include "web/_presente_campos.html" with action=form_action %}
+      <div class="c-confirm__actions">
+        <a href="{{ back_url }}" class="c-button is-secondary">Cancelar</a>
+        <button type="submit" class="c-button is-gradient">{{ submit_label }}</button>
+      </div>
+    </form>
+  </section>
+{% endblock %}

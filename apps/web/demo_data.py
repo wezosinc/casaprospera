@@ -8,6 +8,7 @@ from uuid import uuid4
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.models import Account
 from apps.accounts.services import configure_credit_card
@@ -16,6 +17,8 @@ from apps.daily.models import DailyEntry, DailyInvestment, DailyItem
 from apps.daily.services import update_plan
 from apps.dreams.models import Dream, DreamStep, LifeProfile, MomentNote
 from apps.dreams.services import get_horizons
+from apps.gifts.models import Gift, GiftDate
+from apps.gifts.services import get_next_day
 from apps.governance.models import FamilyMember
 from apps.governance.services import create_family
 from apps.ledger.bank_check import save_check
@@ -226,6 +229,14 @@ INVESTMENTS = (
 GOODS = (("Carro da família", "VEHICLE", ((150, 41000), (0, 39500))),)
 
 
+# (nome, o que é, daqui a quantos dias, idade que faz, valor previsto, da família)
+GIFT_PEOPLE = (
+    ("Lia", "sobrinha", 12, 9, 120, False),
+    ("Bruno", "", 47, None, 250, True),
+    ("Dona Célia", "vizinha", 130, None, 60, False),
+)
+
+
 def _money(value) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.01"))
 
@@ -257,6 +268,7 @@ class _DemoFamily:
         self._dream()
         self._invest()
         self._follow_daily()
+        self._remember_gifts()
 
     def _create_people(self) -> None:
         users = get_user_model().objects
@@ -523,6 +535,43 @@ class _DemoFamily:
                 plan=plan,
                 dream=dreams.get(title),
             )
+
+    def _remember_gifts(self) -> None:
+        """Datas inventadas, sempre perto do dia em que a demonstração é criada."""
+        user = get_user_model().objects.get(username=DEMO_USERNAME)
+        bruno = get_user_model().objects.get(username="bruno.demonstracao")
+        dates = {}
+        for name, relationship, days, age, amount, shared in GIFT_PEOPLE:
+            day = self.today + timedelta(days=days)
+            dates[name] = GiftDate.objects.create(
+                family_id=self.family_id if shared else None,
+                owner=None if shared else user,
+                created_by=user,
+                kind=GiftDate.Kind.BIRTHDAY,
+                name=name,
+                relationship=relationship,
+                # Sem 29/02 na demonstração: o dia vale em qualquer ano.
+                day=min(day.day, 28),
+                month=day.month,
+                year=day.year - age if age else None,
+                planned_amount=_money(amount),
+            )
+        dates["Bruno"].hidden_from.add(bruno)
+        christmas = GiftDate.objects.create(
+            owner=user, created_by=user, kind=GiftDate.Kind.OTHER, name="Natal",
+            day=25, month=12, planned_amount=_money(400), suggestion="NATAL",
+        )  # fmt: skip
+        for item, title, price in (
+            (dates["Lia"], "Quebra-cabeça de mapas", 79.9),
+            (dates["Bruno"], "Mochila para trilha", 189),
+        ):
+            Gift.objects.create(date=item, created_by=user, title=title, price=_money(price))
+        year = get_next_day(christmas, self.today).year - 1
+        Gift.objects.create(
+            date=christmas, person=dates["Lia"], created_by=user, title="Livro de contos",
+            status=Gift.Status.BOUGHT, year=year, amount=_money(54.9),
+            bought_on=date(year, 12, 10), marked_at=timezone.now(),
+        )  # fmt: skip
 
     def _follow_daily(self) -> None:
         owner = FamilyMember.objects.get(id=self.member_id).user

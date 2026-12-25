@@ -18,6 +18,7 @@ O que ficou para depois, e o que cada item precisa antes de começar. Sem datas 
 | Contas que se repetem todo mês | Definir como evitar repetir o que o extrato importado já traz. |
 | Plano de 12 meses | As contas que se repetem. |
 | Cenários ("e se…") | O plano de 12 meses. |
+| Aviso de presentes por e-mail | O envio de e-mails funcionando no servidor e a escolha de cada pessoa. A mensagem não pode revelar uma surpresa a quem divide o e-mail. |
 
 ## Cartões e estrutura
 

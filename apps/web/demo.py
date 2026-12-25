@@ -61,6 +61,14 @@ ALLOWED_PAGES = frozenset(
         "app_hour_value",
         "app_summary",
         "app_bank_check",
+        "app_gifts",
+        "app_gift_date",
+        "app_edit_gift_date",
+        "app_delete_gift_date",
+        "app_buy_gift",
+        "app_buy_gift_idea",
+        "app_edit_gift",
+        "app_delete_gift",
         "app_wishes",
         "app_wish",
         "app_edit_wish",
@@ -102,6 +110,7 @@ DELETE_PAGES = ("web:app_delete_", "web:app_undo_")
 MAX_RECORDS = 10_000
 COUNTED_APPS = (
     "accounts", "catalog", "ledger", "planning", "integrations", "wealth", "dreams", "daily",
+    "gifts",
 )  # fmt: skip
 
 

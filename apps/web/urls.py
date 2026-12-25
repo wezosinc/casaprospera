@@ -32,6 +32,15 @@ from .dream_views import (
     my_moment_view,
     panel_view,
 )
+from .gift_views import (
+    buy_gift_view,
+    delete_gift_date_view,
+    delete_gift_view,
+    edit_gift_date_view,
+    edit_gift_view,
+    gift_date_view,
+    gifts_view,
+)
 from .invest_views import (
     asset_view,
     delete_asset_movement_view,
@@ -98,6 +107,21 @@ from .wish_views import (
 
 app_name = "web"
 
+GIFTS = "app/planejamento/presentes/"
+gift_urls = [
+    path(GIFTS, gifts_view, name="app_gifts"),
+    path(f"{GIFTS}<uuid:date_id>/", gift_date_view, name="app_gift_date"),
+    path(f"{GIFTS}<uuid:date_id>/editar/", edit_gift_date_view, name="app_edit_gift_date"),
+    path(f"{GIFTS}<uuid:date_id>/tirar/", delete_gift_date_view, name="app_delete_gift_date"),
+    path(f"{GIFTS}<uuid:date_id>/comprei/", buy_gift_view, name="app_buy_gift"),
+    path(
+        f"{GIFTS}<uuid:date_id>/<uuid:gift_id>/comprei/", buy_gift_view, name="app_buy_gift_idea"
+    ),
+    path(f"{GIFTS}<uuid:date_id>/<uuid:gift_id>/editar/", edit_gift_view, name="app_edit_gift"),
+    path(
+        f"{GIFTS}<uuid:date_id>/<uuid:gift_id>/excluir/", delete_gift_view, name="app_delete_gift"
+    ),
+]
 WISHES = "app/sonhos/cofrinhos/"
 wish_urls = [
     path(WISHES, wishes_view, name="app_wishes"),
@@ -165,6 +189,7 @@ daily_urls = [
 urlpatterns = [
     *daily_urls,
     *wish_urls,
+    *gift_urls,
     path("", RedirectView.as_view(pattern_name="web:suite", permanent=False), name="root"),
     path("suite/", suite_hub, name="suite"),
     # Portal 1: Financeiro (Usuário / Família)

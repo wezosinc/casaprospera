@@ -1,0 +1,18 @@
+{# Campos de um formulário de presentes; as caixas de marcar ficam em grupos. #}
+{% csrf_token %}
+<input type="hidden" name="family_id" value="{{ family.id }}" />
+<input type="hidden" name="action" value="{{ action }}" />
+{{ form.token }}
+<div class="c-grid-2">
+  {% for field in form.visible_fields %}
+    {% if field.name == "hidden_from" %}
+    <fieldset class="c-form-group c-checks"{% if field.errors %} aria-describedby="{{ field.auto_id }}_error"{% endif %}>
+      <legend>{{ field.label }}</legend>
+      {% for box in field %}<label>{{ box.tag }} {{ box.choice_label }}</label>{% endfor %}
+      {% if field.errors %}<p id="{{ field.auto_id }}_error" class="c-field-error">{{ field.errors|join:" " }}</p>{% endif %}
+    </fieldset>
+    {% elif field.name == "more_to_buy" or field.name == "aware" %}
+    <div class="c-form-group c-checks"><label>{{ field }} {{ field.label }}</label></div>
+    {% else %}{% include "web/_field.html" %}{% endif %}
+  {% endfor %}
+</div>

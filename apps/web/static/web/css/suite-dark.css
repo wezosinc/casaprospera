@@ -1807,3 +1807,32 @@ body.l-dashboard {
 .c-zona-facts span::after {
   content: ":";
 }
+
+/* Aniversários e presentes */
+.c-checks {
+  border: 0;
+}
+
+.c-checks label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+}
+
+.c-checks input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.c-gifts .c-edit-link,
+.c-gifts .c-danger-link {
+  min-height: 44px;
+}
+
+@media (max-width: 599px) {
+  .c-gifts li {
+    flex-wrap: wrap;
+  }
+}

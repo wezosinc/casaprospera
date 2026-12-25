@@ -49,6 +49,26 @@
       <p class="c-panel">Ainda não há lançamentos nesta família. Você tem acesso somente para visualizar.</p>
     {% endif %}
 
+    {% if gift_notices %}
+      <section class="c-panel" aria-labelledby="presentes-perto">
+        <h3 id="presentes-perto">Datas chegando</h3>
+        <ul class="c-list c-gifts">
+          {% for view in gift_notices %}
+            <li>
+              <span><a href="{% url 'web:app_gift_date' view.item.id %}" class="c-edit-link"><strong>{{ view.item.name }}</strong></a>{% if view.item.is_birthday %} faz aniversário{% if view.age %} de {{ view.age }} ano{{ view.age|pluralize }}{% endif %}{% endif %} {% include "web/_presente_quando.html" %}<br /><span class="text-muted">{{ view.state }}{% if view.remaining %} · Previsto para gastar: {{ view.remaining|brl }}{% endif %}</span></span>
+              <span class="c-row-actions"><form method="post" action="{% url 'web:app_gift_date' view.item.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="family_id" value="{{ family.id }}" />
+                <input type="hidden" name="action" value="dismiss" />
+                <button type="submit" class="c-button is-secondary is-touch" aria-label="Dispensar o aviso de {{ view.item.name }}">Dispensar aviso</button>
+              </form></span>
+            </li>
+          {% endfor %}
+        </ul>
+        <p><a href="{% url 'web:app_gifts' %}" class="c-clear-link">Ver aniversários e presentes</a></p>
+      </section>
+    {% endif %}
+
     {% if nearest_dream %}
       <a href="{% url 'web:app_dream' nearest_dream.dream.id %}" class="c-panel c-dream-line">
         {% include "web/_dream_icon.html" with dream=nearest_dream.dream %}

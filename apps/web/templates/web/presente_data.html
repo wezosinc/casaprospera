@@ -1,0 +1,81 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}{{ item.name }}{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">{{ item.name }}</h2>
+    {% if view.day %}<p>{% if item.is_birthday %}Aniversário{% if view.age %} de {{ view.age }} ano{{ view.age|pluralize }}{% endif %} {% else %}É {% endif %}{% include "web/_presente_quando.html" %}.</p>
+    {% else %}<p>Foi em {{ item.day|stringformat:"02d" }}/{{ item.month|stringformat:"02d" }}/{{ item.year }}.</p>{% endif %}
+    {% if view.is_leap_day and item.repeats == "YEARLY" %}<p class="c-note">Nasceu em 29 de fevereiro: nos anos sem esse dia, a data aqui é 28 de fevereiro.</p>{% endif %}
+    <ul class="c-zona-facts">
+      <li><span>Valor previsto para gastar</span> <strong>{% if item.planned_amount is None %}não informado{% else %}{{ item.planned_amount|brl }}{% endif %}</strong></li>
+      {% if view.bought %}<li><span>Já gasto para {{ view.day.year }}</span> <strong>{{ view.spent|brl }}</strong></li>{% endif %}
+      {% if view.bought and view.remaining %}<li><span>Ainda previsto para gastar</span> <strong>{{ view.remaining|brl }}</strong></li>{% endif %}
+      {% if view.day %}<li><span>Situação</span> <strong>{{ view.state }}</strong></li>{% endif %}
+      {% if item.relationship %}<li><span>O que é sua</span> <strong>{{ item.relationship }}</strong></li>{% endif %}
+    </ul>
+    {% if item.notes %}<p>{{ item.notes|linebreaksbr }}</p>{% endif %}
+    <p class="text-muted">{% if item.is_private %}Só eu vejo{% else %}Da família{% if hidden_date %}, escondido de {{ hidden_date }}{% endif %}{% endif %}</p>
+    {% if view.can_change %}
+    <div class="c-links">
+      <a href="{% url 'web:app_buy_gift' item.id %}" class="c-button is-gradient is-touch">Comprei um presente</a>
+      {% if view.day and not view.bought %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="family_id" value="{{ family.id }}" />
+        <input type="hidden" name="action" value="{% if view.is_skipped %}unskip{% else %}skip{% endif %}" />
+        <button type="submit" class="c-button is-secondary is-touch">{% if view.is_skipped %}Vai ter presente este ano{% else %}Sem presente este ano{% endif %}</button>
+      </form>
+      {% endif %}
+      <a href="{% url 'web:app_edit_gift_date' item.id %}" class="c-edit-link">Alterar</a>
+      <a href="{% url 'web:app_delete_gift_date' item.id %}" class="c-danger-link">Tirar da lista</a>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Ideias</h2>
+    <ul class="c-list c-gifts">
+      {% for gift in view.ideas %}
+      <li>
+        <span><strong>{{ gift.title }}</strong>{% if gift.price is not None %} · custa {{ gift.price|brl }}{% endif %}{% with name=names|get:gift.id %}{% if name %}<br />Para {{ name }}{% endif %}{% endwith %}{% if gift.link %}<br /><a href="{{ gift.link }}" class="c-clear-link" target="_blank" rel="noopener noreferrer nofollow">Abrir a loja</a>{% endif %}{% with who=hidden|get:gift.id %}{% if who %}<br /><span class="text-muted">Surpresa: escondido de {{ who }}</span>{% endif %}{% endwith %}</span>
+        {% if view.can_change %}<span class="c-row-actions">
+          <a href="{% url 'web:app_buy_gift_idea' item.id gift.id %}" class="c-edit-link" aria-label="Comprei {{ gift.title }}">Comprei</a>
+          <a href="{% url 'web:app_edit_gift' item.id gift.id %}" class="c-edit-link" aria-label="Alterar {{ gift.title }}">Alterar</a>
+          <a href="{% url 'web:app_delete_gift' item.id gift.id %}" class="c-danger-link" aria-label="Excluir {{ gift.title }}">Excluir</a>
+        </span>{% endif %}
+      </li>
+      {% empty %}<li class="text-muted">Nenhuma ideia ainda. Anote quando a pessoa comentar que gostou de algo.</li>{% endfor %}
+    </ul>
+    {% if view.can_change %}
+    <h3>Nova ideia</h3>
+    {% if form.hidden_from %}<p class="c-note">Quem você marcar em “esconder de” não vê a ideia nem a compra, em nenhuma tela ou total daqui.</p>{% endif %}
+    <form method="post" class="c-form">
+      {% include "web/_presente_campos.html" with action="add_idea" %}
+      <button type="submit" class="c-button is-secondary is-touch">Anotar ideia</button>
+    </form>
+    {% endif %}
+  </section>
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">{% if item.is_birthday %}Presentes que esta pessoa já ganhou{% else %}Presentes já comprados{% endif %}</h2>
+    <ul class="c-list c-gifts">
+      {% for row in history %}{% with gift=row.gift %}
+      <li>
+        <span><strong>{{ gift.title }}</strong>, {{ gift.year }}{% if row.occasion %} · {{ row.occasion }}{% endif %}{% if row.person %} · para {{ row.person }}{% endif %}<br /><span class="text-muted">Pago: {{ gift.amount|brl }}, comprado em {{ gift.bought_on|date:"d/m/Y" }}{% if row.expense %} · Despesa: {{ row.expense }}{% endif %}</span>{% with who=hidden|get:gift.id %}{% if who %}<br /><span class="text-muted">Surpresa: escondido de {{ who }}</span>{% endif %}{% endwith %}</span>
+        {% if view.can_change and not row.occasion %}<span class="c-row-actions">
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="family_id" value="{{ family.id }}" />
+            <input type="hidden" name="action" value="undo" />
+            <input type="hidden" name="gift" value="{{ gift.id }}" />
+            <button type="submit" class="c-button is-secondary is-touch" aria-label="Desfazer a compra de {{ gift.title }}">Desfazer</button>
+          </form>
+        </span>{% endif %}
+      </li>
+      {% endwith %}{% empty %}<li class="text-muted">Nada registrado ainda. Com o histórico, você não repete o presente.</li>{% endfor %}
+    </ul>
+  </section>
+{% endblock %}

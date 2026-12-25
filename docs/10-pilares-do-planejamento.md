@@ -112,6 +112,20 @@ Poupando para comprar. Nasceram do antigo "Quero comprar": os itens, o dia de de
   - com perda: tira o percentual digitado do valor final, ou do valor aplicado no caminho do rendimento.
   - Exemplo com 1% ao mês, só para conferir a conta: 600 em 6 meses são 100,00 por mês guardando, 97,53 investindo ou 9.752,91 aplicados. Com perda de 20%, os 600 viram 480 e faltam 120.
 
+## Aniversários e presentes
+
+Para lembrar a tempo de um gasto que costuma pegar de surpresa. É um módulo à parte (`apps/gifts`); o resto do sistema só lê o que está em `apps/gifts/links.py`, sempre do ponto de vista de uma pessoa.
+
+- **Datas:** aniversários (idade só com o ano informado) e outras datas, todo ano ou uma vez só. As sugestões prontas só entram quando a pessoa toca nelas. Dia das Mães e dos Pais são o segundo domingo de maio e de agosto. 29/02 vira 28/02 nos anos sem esse dia.
+- **Quanto guardar por mês:** para cada data dos próximos 12 meses, (soma prevista até ela − já separado) ÷ meses até ela, arredondado para cima; vale o maior resultado. Dividir o total por 12 deixaria faltar para as datas próximas. O mês atual conta e o da data não. "Já separado" é um número só da pessoa, informado à mão.
+- **Ainda previsto** = valor previsto − o que já foi comprado para aquele ano. Zera com a compra, a não ser que ela diga que ainda falta algo, ou com "sem presente este ano".
+- **No planejamento:** aparece como previsão no mês da data, no orçamento e na renda comprometida, nunca como lançamento. Comprado, sai da previsão.
+- **Comprei:** guarda o que foi, quanto custou e o ano. Ligar a uma despesa já lançada é opcional, e nenhuma é criada. Desfazer volta para ideia. No ano seguinte a data volta sozinha, sem presente.
+- **Aviso:** na tela inicial, 30 dias antes ou o prazo escolhido, no geral ou por data. Some com a compra ou quando a pessoa dispensa, só para ela e só naquele ano.
+- **Quem vê:** "só eu" é o padrão. Uma data mostrada à família não volta a ser de uma pessoa só, porque isso esconderia presentes de outros.
+- **Surpresa:** a data inteira ou um presente pode ser escondido de pessoas da família. Para elas, a lista, a situação, os avisos e os totais são os mesmos de quando ele não existe. Se uma delas tira a data da lista, a data continua para os outros, com a mesma mensagem de sempre.
+- **Limite da surpresa:** uma despesa lançada aparece em Lançamentos, no orçamento e nos saldos para toda a família. O sistema avisa antes de ligar e sugere uma descrição que não entregue o presente. Quem entra na família depois vê o que não foi escondido dela.
+
 ## Investimentos e patrimônio
 
 São da família: todos os membros veem, e quem só visualiza não altera. Nada movimenta contas nem cria lançamentos.

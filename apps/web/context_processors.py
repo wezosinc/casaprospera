@@ -91,6 +91,14 @@ SECTIONS = (
             "app_hour_value",
             "app_summary",
             "app_bank_check",
+            "app_gifts",
+            "app_gift_date",
+            "app_edit_gift_date",
+            "app_delete_gift_date",
+            "app_buy_gift",
+            "app_buy_gift_idea",
+            "app_edit_gift",
+            "app_delete_gift",
             "app_wishes",
             "app_wish",
             "app_edit_wish",
@@ -135,6 +143,7 @@ PILLARS = (
             ("app_planning", "Orçamento e metas"),
             ("app_reserve", "Reserva"),
             ("app_annual_bills", "Contas anuais"),
+            ("app_gifts", "Aniversários e presentes"),
             ("app_categories", "Categorias"),
         ),
     ),
@@ -163,7 +172,7 @@ PILLARS = (
 # Páginas internas (alterar, pagar, excluir) que mantêm o pilar marcado.
 INNER_PAGES = {
     "Sonhos": ("_dream", "_daily", "_wish"),
-    "Planejar": ("annual_bill",),
+    "Planejar": ("annual_bill", "_gift"),
     "Controlar": ("_debt",),
     "Investir": ("_asset",),
 }

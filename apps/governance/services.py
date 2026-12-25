@@ -257,6 +257,10 @@ def anonymize_user(
     received.update(email=ANONYMIZED_EMAIL)
 
     PendingRegistration.objects.filter(user_id=user_id).delete()
+    # Aqui para evitar a importação circular entre os módulos.
+    from apps.gifts.services import erase_personal_data
+
+    erase_personal_data(user_id)
 
     return AnonymizationLog.objects.create(
         target_user_id=user_id,

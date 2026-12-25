@@ -26,11 +26,13 @@ class CommittedMonth:
     card: Decimal
     debts: Decimal
     others: Decimal
+    # Previsão digitada em Aniversários e presentes, ainda sem lançamento.
+    gifts: Decimal
     income: Decimal
 
     @property
     def total(self) -> Decimal:
-        return self.card + self.debts + self.others
+        return self.card + self.debts + self.others + self.gifts
 
     @property
     def percent(self) -> int | None:
@@ -50,11 +52,14 @@ class CommittedIncome:
     without_installment: list[str]
 
 
-def get_committed_income(family_id: UUID, today: date) -> CommittedIncome:
+def get_committed_income(
+    family_id: UUID, today: date, *, gifts: dict[date, Decimal] | None = None
+) -> CommittedIncome:
     """Parcelas do cartão, parcelas de dívidas e outras despesas futuras já lançadas.
 
     Vale a data de cada parcela, como no orçamento. Dívida cujas parcelas já estão
-    nas faturas ou em Lançamentos não é somada de novo.
+    nas faturas ou em Lançamentos não é somada de novo. `gifts` é o previsto para
+    presentes em cada mês, do ponto de vista de quem abre a página.
     """
     months = [add_months(today.replace(day=1), ahead) for ahead in range(1, MONTHS + 1)]
     average, income_months = get_past_average(family_id, today)
@@ -82,7 +87,8 @@ def get_committed_income(family_id: UUID, today: date) -> CommittedIncome:
     for month in months:
         card, total = posted.get(month, (ZERO, ZERO))
         owed = sum((by_month.get(month, ZERO) for by_month in installments), ZERO)
-        result.append(CommittedMonth(month, card, owed, total - card, income))
+        planned = (gifts or {}).get(month, ZERO)
+        result.append(CommittedMonth(month, card, owed, total - card, planned, income))
     return CommittedIncome(
         income=income,
         income_months=income_months,

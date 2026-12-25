@@ -40,3 +40,6 @@ No **CasaPróspera**, dados financeiros têm **integridade contábil** (apagar t
    - Registra `AnonymizationLog` contendo apenas `target_user_id`, `executed_at` e `reason` (`USER_REQUEST` | `RETENTION_POLICY`).
 6. **Tentativas de login (`governance.LoginAttempt`):**
    - Guarda por 15 minutos a contagem de senhas erradas e por 1 hora a de pedidos de senha nova, com um HMAC no lugar do usuário e do IP. Os registros vencidos são apagados nas tentativas seguintes.
+7. **Aniversários e presentes (`gifts`):**
+   - Guarda dados de outras pessoas: só nome, dia e mês; ano, relação e anotações são opcionais. Não aparecem em logs nem na API.
+   - Apaga as datas que eram só do usuário e as preferências dele. As datas da família ficam com ela.

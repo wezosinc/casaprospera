@@ -1,0 +1,104 @@
+{% extends "web/pilar_base.html" %}
+{% load money %}
+
+{% block page_title %}Aniversários e presentes{% endblock %}
+
+{% block page %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Aniversários e presentes</h2>
+    <p class="c-note">Para lembrar a tempo e não ser pego de surpresa pelo gasto. Aqui só se anota e calcula: nenhuma conta é movimentada.</p>
+    {% if plan.total %}
+    <ul class="c-zona-facts">
+      <li><span>Previsto para gastar nos próximos 12 meses</span> <strong>{{ plan.total|brl }}</strong></li>
+      <li><span>Você já separou</span> <strong>{{ mine.saved_amount|brl }}</strong></li>
+      {% if plan.monthly %}<li><span>Para dar tempo, guarde a partir deste mês</span> <strong>{{ plan.monthly|brl }} por mês</strong></li>{% endif %}
+    </ul>
+    {% if plan.tightest %}<p class="c-note">Não é o total dividido por 12, porque aí faltaria para as datas próximas. Com {{ plan.monthly|brl }} por mês, o dinheiro fica pronto antes de cada data. Quem define esse valor é {{ plan.tightest.item.name }}, em {{ plan.tightest.day|date:"d/m/Y" }}. Depois dessa data, o valor por mês pode diminuir.</p>
+    {% else %}<p class="text-pos">O que você já separou paga tudo o que está previsto.</p>{% endif %}
+    {% endif %}
+    {% if plan.without_amount %}<p class="c-note">Fora da conta, porque ainda não têm valor: {% for view in plan.without_amount %}{{ view.item.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+  </section>
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Próximas datas</h2>
+    <ul class="c-list c-gifts">
+      {% for view in views %}
+      <li>
+        <span><a href="{% url 'web:app_gift_date' view.item.id %}" class="c-edit-link"><strong>{{ view.item.name }}</strong></a>{% if view.item.relationship %} <span class="text-muted">({{ view.item.relationship }})</span>{% endif %}<br />
+          {% if view.item.is_birthday %}Aniversário{% if view.age %} de {{ view.age }} ano{{ view.age|pluralize }}{% endif %} {% endif %}{% include "web/_presente_quando.html" %}<br />
+          <span class="text-muted">{% if view.item.planned_amount is None %}Sem valor previsto{% else %}Valor previsto: {{ view.item.planned_amount|brl }}{% endif %}{% if view.bought %} · Já gasto: {{ view.spent|brl }}{% endif %} · {% if view.item.is_private %}Só eu vejo{% else %}Da família{% endif %}</span></span>
+        <span class="c-badge">{{ view.state }}</span>
+      </li>
+      {% empty %}<li class="text-muted">Nenhuma data ainda. Comece pelo próximo aniversário de que você se lembrar.</li>{% endfor %}
+    </ul>
+  </section>
+
+  {% if suggestions %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Datas que muita gente usa</h2>
+    <p class="c-note">Toque para adicionar. Entra só para você; depois dá para mudar o valor e mostrar à família.</p>
+    <div class="c-links">
+      {% for one in suggestions %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="family_id" value="{{ family.id }}" />
+        <input type="hidden" name="action" value="add_suggestion" />
+        <input type="hidden" name="code" value="{{ one.code }}" />
+        <input type="hidden" name="token" value="{{ suggestion_token }}" />
+        <button type="submit" class="c-button is-secondary is-touch">{{ one.name }} ({{ one.when }})</button>
+      </form>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="c-panel" id="novo">
+    <h2 class="c-panel__title">Novo aniversário</h2>
+    <p class="c-note">Escreva só o que ajuda a lembrar. O ano serve para mostrar a idade. Para a pessoa não descobrir, deixe “Só eu” ou marque o nome dela em “esconder de”.</p>
+    <form method="post" class="c-form">
+      {% include "web/_presente_campos.html" with form=birthday_form action="add_birthday" %}
+      <button type="submit" class="c-button is-block is-gradient">Adicionar aniversário</button>
+    </form>
+  </section>
+
+  <section class="c-panel">
+    <h2 class="c-panel__title">Outra data</h2>
+    <p class="c-note">Casamento, chá de bebê, formatura, amigo secreto. Uma data pode ter presentes para várias pessoas.</p>
+    <form method="post" class="c-form">
+      {% include "web/_presente_campos.html" with form=date_form action="add_date" %}
+      <button type="submit" class="c-button is-block is-secondary">Adicionar data</button>
+    </form>
+  </section>
+
+  {% if plan.rows %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Os próximos 12 meses</h2>
+    <ul class="c-list">
+      {% for month, amount in plan.by_month.items %}<li><span>Previsto em {{ month|date:"m/Y" }}</span><strong>{{ amount|brl }}</strong></li>{% endfor %}
+    </ul>
+    <h3>Quanto precisa estar guardado até cada data</h3>
+    <p class="c-note">Soma a data e todas as anteriores.</p>
+    <ul class="c-list">
+      {% for row in plan.rows %}<li><span>Até {{ row.view.day|date:"d/m/Y" }}, {{ row.view.item.name }}</span><strong>{{ row.needed|brl }}</strong></li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="c-panel" id="ajustes">
+    <h2 class="c-panel__title">Meus ajustes</h2>
+    <p class="c-note">Só você vê. O aviso aparece na tela inicial. Quando usar o dinheiro separado, diminua o valor aqui.</p>
+    <form method="post" class="c-form">
+      {% include "web/_presente_campos.html" with form=settings_form action="save_settings" %}
+      <button type="submit" class="c-button is-secondary is-touch">Guardar</button>
+    </form>
+  </section>
+
+  {% if past %}
+  <section class="c-panel">
+    <h2 class="c-panel__title">Já passaram</h2>
+    <ul class="c-list">
+      {% for view in past %}<li><a href="{% url 'web:app_gift_date' view.item.id %}" class="c-edit-link">{{ view.item.name }}</a><span class="text-muted">{{ view.item.year }}</span></li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+{% endblock %}

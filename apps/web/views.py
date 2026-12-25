@@ -27,6 +27,7 @@ from apps.accounts.services import (
 )
 from apps.catalog.models import Category, CategoryGroup, Nature, Priority
 from apps.catalog.services import create_suggested_categories, mark_categories
+from apps.gifts.links import get_notices, get_planned_by_month
 from apps.governance.models import Family, FamilyInvitation, FamilyMember
 from apps.governance.login_limit import PasswordAttempt, clear_pause
 from apps.governance.password_reset import ResetRequestForm, reset_token
@@ -371,6 +372,7 @@ def dashboard(request):
             {
                 "first_steps": first_steps,
                 "nearest_dream": get_nearest_dream(request.user, member, today),
+                "gift_notices": get_notices(request.user, member, today),
                 "read_only_empty": not can_write(member) and not has_transaction,
                 "has_data": bool(accounts_data) or has_transaction,
                 "accounts_data": accounts_data,
@@ -566,6 +568,7 @@ def planning_view(request):
             "budget_form": budget_form,
             "goal_form": goal_form,
             "goals": [get_goal_progress(goal, today) for goal in goals],
+            "gifts_planned": get_planned_by_month(request.user, member, today).get(month),
         },
     )
 

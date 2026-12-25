@@ -106,6 +106,7 @@ INSTALLED_APPS = [
     # Sonhos, carreira e linha da vida
     "apps.dreams",
     "apps.daily",
+    "apps.gifts",
     # Frontend Web (Fase 4)
     "apps.web",
 ]

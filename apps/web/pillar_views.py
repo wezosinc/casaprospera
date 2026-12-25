@@ -33,6 +33,7 @@ from apps.planning.annual import (
     pay_bill,
     save_bill,
 )
+from apps.gifts.links import get_planned_by_month
 from apps.planning.committed import get_committed_income
 from apps.planning.cost import FIXED, NEEDED, UNMARKED, WANTED, get_cost_of_living
 from apps.planning.models import AnnualBill
@@ -696,11 +697,13 @@ def delete_debt_view(request, debt_id):
 @family_page
 def committed_income_view(request, family, member):
     """Quanto dos próximos seis meses já tem destino."""
+    today = timezone.localdate()
+    gifts = get_planned_by_month(request.user, member, today)
     return render(
         request,
         "web/renda_comprometida.html",
         {
             "family": family,
-            "committed": get_committed_income(family.id, timezone.localdate()),
+            "committed": get_committed_income(family.id, today, gifts=gifts),
         },
     )

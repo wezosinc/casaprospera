@@ -370,9 +370,9 @@ class DemoSettingsTests(SimpleTestCase):
             result = self.run_manage("check", SECRET_KEY="x", PSEUDONYMIZATION_KEY=key)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(text, result.stderr)
-        for env in ({"DEBUG": "1"}, {"DEMO": "1", "SECRET_KEY": "x"}):
-            result = self.run_manage("check", PSEUDONYMIZATION_KEY="", **env)
-            self.assertEqual(result.returncode, 0, result.stderr)
+        # Só lê as configurações: o banco da demonstração pode ainda não existir.
+        for env in ({"DEBUG": "1"}, {"DEMO": "1"}):
+            self.show(PSEUDONYMIZATION_KEY="", **env)
 
     def show(self, **env):
         code = (

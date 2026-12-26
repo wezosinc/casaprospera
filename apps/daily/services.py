@@ -18,9 +18,13 @@ from apps.governance.models import FamilyMember
 from apps.governance.services import can_write
 from apps.ledger.money import format_brl
 from apps.ledger.services import add_months
-from apps.wealth.investments import AssetView, describe_asset, get_average_return, list_assets
+from apps.wealth.investments import (
+    AssetView,
+    describe_asset,
+    get_average_return,
+    list_assets,
+)
 
-from .links import get_balance_on
 from .forecast import (
     MAX_INSTALLMENTS,
     ZERO,
@@ -39,6 +43,7 @@ from .forecast import (
     round_cents,
     split_total,
 )
+from .links import get_balance_on
 from .models import DailyEntry, DailyInstallment, DailyInvestment, DailyItem
 
 # Acima disso o número não ajuda ninguém, e nem cabe na conta.
@@ -535,6 +540,7 @@ class ItemView:
 
 
 HIDDEN = "outro objetivo"
+REMOVED_GOAL = "um objetivo de conta removida"
 
 
 def _list_seen_names(items, user, family_id: UUID) -> dict:
@@ -883,3 +889,29 @@ def undo_move(move_id: UUID, *, user, member: FamilyMember) -> None:
         _check_balance(investment)
         if investment.id in created and not investment.entries.exists():
             investment.delete()
+
+
+def release_moves(user_id: int) -> None:
+    """Prepara a remoção de uma conta: os objetivos só dela vão ser apagados.
+
+    O dinheiro redirecionado entre eles e os da família não é desfeito, porque isso
+    mudaria o patrimônio da família. O lado da família fica, dizendo o que houve.
+    """
+    moves = DailyEntry.objects.filter(
+        investment__item__owner_id=user_id, move_id__isnull=False
+    )
+    DailyEntry.objects.filter(
+        move_id__in=list(moves.values_list("move_id", flat=True)),
+        investment__item__owner__isnull=True,
+        note="",
+    ).update(note=REMOVED_GOAL)
+
+
+def is_half_move(entry: DailyEntry) -> bool:
+    """O outro lado foi apagado junto com a conta de alguém."""
+    return (
+        entry.move_id is not None
+        and not DailyEntry.objects.filter(move_id=entry.move_id)
+        .exclude(kind=entry.kind)
+        .exists()
+    )

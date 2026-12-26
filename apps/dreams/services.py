@@ -115,7 +115,21 @@ def resolve_goal(
 
 def name_goal(dream: Dream, name: str, member: FamilyMember) -> str:
     """A meta é da família: não leva o nome de um sonho que é só da pessoa."""
-    return f"Meta pessoal de {member.display_name}"[:120] if dream.is_private else name
+    return _name_private_goal(member.display_name) if dream.is_private else name
+
+
+def _name_private_goal(person: str) -> str:
+    return f"Meta pessoal de {person}"[:120]
+
+
+def rename_private_goals(user_id: int, new_name: str) -> None:
+    """Tira o nome da pessoa das metas que o sistema nomeou pelos sonhos só dela."""
+    dreams = Dream.objects.filter(owner_id=user_id)
+    steps = DreamStep.objects.filter(dream__in=dreams)
+    FinancialGoal.objects.filter(
+        Q(id__in=dreams.values("goal_id")) | Q(id__in=steps.values("goal_id")),
+        name__startswith=_name_private_goal(""),
+    ).update(name=_name_private_goal(new_name))
 
 
 def save_item(item) -> None:

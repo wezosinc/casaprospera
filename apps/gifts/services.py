@@ -108,7 +108,7 @@ def require_change(item: GiftDate, user, member: FamilyMember) -> None:
 
 def list_other_members(user, family_id: UUID):
     return (
-        FamilyMember.objects.filter(family_id=family_id)
+        FamilyMember.objects.filter(family_id=family_id, removed_at__isnull=True)
         .exclude(user=user)
         .select_related("user")
         .order_by("display_name", "id")
@@ -303,7 +303,9 @@ def save_new(record) -> None:
 def _set_hidden(record, family_id: UUID, chosen, user) -> None:
     """Troca só quem está na família agora; quem já saiu continua sem ver."""
     members = set(
-        FamilyMember.objects.filter(family_id=family_id).values_list("user_id", flat=True)
+        FamilyMember.objects.filter(
+            family_id=family_id, removed_at__isnull=True
+        ).values_list("user_id", flat=True)
     )
     if not set(chosen) <= members - {user.id}:
         raise ValidationError("Escolha pessoas desta família.")
@@ -418,10 +420,3 @@ def skip_year(item: GiftDate, year: int, *, skip: bool) -> None:
 
 def dismiss_notice(item: GiftDate, user, year: int) -> None:
     DismissedNotice.objects.get_or_create(date=item, user=user, year=year)
-
-
-def erase_personal_data(user_id: int) -> None:
-    """Apaga o que é só desta pessoa. O que é da família fica com a família."""
-    GiftDate.objects.filter(owner_id=user_id).delete()
-    GiftSettings.objects.filter(user_id=user_id).delete()
-    DismissedNotice.objects.filter(user_id=user_id).delete()

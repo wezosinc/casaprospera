@@ -125,7 +125,7 @@ class TokenTests(SimpleTestCase):
 class RemovedAccountTests(TestCase):
     def test_record_has_the_token_and_not_the_number(self):
         user = User.objects.create_user("ana@example.com", "ana@example.com", "x")
-        log = anonymize_user(user_id=user.pk)
+        log = anonymize_user(user_id=user.pk).log
         log.refresh_from_db()
         self.assertIsNone(log.target_user_id)
         self.assertTrue(token_matches(log.target_token, "usuario", user.pk))

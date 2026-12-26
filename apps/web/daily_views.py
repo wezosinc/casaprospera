@@ -25,6 +25,7 @@ from apps.daily.services import (
     delete_item,
     describe_items,
     get_difference,
+    is_half_move,
     list_months,
     move_money,
     reopen_item,
@@ -475,6 +476,14 @@ def _change_entry(entry, data) -> str:
     return "Lançamento alterado."
 
 
+def _describe_removal(entry: DailyEntry) -> str:
+    if is_half_move(entry) and entry.kind == DailyEntry.Kind.MOVED_IN:
+        return "O valor sai deste objetivo: o de onde ele veio não existe mais."
+    if entry.move_id:
+        return "O valor volta para o objetivo de onde saiu."
+    return "O total e o resultado são calculados de novo."
+
+
 def _get_entry(view, entry_id) -> DailyEntry:
     """A retirada feita pela compra só sai desfazendo a compra."""
     return get_object_or_404(
@@ -725,8 +734,6 @@ def delete_daily_entry_view(request, family, member, item_id, entry_id):
             (entry.get_kind_display(), format_brl(entry.amount)),
             ("Data", f"{entry.date:%d/%m/%Y}"),
         ],
-        consequence="O valor volta para o objetivo de onde saiu."
-        if entry.move_id
-        else "O total e o resultado são calculados de novo.",
+        consequence=_describe_removal(entry),
         submit_label="Excluir lançamento",
     )

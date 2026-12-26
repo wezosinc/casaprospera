@@ -51,6 +51,9 @@ class FamilyMember(models.Model):
         blank=True,
         help_text="Última vez em que a pessoa escolheu esta família nas páginas.",
     )
+    removed_at = models.DateTimeField(
+        null=True, blank=True, help_text="A conta foi removida; o membro fica sem nome."
+    )
 
     class Meta:
         verbose_name = "Membro da Família"
@@ -164,6 +167,8 @@ class AnonymizationLog(models.Model):
         choices=Reason.choices,
         default=Reason.USER_REQUEST,
     )
+    # Quantos registros saíram, por modelo. Sem nomes nem textos.
+    counts = models.JSONField(null=True, blank=True)
     executed_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

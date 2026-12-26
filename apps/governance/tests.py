@@ -1,6 +1,6 @@
+import uuid
 from datetime import date
 from decimal import Decimal
-import uuid
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -56,14 +56,14 @@ class PrivacyLgpdTests(TestCase):
             splits=[SplitInput(category_id=cat.id, amount=Decimal("150.00"))],
         )
 
-        log = anonymize_user(user_id=user.id)
+        log = anonymize_user(user_id=user.id).log
 
         user.refresh_from_db()
         member.refresh_from_db()
         self.assertFalse(user.is_active)
         self.assertTrue(user.username.startswith("anon_"))
         self.assertEqual(user.email, "")
-        self.assertEqual(member.display_name, "Membro Anonimizado")
+        self.assertEqual(member.display_name, "Membro removido")
         self.assertTrue(AnonymizationLog.objects.filter(id=log.id).exists())
         # Integridade contábil preservada
         self.assertTrue(Transaction.objects.filter(id=tx.id).exists())

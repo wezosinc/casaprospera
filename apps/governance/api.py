@@ -5,12 +5,13 @@ from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
 from .models import Family, FamilyMember
+from .personal_data import name_of
 from .services import (
     anonymize_user,
-    create_family as create_family_service,
     create_invitation,
     require_admin,
 )
+from .services import create_family as create_family_service
 
 router = Router(tags=["Governance"])
 
@@ -79,7 +80,24 @@ def list_members(request, family_id: UUID):
 
 @router.post("/me/anonymize", response={200: dict})
 def anonymize_me(request):
-    """Solicitação LGPD: anonimiza irreversivelmente o usuário autenticado."""
-    log = anonymize_user(user_id=request.user.id)
+    """Solicitação LGPD: remove a conta do usuário autenticado, sem volta.
+
+    Responde o que foi apagado e quantos textos ficaram com a família, sem mostrá-los.
+    """
+    removal = anonymize_user(user_id=request.user.id)
     logout(request)
-    return 200, {"status": "anonymized", "log_id": str(log.id)}
+    return 200, {
+        "status": "anonymized",
+        "log_id": str(removal.log.id),
+        "deleted": [
+            {"kind": name_of(label), "count": total} for label, total in removal.deleted.items()
+        ],
+        "kept_family_texts": [
+            {"kind": name_of(label), "written_by_you": written, "with_your_name": named}
+            for label, written, named in removal.kept_texts
+        ],
+        "families": [
+            {"id": str(family_id), "outcome": outcome}
+            for family_id, outcome in removal.families.items()
+        ],
+    }

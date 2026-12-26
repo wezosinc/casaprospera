@@ -38,31 +38,47 @@ As chaves antigas servem só para comparar com códigos já gravados; os novos u
 
 ---
 
-## 2. Anonimização (Irreversível — Exclusão LGPD / Fim de Retenção)
+## 2. Remoção da conta (sem volta — pedido da pessoa / fim de retenção)
 
-> **Ainda incompleta:** só existe pela API (`POST /me/anonymize`) e deixa itens "só eu" (sonhos, Cofrinhos, Zona de combate, momento e perfil de vida), nomes escritos em textos livres, o histórico do Admin e as cópias do banco.
+**Objetivo:** apagar o que é só da pessoa e deixar com a família o que é da família, sem o nome e **sem mudar os totais**.
 
-**Objetivo:** atender pedidos de exclusão de conta (Art. 18 da LGPD) ou expiração de retenção, removendo irreversivelmente qualquer vínculo com a pessoa física **sem corromper o razão contábil** do núcleo familiar.
+> **Como pedir hoje:** só pela API (`POST /api/governance/me/anonymize`), com a própria conta. Ainda não há tela nem confirmação com senha.
 
-### Fluxo `anonymize_user(user_id)` (em `transaction.atomic()`)
-1. **`auth.User`:**
-   - `is_active = False`
-   - `username = f"anon_{uuid4().hex[:12]}"`
-   - `email = ""`
-   - `first_name = "Usuário"`
-   - `last_name = "Anonimizado"`
-   - `set_unusable_password()`
-2. **`governance.FamilyMember`:**
-   - `display_name = "Membro Anonimizado"`
-3. **`governance.FamilyInvitation`:**
-   - Exclui os convites pendentes enviados pelo usuário ou recebidos por ele.
-   - Nos convites que ele já aceitou, substitui `email` por `"anonimizado@invalid.example"`.
-4. **Preservação Contábil (`ledger`, `accounts`, `planning`, `wealth`):**
-   - `Transaction`, `TransactionEntry` e `TransactionSplit` permanecem intactos com seus valores e categorias, vinculados apenas ao `UUID` opaco do membro agora anonimizado.
-5. **Auditoria sem PII:**
-   - Registra `AnonymizationLog` com o código da conta (`target_token`), `executed_at` e `reason` (`USER_REQUEST` | `RETENTION_POLICY`). Registros anteriores ao código têm o número da conta em `target_user_id`.
-6. **Tentativas de login (`governance.LoginAttempt`):**
-   - Guarda por 15 minutos a contagem de senhas erradas e por 1 hora a de pedidos de senha nova, com um HMAC no lugar do usuário e do IP. Os registros vencidos são apagados nas tentativas seguintes.
-7. **Aniversários e presentes (`gifts`):**
-   - Guarda dados de outras pessoas: só nome, dia e mês; ano, relação e anotações são opcionais. Não aparecem em logs nem na API.
-   - Apaga as datas que eram só do usuário e as preferências dele. As datas da família ficam com ela.
+### Regras por modelo
+Ficam em um só lugar, `apps/governance/personal_data.py`, com o motivo de cada uma. Um teste falha quando surge um modelo, um vínculo com uma pessoa ou um campo de texto sem regra.
+
+| O que acontece | Dados |
+| :--- | :--- |
+| **Apaga** | O que é "só eu": sonhos e etapas, Cofrinhos, objetivos da Zona de combate e datas de presentes, com tudo o que há dentro. Anotações do momento (mesmo as mostradas à família), ano de nascimento, valor da hora, preferências, avisos e dicas dispensados, cadastro pendente, convites não aceitos e acessos abertos. |
+| **Fica, sem o nome** | Contas, lançamentos, orçamentos, bens, dívidas, metas e tudo o que foi marcado como da família. O membro vira "Membro removido", como visualizador. |
+| **Limpa** | Conta (sem nome, e-mail, senha e permissões), e-mail nos convites aceitos, nome no histórico do Admin e nas metas "Meta pessoal de…" criadas pelos sonhos dela. |
+
+Tudo acontece em uma transação: se algo falhar, nada muda. Repetir não causa dano e completa remoções feitas por versões anteriores.
+
+**Dinheiro redirecionado** entre um objetivo só da pessoa e um da família (Zona de combate): o lado da família continua, com o mesmo valor, e diz que o outro era "um objetivo de conta removida".
+
+### Famílias
+- **Era a única pessoa a administrar:** o membro ativo mais antigo passa a administrar. Visualizadores nunca ganham poderes sozinhos: se só restarem eles, a família fica sem administrador, e a equipe precisa resolver no Admin.
+- **Participa de várias famílias:** a regra vale para cada uma.
+- **Não restou ninguém:** os dados da família ficam guardados, sem acesso. A remoção avisa (`EMPTY`), e nada é apagado sozinho.
+
+### O que não é apagado
+- **Textos livres da família** (descrições, nomes, anotações, descrições antigas no histórico e nomes de arquivos importados) não são mudados. Antes de remover, `list_family_texts` lista os que a pessoa escreveu ou que têm o nome dela. A resposta da API traz só as quantidades. Presentes escondidos da pessoa ficam fora, para não estragar a surpresa. Nem todo modelo registra quem escreveu; nesses, só são achados os textos com o nome.
+- **Quem convive com a pessoa** pode saber quem era o "Membro removido".
+- **Registros técnicos e cópias do banco** feitos antes da remoção.
+
+### Registro da remoção
+`AnonymizationLog` guarda o código da conta, a data, o motivo e quantos registros saíram por modelo. Nenhum nome ou texto. Registros antigos podem ter o número da conta em `target_user_id`.
+
+### Depois de restaurar uma cópia do banco
+As pessoas removidas depois daquela cópia **voltam**, e o registro da remoção delas some. Por isso:
+1. Antes de restaurar, guarde fora do banco os códigos (`target_token`) dos registros de remoção mais novos que a cópia.
+2. Restaure sem abrir o sistema às pessoas.
+3. Ache cada conta pelo código, na busca de usuários do Admin (a chave daquela versão precisa estar configurada), e repita a remoção com `anonymize_user`.
+4. Só então abra o sistema.
+
+Um comando para o passo 3 está previsto junto com as cópias do banco em produção.
+
+### Outros dados
+- **Tentativas de login (`governance.LoginAttempt`):** guarda por 15 minutos a contagem de senhas erradas e por 1 hora a de pedidos de senha nova, com um HMAC no lugar do usuário e do IP. Os registros vencidos são apagados nas tentativas seguintes.
+- **Aniversários e presentes (`gifts`):** guarda dados de outras pessoas: só nome, dia e mês; ano, relação e anotações são opcionais. Não aparecem em logs nem na API.

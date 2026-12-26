@@ -306,7 +306,7 @@ class HistoryTests(EditTestCase):
         anonymize_user(user_id=self.user.id)
         self.client.force_login(other)
         page = self.client.get(self.url(tx))
-        self.assertContains(page, "Membro Anonimizado")
+        self.assertContains(page, "Membro removido")
         self.assertNotContains(page, "· dona")
 
     def test_editing_an_imported_row_does_not_duplicate_it(self):

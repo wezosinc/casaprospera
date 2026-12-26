@@ -122,14 +122,18 @@ def _name_private_goal(person: str) -> str:
     return f"Meta pessoal de {person}"[:120]
 
 
-def rename_private_goals(user_id: int, new_name: str) -> None:
-    """Tira o nome da pessoa das metas que o sistema nomeou pelos sonhos só dela."""
+def private_goals(user_id: int):
+    """Metas que o sistema nomeou com o nome da pessoa, pelos sonhos só dela."""
     dreams = Dream.objects.filter(owner_id=user_id)
     steps = DreamStep.objects.filter(dream__in=dreams)
-    FinancialGoal.objects.filter(
+    return FinancialGoal.objects.filter(
         Q(id__in=dreams.values("goal_id")) | Q(id__in=steps.values("goal_id")),
         name__startswith=_name_private_goal(""),
-    ).update(name=_name_private_goal(new_name))
+    )
+
+
+def rename_private_goals(user_id: int, new_name: str) -> None:
+    private_goals(user_id).update(name=_name_private_goal(new_name))
 
 
 def save_item(item) -> None:

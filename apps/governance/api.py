@@ -1,17 +1,21 @@
 from uuid import UUID
 
 from django.contrib.auth import logout
+from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
+from .login_limit import confirm_password
 from .models import Family, FamilyMember
 from .personal_data import name_of
-from .services import (
+from .removal import (
+    CONFIRMATION_WORD,
+    RemovalChangedError,
     anonymize_user,
-    create_invitation,
-    require_admin,
+    notify_removal,
 )
 from .services import create_family as create_family_service
+from .services import create_invitation, require_admin
 
 router = Router(tags=["Governance"])
 
@@ -37,6 +41,14 @@ class InvitationOut(Schema):
     email: str
     role: str
     token: UUID
+
+
+class RemovalIn(Schema):
+    password: str
+    # A palavra EXCLUIR.
+    confirmation: str
+    # O que acontece com cada família, como veio na resposta 409: {id: confirmation}.
+    families: dict[UUID, str] = {}
 
 
 class MemberOut(Schema):
@@ -78,19 +90,45 @@ def list_members(request, family_id: UUID):
     return family.members.all()
 
 
-@router.post("/me/anonymize", response={200: dict})
-def anonymize_me(request):
+@router.post("/me/anonymize", response={200: dict, 409: dict})
+def anonymize_me(request, payload: RemovalIn):
     """Solicitação LGPD: remove a conta do usuário autenticado, sem volta.
+
+    Pede o mesmo que a tela: a senha, a palavra e a confirmação do que acontece com cada
+    família. Se ela faltar ou não valer mais, responde 409 com a situação de agora e não
+    muda nada. DELETED quer dizer que a família inteira será apagada.
 
     Responde o que foi apagado e quantos textos ficaram com a família, sem mostrá-los.
     """
-    removal = anonymize_user(user_id=request.user.id)
+    user = request.user
+    if payload.confirmation.strip().upper() != CONFIRMATION_WORD:
+        raise ValidationError(f"Informe {CONFIRMATION_WORD} em confirmation.")
+    confirm_password(request, payload.password)
+    email = user.email
+    try:
+        removal = anonymize_user(user_id=user.id, confirmed=payload.families)
+    except RemovalChangedError as exc:
+        return 409, {
+            "detail": "Confirme o que acontece com cada família.",
+            "families": [
+                {
+                    "id": str(plan.member.family_id),
+                    "name": plan.member.family.name,
+                    "outcome": plan.outcome,
+                    "new_admin": plan.heir.display_name if plan.heir else None,
+                    "confirmation": plan.confirmation,
+                }
+                for plan in exc.departures
+            ],
+        }
     logout(request)
+    notify_removal(email, user.id)
     return 200, {
         "status": "anonymized",
         "log_id": str(removal.log.id),
         "deleted": [
-            {"kind": name_of(label), "count": total} for label, total in removal.deleted.items()
+            {"kind": name_of(label), "count": total}
+            for label, total in removal.deleted.items()
         ],
         "kept_family_texts": [
             {"kind": name_of(label), "written_by_you": written, "with_your_name": named}

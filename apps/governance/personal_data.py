@@ -4,16 +4,14 @@ Todo modelo do sistema tem uma regra aqui. Um teste falha quando aparece um mode
 vínculo com uma pessoa ou um campo de texto que a regra não conhece.
 """
 
-import re
-import unicodedata
-from collections import Counter
-from collections.abc import Iterator
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
 from django.apps import apps
-
-from .models import FamilyMember
+from django.db.models import Q
+from django.db.models.deletion import Collector
 
 
 class Action(StrEnum):
@@ -36,7 +34,7 @@ class Rule:
     texts: tuple[str, ...] = ()
     # Textos que não são livres: códigos, ícones, impressões digitais.
     codes: tuple[str, ...] = ()
-    # Caminho até a família, para achar os textos dela.
+    # Caminho até a família. "family_id" direto: sai na exclusão da família inteira.
     family: str = ""
     # Quem escreveu: um usuário ou um membro (termina em member_id).
     author: str = ""
@@ -63,12 +61,14 @@ RULES: dict[str, Rule] = {
         "Os lançamentos apontam para o membro. O nome vira 'Membro removido'.",
         links=("user",),
         codes=("display_name",),
+        family="family_id",
     ),
     "governance.FamilyInvitation": Rule(
         A.CLEAN,
         "Os pendentes são apagados; nos aceitos pela pessoa, o e-mail é trocado.",
         links=("invited_by",),
         codes=("email",),
+        family="family_id",
     ),
     "governance.PendingRegistration": Rule(
         A.DELETE, "Cadastro não confirmado.", owner="user", codes=("family_name",)
@@ -108,7 +108,9 @@ RULES: dict[str, Rule] = {
         texts=("name",),
         family="family_id",
     ),
-    "accounts.CreditCardConfig": Rule(A.KEEP, _FAMILY_DATA),
+    "accounts.CreditCardConfig": Rule(
+        A.KEEP, _FAMILY_DATA, family="account__family_id"
+    ),
     "ledger.InstallmentPlan": Rule(
         A.KEEP, _FAMILY_DATA, texts=("description",), family="family_id"
     ),
@@ -122,9 +124,14 @@ RULES: dict[str, Rule] = {
         family="family_id",
         author="created_by_member_id",
     ),
-    "ledger.TransactionEntry": Rule(A.KEEP, _FAMILY_DATA),
+    "ledger.TransactionEntry": Rule(
+        A.KEEP, _FAMILY_DATA, family="transaction__family_id"
+    ),
     "ledger.TransactionSplit": Rule(
-        A.KEEP, _FAMILY_DATA, links=("responsible_member_id",)
+        A.KEEP,
+        _FAMILY_DATA,
+        links=("responsible_member_id",),
+        family="transaction__family_id",
     ),
     "ledger.TransactionChange": Rule(
         A.KEEP,
@@ -134,12 +141,14 @@ RULES: dict[str, Rule] = {
         family="transaction__family_id",
         author="member_id",
     ),
-    "ledger.BalanceCheck": Rule(A.KEEP, _FAMILY_DATA, links=("created_by_member_id",)),
-    "planning.Budget": Rule(A.KEEP, _FAMILY_DATA),
+    "ledger.BalanceCheck": Rule(
+        A.KEEP, _FAMILY_DATA, links=("created_by_member_id",), family="family_id"
+    ),
+    "planning.Budget": Rule(A.KEEP, _FAMILY_DATA, family="family_id"),
     "planning.AnnualBill": Rule(
         A.KEEP, _FAMILY_DATA, texts=("name",), family="family_id"
     ),
-    "planning.AnnualBillPayment": Rule(A.KEEP, _FAMILY_DATA),
+    "planning.AnnualBillPayment": Rule(A.KEEP, _FAMILY_DATA, family="bill__family_id"),
     "integrations.ImportRule": Rule(
         A.KEEP, _FAMILY_DATA, texts=("pattern",), family="family_id"
     ),
@@ -152,10 +161,10 @@ RULES: dict[str, Rule] = {
     "wealth.Asset": Rule(
         A.KEEP, _FAMILY_DATA, texts=("name", "institution", "code"), family="family_id"
     ),
-    "wealth.AssetMovement": Rule(A.KEEP, _FAMILY_DATA),
-    "wealth.AssetValue": Rule(A.KEEP, _FAMILY_DATA),
+    "wealth.AssetMovement": Rule(A.KEEP, _FAMILY_DATA, family="asset__family_id"),
+    "wealth.AssetValue": Rule(A.KEEP, _FAMILY_DATA, family="asset__family_id"),
     "wealth.Liability": Rule(A.KEEP, _FAMILY_DATA, texts=("name",), family="family_id"),
-    "wealth.DebtPayment": Rule(A.KEEP, _FAMILY_DATA),
+    "wealth.DebtPayment": Rule(A.KEEP, _FAMILY_DATA, family="debt__family_id"),
     "wealth.FinancialGoal": Rule(
         A.KEEP,
         "Meta da família. O nome criado pelo sistema, 'Meta pessoal de…', é trocado.",
@@ -217,7 +226,7 @@ RULES: dict[str, Rule] = {
         family="family_id",
         author="created_by",
     ),
-    "daily.DailyInstallment": Rule(A.WITH_PARENT, _SHARED),
+    "daily.DailyInstallment": Rule(A.WITH_PARENT, _SHARED, family="item__family_id"),
     "daily.DailyInvestment": Rule(
         A.WITH_PARENT,
         _SHARED,
@@ -252,7 +261,9 @@ RULES: dict[str, Rule] = {
         family="date__family_id",
         author="created_by",
     ),
-    "gifts.SkippedYear": Rule(A.WITH_PARENT, _SHARED),
+    "gifts.SkippedYear": Rule(
+        A.WITH_PARENT, _SHARED, hidden=("date__hidden_from",), family="date__family_id"
+    ),
     "gifts.DismissedNotice": Rule(A.DELETE, "Preferência da pessoa.", owner="user"),
     "gifts.GiftSettings": Rule(A.DELETE, "Preferência da pessoa.", owner="user"),
     "web.DismissedTip": Rule(
@@ -273,76 +284,52 @@ def delete_private_records(user_id: int) -> Counter:
     return Counter({label: n for label, n in deleted.items() if n and label in RULES})
 
 
+def count_records(querysets: Iterable) -> dict[str, set]:
+    """O que sairia junto com estes registros, por modelo, sem apagar nada."""
+    found = defaultdict(set)
+    for queryset in querysets:
+        collector = Collector(using=queryset.db, origin=queryset)
+        collector.collect(queryset)
+        for model, records in collector.data.items():
+            found[model._meta.label].update(record.pk for record in records)
+        for fast in collector.fast_deletes:
+            found[fast.model._meta.label].update(fast.values_list("pk", flat=True))
+    # As tabelas de ligação não interessam a quem lê.
+    return {label: keys for label, keys in found.items() if keys and label in RULES}
+
+
+def count_private_records(user_id: int) -> dict[str, int]:
+    """O que `delete_private_records` apagaria."""
+    found = count_records(
+        apps.get_model(label).objects.filter(**{rule.owner: user_id})
+        for label, rule in RULES.items()
+        if rule.owner
+    )
+    return {label: len(keys) for label, keys in found.items()}
+
+
+def visible_records(label: str, user, family_ids):
+    """O que a pessoa já pode ver nas telas: da família e só dela, sem as surpresas."""
+    rule = RULES[label]
+    model = apps.get_model(label)
+    if label == "ledger.CreditCardStatement":
+        accounts = visible_records("accounts.Account", user, family_ids)
+        return model.objects.filter(account_id__in=accounts.values("id"))
+    seen = Q(**{f"{rule.family}__in": family_ids})
+    root, _, _ = rule.family.rpartition("family_id")
+    if _has_owner(model, root):
+        seen |= Q(**{f"{root}owner": user})
+    rows = model.objects.filter(seen)
+    for path in rule.hidden:
+        rows = rows.exclude(**{path: user})
+    return rows
+
+
+def _has_owner(model, root: str) -> bool:
+    for name in filter(None, root.split("__")):
+        model = model._meta.get_field(name).related_model
+    return RULES[model._meta.label].owner == "owner"
+
+
 def name_of(label: str) -> str:
     return str(apps.get_model(label)._meta.verbose_name)
-
-
-# Textos da família que podem falar da pessoa
-
-_PARTICLES = frozenset({"das", "dos", "del", "von", "van"})
-
-
-@dataclass(frozen=True)
-class FamilyText:
-    label: str
-    field: str
-    object_id: object
-    text: str
-    is_author: bool
-    has_name: bool
-
-
-def _simplify(text: str) -> str:
-    plain = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in plain if not unicodedata.combining(c)).casefold()
-
-
-def _split_words(text: str) -> set[str]:
-    # Sem o sublinhado, para achar o nome em "extrato_ana.csv".
-    return set(re.findall(r"[^\W_]{3,}", _simplify(text)))
-
-
-def _read_text(value) -> str:
-    """O histórico guarda uma lista de mudanças; só a descrição é texto livre."""
-    if isinstance(value, str):
-        return value
-    return " → ".join(
-        str(change.get(side, ""))
-        for change in value or ()
-        if isinstance(change, dict) and change.get("field") == "description"
-        for side in ("old", "new")
-    )
-
-
-def list_family_texts(user) -> Iterator[FamilyText]:
-    """Textos que ficam com a família e foram escritos pela pessoa ou têm o nome dela.
-
-    Precisa ser chamada antes da remoção, enquanto o nome ainda é conhecido. O autor só
-    é conhecido em parte dos modelos; nos outros, entram os textos com o nome.
-    """
-    members = list(FamilyMember.objects.filter(user=user))
-    families = [member.family_id for member in members]
-    member_ids = {member.id for member in members}
-    names = (user.first_name, user.last_name, *(m.display_name for m in members))
-    words = _split_words(" ".join(names)) - _PARTICLES
-    emails = {_simplify(e) for e in (user.email, user.username) if "@" in e}
-    for label, rule in RULES.items():
-        if not rule.texts:
-            continue
-        fields = ("pk", rule.author or "pk", *rule.texts)
-        rows = apps.get_model(label).objects.filter(**{f"{rule.family}__in": families})
-        for path in rule.hidden:
-            rows = rows.exclude(**{path: user})
-        authors = member_ids if rule.author.endswith("member_id") else {user.pk}
-        for pk, author, *values in rows.values_list(*fields).iterator():
-            is_author = bool(rule.author) and author in authors
-            for field, value in zip(rule.texts, values, strict=True):
-                text = _read_text(value)
-                if not text:
-                    continue
-                simple = _simplify(text)
-                has_name = bool(words & _split_words(text)) or any(
-                    e in simple for e in emails
-                )
-                if is_author or has_name:
-                    yield FamilyText(label, field, pk, text, is_author, has_name)

@@ -99,6 +99,12 @@ ALLOWED_PAGES = frozenset(
         "app_import",
         "app_import_detail",
         "app_undo_import",
+        # Baixar funciona; a exclusão é só mostrada.
+        "app_my_data",
+        "app_download_my_data",
+        "app_delete_me",
+        "app_delete_me_names",
+        "app_delete_me_confirm",
     )
 )
 

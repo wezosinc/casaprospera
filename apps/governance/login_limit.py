@@ -99,6 +99,14 @@ class PasswordAttempt:
         )
 
 
+def confirm_password(request, password: str) -> None:
+    """Pede de novo a senha de quem já entrou, com o mesmo limite do login."""
+    attempt = PasswordAttempt(request, request.user.get_username())
+    if not request.user.check_password(password):
+        raise ValidationError("Senha incorreta.", code="wrong_password")
+    attempt.succeeded()
+
+
 def clear_pause(request, username: str) -> None:
     """Libera o login do usuário a partir deste endereço, depois de trocar a senha."""
     LoginAttempt.objects.filter(key__in=_login_keys(request, username)).delete()

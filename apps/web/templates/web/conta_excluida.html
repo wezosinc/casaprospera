@@ -1,0 +1,16 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Conta excluída — CasaPróspera edição {{ app_edition }}{% endblock %}
+
+{% block content %}
+<section class="c-home-card">
+  <header class="c-home-card__header">
+    <h1>Sua conta foi excluída</h1>
+    <p class="c-home-card__tagline">O que era só seu foi apagado, e você saiu do sistema.</p>
+  </header>
+  <p class="text-muted">Registros técnicos e cópias do banco feitos antes de hoje, se existirem, ainda podem ter seus dados até serem apagados.</p>
+  <nav class="l-home-nav">
+    <a href="{% url 'web:root' %}" class="c-button is-block is-secondary">Ir para o início</a>
+  </nav>
+</section>
+{% endblock %}

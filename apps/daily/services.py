@@ -907,6 +907,11 @@ def release_moves(user_id: int) -> None:
     ).update(note=REMOVED_GOAL)
 
 
+def mark_half_moves(move_ids) -> None:
+    """Uma família foi apagada: diz o que houve nos lados que ficaram."""
+    DailyEntry.objects.filter(move_id__in=list(move_ids), note="").update(note=REMOVED_GOAL)
+
+
 def is_half_move(entry: DailyEntry) -> bool:
     """O outro lado foi apagado junto com a conta de alguém."""
     return (

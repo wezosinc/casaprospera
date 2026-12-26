@@ -1,0 +1,40 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Meus dados — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p>Meus dados</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main c-my-data">
+  {% include "web/_messages.html" %}
+  <section class="c-panel">
+    <h2>Baixar meus dados</h2>
+    <p>Um arquivo .zip com o que é só seu e o que você já vê nas suas famílias: planilhas que abrem no Excel e uma cópia para outros programas.</p>
+    <p class="text-muted">Sua senha não vai no arquivo, nem o que é só de outra pessoa. Ele é montado na hora, e nenhuma cópia fica no sistema.</p>
+    <form method="post" action="{% url 'web:app_download_my_data' %}" class="c-form">
+      {% csrf_token %}
+      {% if ask_password %}
+        <div class="c-form-group">
+          <label for="id_password">Sua senha</label>
+          <input type="password" name="password" id="id_password" class="c-input" autocomplete="current-password" required{% if error %} aria-invalid="true" aria-describedby="id_password_error" autofocus{% endif %} />
+          {% if error %}<p id="id_password_error" class="c-field-error" role="alert">{{ error }}</p>{% endif %}
+        </div>
+      {% endif %}
+      <button type="submit" class="c-button is-gradient">Baixar meus dados</button>
+    </form>
+  </section>
+
+  <section class="c-panel">
+    <h2>Excluir minha conta</h2>
+    <p>Apaga o que é só seu e tira o seu nome do que fica com a família. Antes de confirmar, você vê tudo o que será apagado.</p>
+    <a href="{% url 'web:app_delete_me' %}" class="c-button is-secondary">Ver como excluir</a>
+  </section>
+</main>
+{% endblock %}

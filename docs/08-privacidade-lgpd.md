@@ -38,11 +38,21 @@ As chaves antigas servem só para comparar com códigos já gravados; os novos u
 
 ---
 
+## Baixar os dados (acesso e portabilidade)
+
+Em **Meus dados**, a pessoa informa a senha e baixa um `.zip` com planilhas (CSV) e um JSON. Ele é montado na hora, e nenhuma cópia fica no servidor.
+
+- **Entra:** o que é só da pessoa e o que ela já vê nas suas famílias.
+- **Não entra:** senha, códigos de acesso, códigos de convites, o que é só de outra pessoa e surpresas escondidas dela.
+- **Proteções:** o limite de tentativas de senha é o mesmo do login, e textos que uma planilha executaria como fórmula recebem um apóstrofo.
+
+O que entra está em `apps/web/personal_export.py`. Um teste falha quando surge um modelo ou campo que ninguém decidiu.
+
 ## 2. Remoção da conta (sem volta — pedido da pessoa / fim de retenção)
 
 **Objetivo:** apagar o que é só da pessoa e deixar com a família o que é da família, sem o nome e **sem mudar os totais**.
 
-> **Como pedir hoje:** só pela API (`POST /api/governance/me/anonymize`), com a própria conta. Ainda não há tela nem confirmação com senha.
+> **Como pedir:** no menu com o nome da pessoa, em **Meus dados → Excluir minha conta**. A página mostra o que sai, o que fica e quem passa a administrar. Depois pede a senha e a palavra EXCLUIR. A API (`POST /api/governance/me/anonymize`) pede o mesmo.
 
 ### Regras por modelo
 Ficam em um só lugar, `apps/governance/personal_data.py`, com o motivo de cada uma. Um teste falha quando surge um modelo, um vínculo com uma pessoa ou um campo de texto sem regra.
@@ -60,12 +70,17 @@ Tudo acontece em uma transação: se algo falhar, nada muda. Repetir não causa 
 ### Famílias
 - **Era a única pessoa a administrar:** o membro ativo mais antigo passa a administrar. Visualizadores nunca ganham poderes sozinhos: se só restarem eles, a família fica sem administrador, e a equipe precisa resolver no Admin.
 - **Participa de várias famílias:** a regra vale para cada uma.
-- **Não restou ninguém:** os dados da família ficam guardados, sem acesso. A remoção avisa (`EMPTY`), e nada é apagado sozinho.
+- **É a última pessoa:** a família inteira é apagada, com contas, lançamentos, histórico, importações e convites. A página mostra as quantidades e pede uma confirmação à parte. Nada de outra família é tocado.
+- **Só restam contas desativadas:** como elas podem voltar, os dados ficam guardados, sem ninguém que possa entrar.
+- **Algo mudou depois de a página ser aberta** (alguém entrou, saiu ou mudou de papel): nada é apagado, e a pessoa confere de novo.
 
 ### O que não é apagado
-- **Textos livres da família** (descrições, nomes, anotações, descrições antigas no histórico e nomes de arquivos importados) não são mudados. Antes de remover, `list_family_texts` lista os que a pessoa escreveu ou que têm o nome dela. A resposta da API traz só as quantidades. Presentes escondidos da pessoa ficam fora, para não estragar a surpresa. Nem todo modelo registra quem escreveu; nesses, só são achados os textos com o nome.
+- **Textos livres da família** (descrições, nomes, anotações, descrições antigas no histórico e nomes de arquivos importados). A página lista os que têm o nome da pessoa, separados por quem escreveu, e ela escolhe: deixar, trocar em todos ou só nos marcados. A troca muda só o nome, por "Membro removido". Nomes com menos de 3 letras não são achados. Presentes escondidos da pessoa ficam fora, para não estragar a surpresa. Pela API, os textos sempre ficam.
 - **Quem convive com a pessoa** pode saber quem era o "Membro removido".
 - **Registros técnicos e cópias do banco** feitos antes da remoção.
+
+### Aviso por e-mail
+Depois da exclusão, o e-mail da pessoa recebe um aviso sem detalhes. Uma falha no envio não desfaz nada. Sem servidor de e-mail configurado, nada é enviado.
 
 ### Registro da remoção
 `AnonymizationLog` guarda o código da conta, a data, o motivo e quantos registros saíram por modelo. Nenhum nome ou texto. Registros antigos podem ter o número da conta em `target_user_id`.
@@ -74,7 +89,7 @@ Tudo acontece em uma transação: se algo falhar, nada muda. Repetir não causa 
 As pessoas removidas depois daquela cópia **voltam**, e o registro da remoção delas some. Por isso:
 1. Antes de restaurar, guarde fora do banco os códigos (`target_token`) dos registros de remoção mais novos que a cópia.
 2. Restaure sem abrir o sistema às pessoas.
-3. Ache cada conta pelo código, na busca de usuários do Admin (a chave daquela versão precisa estar configurada), e repita a remoção com `anonymize_user`.
+3. Ache cada conta pelo código, na busca de usuários do Admin (a chave daquela versão precisa estar configurada), e repita a remoção com `anonymize_user`. Para apagar de novo a família em que não resta ninguém, use `delete_empty_families=True`.
 4. Só então abra o sistema.
 
 Um comando para o passo 3 está previsto junto com as cópias do banco em produção.

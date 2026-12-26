@@ -10,7 +10,7 @@ from apps.gifts.links import get_notices, get_planned_by_month
 from apps.gifts.models import DismissedNotice, Gift, GiftDate, GiftSettings
 from apps.gifts.services import get_day_in, get_next_day, get_saving_plan, load_dates
 from apps.governance.models import FamilyMember
-from apps.governance.services import anonymize_user
+from apps.governance.removal import anonymize_user
 from apps.ledger.models import Transaction
 
 from .tests_pillars import PLANNING, TODAY, PillarTestCase

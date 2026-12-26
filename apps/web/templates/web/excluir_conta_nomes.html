@@ -1,0 +1,59 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Textos com o seu nome — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p>Meus dados</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main c-my-data">
+  <form method="post" action="{% url 'web:app_delete_me_confirm' %}" class="c-my-data__form">
+    {% csrf_token %}
+    <input type="hidden" name="seen" value="{{ seen }}" />
+    <section class="c-panel">
+      <h2>Textos com o seu nome</h2>
+      <p>{% if total == 1 %}1 texto da família tem{% else %}{{ total }} textos da família têm{% endif %} o seu nome e não {{ total|pluralize:"será apagado,serão apagados" }}. Você pode trocar só o nome por "Membro removido". Nada muda antes da confirmação no fim.</p>
+      <fieldset class="c-checks">
+        <legend>O que fazer?</legend>
+        <label><input type="radio" name="names" value="keep" checked /> Deixar todos como estão</label>
+        <label><input type="radio" name="names" value="all" /> Trocar em todos os que aparecem abaixo</label>
+        {% if can_choose %}<label><input type="radio" name="names" value="some" /> Trocar só nos que eu marcar</label>{% endif %}
+      </fieldset>
+      <p class="text-muted">Procuramos palavras do seu nome com 3 letras ou mais. Um texto pode falar de outra pessoa ou coisa: confira.{% if written %} Você também escreveu {{ written }} texto{{ written|pluralize }} sem o seu nome, que fica{{ written|pluralize:",m" }} como {{ written|pluralize:"está,estão" }}.{% endif %}</p>
+    </section>
+
+    {% for section in sections %}
+      <section class="c-panel">
+        <h3>{{ section.title }}</h3>
+        {% if section.note %}<p class="text-warn">{{ section.note }}</p>{% endif %}
+        <ul class="c-name-list">
+          {% for row in section.rows %}
+            <li>
+              <label>
+                {% if can_choose %}<input type="checkbox" name="keys" value="{{ row.key }}" />{% endif %}
+                <span>
+                  <span class="text-muted">{{ row.kind }}{% if row.author %} · {{ row.author }}{% endif %}{% if row.count > 1 %} · {{ row.count }} iguais{% endif %}</span>
+                  <span>{{ row.text }}</span>
+                  <span><span class="text-muted">Fica:</span> {{ row.preview }}</span>
+                  {% if row.is_rule %}<span class="text-warn">Com a troca, esta regra deixa de reconhecer os próximos extratos com o seu nome.</span>{% endif %}
+                </span>
+              </label>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+
+    <div class="c-my-data__actions">
+      <a href="{% url 'web:app_delete_me' %}" class="c-button is-secondary">Voltar</a>
+      <button type="submit" class="c-button is-gradient">Continuar</button>
+    </div>
+  </form>
+</main>
+{% endblock %}

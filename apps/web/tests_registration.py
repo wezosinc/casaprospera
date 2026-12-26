@@ -16,7 +16,7 @@ from apps.governance.models import (
     FamilyMember,
     PendingRegistration,
 )
-from apps.governance.services import anonymize_user
+from apps.governance.removal import anonymize_user
 
 EMAIL = "rafael@example.com"
 PASSWORD = "Girassol-azul-42"

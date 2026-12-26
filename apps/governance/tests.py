@@ -13,10 +13,7 @@ from apps.governance.models import (
     FamilyInvitation,
     FamilyMember,
 )
-from apps.governance.services import (
-    ANONYMIZED_EMAIL,
-    anonymize_user,
-)
+from apps.governance.removal import ANONYMIZED_EMAIL, anonymize_user
 from apps.ledger.models import Transaction
 from apps.ledger.services import SplitInput, record_income_or_expense
 

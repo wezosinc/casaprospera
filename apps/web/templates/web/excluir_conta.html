@@ -1,0 +1,68 @@
+{% extends "web/base_dark.html" %}
+
+{% block title %}Excluir minha conta — CasaPróspera edição {{ app_edition }}{% endblock %}
+{% block body_class %}l-dashboard{% endblock %}
+
+{% block content %}
+<header class="c-topbar">
+  <div class="c-topbar__brand">
+    <h1>CasaPróspera <span class="c-edition">edição {{ app_edition }}</span></h1>
+    <p>Meus dados</p>
+  </div>
+  {% include "web/_app_nav.html" %}
+</header>
+
+<main class="l-dashboard-main c-my-data">
+  {% include "web/_messages.html" %}
+  <section class="c-panel">
+    <h2>Excluir minha conta</h2>
+    <p>Nada é apagado nesta página. Leia e, se quiser continuar, confirme no fim.</p>
+    <p><a href="{% url 'web:app_my_data' %}">Baixe seus dados antes</a>: depois não será possível.</p>
+    {% if is_last_superuser %}
+      <p class="c-alert">Você é a única pessoa com acesso total ao Admin. Se sair, ninguém mais poderá entrar nele.</p>
+    {% endif %}
+  </section>
+
+  <section class="c-panel">
+    <h3>O que será apagado</h3>
+    {% if private %}
+      <p>Tudo o que é só seu:</p>
+      <ul class="c-plain-list">{% for text in private %}<li>{{ text }}</li>{% endfor %}</ul>
+    {% endif %}
+    <p>Seu nome, e-mail e senha, seu ano de nascimento, o valor da sua hora e suas preferências.{% if invitations %} {% if invitations == 1 %}Também 1 convite que ninguém aceitou ainda.{% else %}Também {{ invitations }} convites que ninguém aceitou ainda.{% endif %}{% endif %}</p>
+  </section>
+
+  {% for item in families %}
+    <section class="c-panel{% if item.is_last %} is-danger{% endif %}">
+      <h3>{{ item.name|capfirst }}</h3>
+      {% if item.is_last %}
+        <p><strong>Você é a última pessoa. A família inteira será apagada</strong>, e ninguém poderá recuperar.</p>
+        {% if item.counts %}<ul class="c-plain-list">{% for text in item.counts %}<li>{{ text }}</li>{% endfor %}</ul>{% endif %}
+        {% if not is_demo %}<p>Quer que alguém fique com os dados? <a href="{% url 'web:app_family' %}">Convide a pessoa</a> e espere ela aceitar antes de sair.</p>{% endif %}
+      {% else %}
+        <p>Fica com a família, sem mudar nenhum valor. No lugar do seu nome aparece "Membro removido".</p>
+        {% if item.counts %}<ul class="c-plain-list">{% for text in item.counts %}<li>{{ text }}</li>{% endfor %}</ul>{% endif %}
+        {% if item.outcome == "NEW_ADMIN" %}
+          <p><strong>{{ item.heir }} passa a administrar a família.</strong> É a pessoa que está nela há mais tempo.</p>
+        {% elif item.outcome == "WITHOUT_ADMIN" %}
+          <p class="c-alert">Só restam pessoas que visualizam. Ninguém poderá lançar, alterar nem convidar.</p>
+        {% elif item.outcome == "EMPTY" %}
+          <p class="c-alert">Só restam contas desativadas. Os dados ficam guardados, mas ninguém poderá entrar.</p>
+        {% endif %}
+      {% endif %}
+    </section>
+  {% endfor %}
+
+  <div class="c-my-data__actions">
+    <a href="{% url 'web:app_my_data' %}" class="c-button is-secondary">Cancelar</a>
+    {% if has_names %}
+      <a href="{% url 'web:app_delete_me_names' %}" class="c-button is-gradient">Continuar</a>
+    {% else %}
+      <form method="post" action="{% url 'web:app_delete_me_confirm' %}">
+        {% csrf_token %}
+        <button type="submit" class="c-button is-gradient">Continuar</button>
+      </form>
+    {% endif %}
+  </div>
+</main>
+{% endblock %}

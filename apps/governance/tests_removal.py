@@ -11,16 +11,24 @@ from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.models import Session
+from django.core.exceptions import PermissionDenied
 from django.db import models
+from django.http import Http404
 from django.test import Client, SimpleTestCase, TestCase
 from django.utils import timezone
 
-from apps.accounts.models import Account
+from apps.accounts.models import Account, CreditCardConfig
 from apps.catalog.models import Category, CategoryGroup
 from apps.daily.models import DailyEntry, DailyItem
 from apps.daily.services import move_money
 from apps.dreams.models import Dream, DreamStep, LifeProfile, MomentNote
 from apps.gifts.models import DismissedNotice, Gift, GiftDate, GiftSettings, SkippedYear
+from apps.governance.family_texts import (
+    PersonName,
+    group_named_texts,
+    list_family_texts,
+    sum_keys,
+)
 from apps.governance.models import (
     AnonymizationLog,
     Family,
@@ -28,15 +36,43 @@ from apps.governance.models import (
     FamilyMember,
     PendingRegistration,
 )
-from apps.governance.personal_data import RULES, Action, list_family_texts
+from apps.governance.personal_data import RULES, Action
 from apps.governance.pseudonyms import token_matches
-from apps.governance.services import FamilyOutcome, anonymize_user
-from apps.integrations.models import BankStatementImport
-from apps.ledger.models import Transaction, TransactionChange
+from apps.governance.removal import (
+    FamilyOutcome,
+    NameChoice,
+    RemovalChangedError,
+    anonymize_user,
+    plan_departures,
+)
+from apps.governance.services import accept_invitation
+from apps.integrations.models import BankStatementImport, ImportRule
+from apps.ledger.models import (
+    BalanceCheck,
+    CreditCardStatement,
+    InstallmentPlan,
+    Transaction,
+    TransactionChange,
+)
 from apps.ledger.services import SplitInput, record_income_or_expense
-from apps.planning.models import Wish, WishEntry, WishPath
+from apps.planning.models import (
+    AnnualBill,
+    AnnualBillPayment,
+    Budget,
+    Wish,
+    WishEntry,
+    WishPath,
+)
 from apps.planning.summary import get_totals_by_month
-from apps.wealth.models import FinancialGoal
+from apps.wealth.models import (
+    Asset,
+    AssetMovement,
+    AssetValue,
+    DebtPayment,
+    FinancialGoal,
+    InsurancePolicy,
+    Liability,
+)
 from apps.wealth.services import get_net_worth_summary
 from apps.web.models import DismissedTip, HourValue
 
@@ -381,7 +417,7 @@ class RemovalTests(RemovalTestCase):
     def test_failure_in_the_middle_changes_nothing(self):
         self.fill()
         before = self.snapshot()
-        path = "apps.governance.services.AnonymizationLog.objects.create"
+        path = "apps.governance.removal.AnonymizationLog.objects.create"
         with patch(path, side_effect=RuntimeError), self.assertRaises(RuntimeError):
             anonymize_user(user_id=self.ana.pk)
         self.assertEqual(self.snapshot(), before)
@@ -452,9 +488,13 @@ class FamilyTests(RemovalTestCase):
     def test_an_inactive_or_removed_person_does_not_count(self):
         anonymize_user(user_id=self.bia.pk)
         self.join(self.home, self.person("Caio", is_active=False), Role.ADMIN)
-        self.assertEqual(self.outcome(), FamilyOutcome.EMPTY)
+        [plan] = plan_departures(self.ana.pk)
+        self.assertEqual(plan.outcome, FamilyOutcome.EMPTY)
+        # A conta desativada pode voltar: nem confirmada a família é apagada.
+        anonymize_user(user_id=self.ana.pk, confirmed={self.home.id: plan.confirmation})
+        self.assertTrue(Family.objects.filter(id=self.home.id).exists())
 
-    def test_a_family_with_nobody_left_is_kept(self):
+    def test_without_confirmation_a_family_with_nobody_left_is_kept(self):
         alone = Family.objects.create(name="Só da Ana")
         self.join(alone, self.ana, Role.ADMIN)
         transaction = self.spend(self.member, "Luz")
@@ -551,11 +591,24 @@ class FamilyTextTests(RemovalTestCase):
 
 
 class ApiTests(RemovalTestCase):
+    URL = "/api/governance/me/anonymize"
+
+    def send(self, **data):
+        data = {"password": "x", "confirmation": "EXCLUIR", **data}
+        return self.client.post(self.URL, data, content_type="application/json")
+
     def test_answer_says_what_was_deleted_without_texts(self):
         self.own(self.ana)
         self.spend(self.member, "Luz da Ana")
         self.client.force_login(self.ana)
-        response = self.client.post("/api/governance/me/anonymize")
+        asked = self.send()
+        self.assertEqual(asked.status_code, 409)
+        [family] = asked.json()["families"]
+        self.assertEqual((family["outcome"], family["new_admin"]), ("NEW_ADMIN", "Bia"))
+        self.ana.refresh_from_db()
+        self.assertTrue(self.ana.is_active)
+
+        response = self.send(families={family["id"]: family["confirmation"]})
         self.assertEqual(response.status_code, 200, response.content)
         data = response.json()
         self.assertIn({"kind": "Sonho", "count": 1}, data["deleted"])
@@ -567,12 +620,305 @@ class ApiTests(RemovalTestCase):
         self.assertNotIn("Ana", response.content.decode())
         self.assertEqual(self.client.get("/app/").status_code, 302)
 
+    def test_needs_the_password_and_the_word(self):
+        self.client.force_login(self.ana)
+        for wrong in ({"password": "y"}, {"confirmation": "sim"}):
+            self.assertEqual(self.send(**wrong).status_code, 400)
+        self.assertEqual(self.client.post(self.URL).status_code, 400)
+        self.ana.refresh_from_db()
+        self.assertTrue(self.ana.is_active)
+
     def test_needs_a_signed_in_post(self):
-        self.assertEqual(
-            self.client.get("/api/governance/me/anonymize").status_code, 405
+        self.assertEqual(self.client.get(self.URL).status_code, 405)
+        self.assertEqual(self.send().status_code, 401)
+
+
+class DeletedFamilyTests(RemovalTestCase):
+    """A última pessoa sai: a família inteira é apagada, e nada de outra família."""
+
+    def setUp(self):
+        super().setUp()
+        FamilyMember.objects.filter(pk=self.other.pk).delete()
+        self.fill_family()
+
+    def fill_family(self):
+        """Ao menos um registro de cada tipo que uma família pode ter."""
+        fam, acc, cat = self.home.id, self.account.id, self.category.id
+        self.shared = self.own(self.ana, self.home)
+        CreditCardConfig.objects.create(
+            account=self.account, closing_day=1, due_day=8, limit_amount=1
         )
+        CreditCardStatement.objects.create(
+            account_id=acc,
+            reference_month=DAY.replace(day=1),
+            closing_date=DAY,
+            due_date=DAY,
+        )
+        InstallmentPlan.objects.create(
+            family_id=fam, description="TV", total_installments=2, total_amount=10
+        )
+        self.tx = self.spend(self.member, "Conta de luz")
+        TransactionChange.objects.create(
+            transaction=self.tx, member_id=self.member.id, items=[]
+        )
+        BalanceCheck.objects.create(
+            family_id=fam,
+            account_id=acc,
+            date=DAY,
+            bank_balance=1,
+            created_by_member_id=self.member.id,
+        )
+        month = DAY.replace(day=1)
+        Budget.objects.create(
+            family_id=fam, reference_month=month, category_id=cat, planned_amount=1
+        )
+        bill = AnnualBill.objects.create(
+            family_id=fam, name="IPTU", amount=1, category_id=cat, next_due=month
+        )
+        AnnualBillPayment.objects.create(
+            bill=bill, due_month=month, transaction_id=self.tx.id
+        )
+        ImportRule.objects.create(family_id=fam, pattern="LUZ", category_id=cat)
+        BankStatementImport.objects.create(
+            family_id=fam, filename="a.csv", rows_count=1, account_id=acc
+        )
+        self.asset = Asset.objects.create(
+            family_id=fam, name="Casa", type="REAL_ESTATE", current_value=1
+        )
+        AssetMovement.objects.create(
+            asset=self.asset, date=DAY, kind="APPLIED", amount=1
+        )
+        AssetValue.objects.create(asset=self.asset, date=DAY, value=1, source="TYPED")
+        debt = Liability.objects.create(
+            family_id=fam,
+            name="Carro",
+            type=Liability._meta.get_field("type").choices[0][0],
+            original_amount=1,
+            outstanding_balance=1,
+        )
+        DebtPayment.objects.create(debt=debt, date=DAY, amount=1, balance_after=0)
+        InsurancePolicy.objects.create(
+            family_id=fam,
+            name="Vida",
+            type="LIFE",
+            coverage_amount=1,
+            monthly_premium=1,
+            expiration_date=DAY,
+        )
+        FamilyInvitation.objects.create(
+            family=self.home, email="x@example.com", invited_by=self.ana
+        )
+
+    def remove(self, **extra):
+        [plan] = plan_departures(self.ana.pk)
+        self.assertEqual(plan.outcome, FamilyOutcome.DELETED)
+        confirmed = {self.home.id: plan.confirmation}
+        return anonymize_user(user_id=self.ana.pk, confirmed=confirmed, **extra)
+
+    def other_family(self):
+        """Outra família com os mesmos tipos de registro."""
+        kept = (self.home, self.member, self.account, self.category)
+        self.home = Family.objects.create(name="Vizinhos")
+        self.member = self.join(self.home, self.bia, Role.ADMIN)
+        self.account = Account.objects.create(
+            family_id=self.home.id,
+            name="Conta",
+            type=self.account.type,
+            initial_balance=1,
+        )
+        group = CategoryGroup.objects.create(
+            family_id=self.home.id, name="Casa", dimension="EXPENSE"
+        )
+        self.category = Category.objects.create(group=group, name="Luz")
+        ana, self.ana = self.ana, self.bia
+        self.fill_family()
+        self.ana = ana
+        self.home, self.member, self.account, self.category = kept
+
+    def test_the_example_has_every_kind_of_record(self):
+        empty = {
+            label
+            for label, rule in RULES.items()
+            if rule.family and not apps.get_model(label).objects.exists()
+        }
+        self.assertEqual(empty, set())
+
+    def test_everything_goes_and_the_other_family_stays(self):
+        mine = self.snapshot()
+        self.other_family()
+        everything = self.snapshot()
+        theirs = everything.keys() - mine.keys()
+        removal = self.remove()
+        after = self.snapshot()
+
+        self.assertEqual(removal.families, {self.home.id: FamilyOutcome.DELETED})
+        for key in theirs:
+            self.assertEqual(after[key], everything[key])
+        left = {label for label, pk in after.keys() & mine.keys()}
         self.assertEqual(
-            self.client.post("/api/governance/me/anonymize").status_code, 401
+            left, {"auth.User", "contenttypes.ContentType", "auth.Permission"} & left
+        )
+        gone = {
+            str(pk) for _, pk in mine.keys() - after.keys() if not isinstance(pk, int)
+        }
+        # Nenhum registro que ficou aponta para um que saiu.
+        for key, row in after.items():
+            for name, value in row.items():
+                self.assertNotIn(str(value), gone, (key, name))
+
+        counted = Counter(label for label, _ in mine.keys() - after.keys())
+        self.assertEqual(removal.deleted, counted)
+
+    def test_private_items_of_who_already_left_lose_only_the_link(self):
+        """Bia saiu da família antes; o que é só dela não some."""
+        dream, wish, item, _ = self.own(self.bia)
+        dream.goal_id = FinancialGoal.objects.filter(name="Reserva").first().id
+        dream.save()
+        wish.category_id = self.category.id
+        wish.save()
+        note = MomentNote.objects.create(
+            owner=self.bia, kind="STRENGTH", text="Calma", shared_family_id=self.home.id
+        )
+        move_money(
+            uuid4(),
+            source=item,
+            target=self.shared[2],
+            amount=D(100),
+            day=DAY,
+            today=DAY,
+        )
+        # A meta deste sonho é da família: sai com ela.
+        self.remove()
+        for record in (dream, wish, note):
+            record.refresh_from_db()
+        self.assertEqual(
+            (dream.goal_id, wish.category_id, note.shared_family_id), (None,) * 3
+        )
+        left = DailyEntry.objects.get(move_id__isnull=False)
+        self.assertEqual(left.note, "um objetivo de conta removida")
+
+    def test_admin_history_of_the_family_loses_the_texts(self):
+        LogEntry.objects.create(
+            user=self.bia,
+            content_type=ContentType.objects.get_for_model(Transaction),
+            object_id=self.tx.pk,
+            object_repr="Conta de luz",
+            action_flag=CHANGE,
+            change_message="[]",
+        )
+        self.remove()
+        self.assertEqual(LogEntry.objects.get().object_repr, "***")
+
+    def test_failure_brings_everything_back(self):
+        before = self.snapshot()
+        path = "apps.governance.removal.AnonymizationLog.objects.create"
+        with patch(path, side_effect=RuntimeError), self.assertRaises(RuntimeError):
+            self.remove()
+        self.assertEqual(self.snapshot(), before)
+
+    def test_someone_who_entered_saves_the_family(self):
+        """O convite foi aceito depois de a página ser aberta."""
+        [plan] = plan_departures(self.ana.pk)
+        invitation = FamilyInvitation.objects.create(
+            family=self.home, email=self.bia.email, invited_by=self.ana
+        )
+        accept_invitation(user=self.bia, token=invitation.token)
+        with self.assertRaises(RemovalChangedError) as caught:
+            anonymize_user(
+                user_id=self.ana.pk, confirmed={self.home.id: plan.confirmation}
+            )
+        self.assertEqual(
+            caught.exception.departures[0].outcome, FamilyOutcome.NEW_ADMIN
         )
         self.ana.refresh_from_db()
         self.assertTrue(self.ana.is_active)
+        self.assertTrue(Family.objects.filter(id=self.home.id).exists())
+
+    def test_an_invitation_dies_with_the_family(self):
+        invitation = FamilyInvitation.objects.create(
+            family=self.home, email=self.bia.email, invited_by=self.ana
+        )
+        self.remove()
+        with self.assertRaises(Http404):
+            accept_invitation(user=self.bia, token=invitation.token)
+        self.assertFalse(FamilyMember.objects.filter(user=self.bia).exists())
+
+    def test_a_removed_account_cannot_accept_an_invitation(self):
+        other = Family.objects.create(name="Vizinhos")
+        invitation = FamilyInvitation.objects.create(
+            family=other, email=self.ana.email, invited_by=self.bia
+        )
+        self.remove()
+        with self.assertRaises(PermissionDenied):
+            accept_invitation(user=self.ana, token=invitation.token)
+
+
+class NameTests(RemovalTestCase):
+    def replaced(self, text, limit=None):
+        person = self.person("Joana", last_name="Conceição dos Santos")
+        return PersonName(person, []).replace(text, limit)
+
+    def test_only_the_name_changes(self):
+        for text, expected in (
+            ("Presente da JOANA!", "Presente da Membro removido!"),
+            ("Joana Conceicao dos Santos e Bia", "Membro removido e Bia"),
+            ("pix joana@example.com ok", "pix Membro removido ok"),
+            ("extrato_joana.csv", "extrato_Membro removido.csv"),
+            ("https://loja.example/joana", "https://loja.example/***"),
+            ("Joaninha dos meninos", "Joaninha dos meninos"),
+        ):
+            User.objects.filter(username="joana@example.com").delete()
+            with self.subTest(text):
+                self.assertEqual(self.replaced(text), expected)
+
+    def test_respects_the_size_of_the_field(self):
+        self.assertEqual(self.replaced("Joana", 10), "***")
+
+    def all_names(self):
+        groups = group_named_texts(list(list_family_texts(self.ana)))
+        return groups, NameChoice(sum_keys(groups))
+
+    def test_replaces_all_or_only_the_chosen(self):
+        for text in ("Mesada Ana", "Escola da Ana"):
+            self.spend(self.other, text)
+        groups, choice = self.all_names()
+        one = next(g for g in groups if g.sample.text == "Mesada Ana")
+        chosen = NameChoice(choice.seen, frozenset([one.key]))
+        removal = anonymize_user(user_id=self.ana.pk, names=chosen)
+        self.assertEqual(removal.replaced_texts, 1)
+        self.assertEqual(removal.kept_texts, [("ledger.Transaction", 0, 1)])
+        self.assertEqual(
+            set(Transaction.objects.values_list("description", "version")),
+            {("Mesada Membro removido", 2), ("Escola da Ana", 1)},
+        )
+
+    def test_history_and_repeated_names(self):
+        tx = self.spend(self.member, "Conta de luz")
+        items = [
+            {"field": "description", "old": "Luz da Ana", "new": "Conta de luz"},
+            {"field": "amount", "old": "1.00", "new": "2.00"},
+        ]
+        TransactionChange.objects.create(
+            transaction=tx, member_id=self.other.id, items=items
+        )
+        group = self.category.group
+        for name in ("Mesada Ana", "Mesada Membro removido"):
+            Category.objects.create(group=group, name=name)
+        _, choice = self.all_names()
+        anonymize_user(user_id=self.ana.pk, names=choice)
+        items[0]["old"] = "Luz da Membro removido"
+        self.assertEqual(TransactionChange.objects.get().items, items)
+        self.assertEqual(
+            set(Category.objects.values_list("name", flat=True)),
+            {"Luz", "Mesada Membro removido", "Mesada Membro removido 2"},
+        )
+
+    def test_a_text_that_appeared_later_is_not_changed_blindly(self):
+        self.spend(self.other, "Mesada Ana")
+        _, choice = self.all_names()
+        self.spend(self.other, "Escola da Ana")
+        with self.assertRaises(RemovalChangedError):
+            anonymize_user(user_id=self.ana.pk, names=choice)
+        self.assertEqual(
+            Transaction.objects.filter(description__contains="Ana").count(), 2
+        )

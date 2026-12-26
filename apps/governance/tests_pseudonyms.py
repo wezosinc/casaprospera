@@ -30,7 +30,7 @@ from apps.governance.pseudonyms import (
     pseudonymize_id,
     token_matches,
 )
-from apps.governance.services import anonymize_user
+from apps.governance.removal import anonymize_user
 from config.pseudonym_keys import read_pseudonym_keys
 from config.safe_logging import SafeFormatter, clean_url
 

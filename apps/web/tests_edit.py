@@ -5,7 +5,7 @@ from decimal import Decimal
 from apps.accounts.models import Account, CreditCardConfig
 from apps.catalog.models import Category, CategoryGroup
 from apps.governance.models import FamilyMember
-from apps.governance.services import anonymize_user
+from apps.governance.removal import anonymize_user
 from apps.integrations.services import import_csv_statement
 from apps.ledger.models import (
     CreditCardStatement,

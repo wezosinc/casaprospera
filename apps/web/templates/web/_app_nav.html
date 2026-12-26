@@ -53,6 +53,7 @@
     <div class="c-menu__panel">
       <p><strong>{{ nav.person }}</strong><br /><span class="text-muted">{{ user.get_username }}</span></p>
       <a href="{% url 'web:suite' %}">Suite</a>
+      <a href="{% url 'web:app_my_data' %}">Meus dados</a>
       {% include "web/_help_link.html" %}
       <form method="post" action="{% url 'web:app_logout' %}">
         {% csrf_token %}

@@ -51,6 +51,13 @@ from .invest_views import (
     invest_view,
     investments_view,
 )
+from .my_data_views import (
+    confirm_delete_me_view,
+    delete_me_names_view,
+    delete_me_view,
+    download_my_data_view,
+    my_data_view,
+)
 from .pillar_views import (
     annual_bills_view,
     bank_check_view,
@@ -222,6 +229,15 @@ urlpatterns = [
         "app/senha-nova/<str:uidb64>/<str:token>/",
         ResetConfirmView.as_view(),
         name="app_password_reset_confirm",
+    ),
+    path("app/meus-dados/", my_data_view, name="app_my_data"),
+    path("app/meus-dados/baixar/", download_my_data_view, name="app_download_my_data"),
+    path("app/meus-dados/excluir/", delete_me_view, name="app_delete_me"),
+    path("app/meus-dados/excluir/nomes/", delete_me_names_view, name="app_delete_me_names"),
+    path(
+        "app/meus-dados/excluir/confirmar/",
+        confirm_delete_me_view,
+        name="app_delete_me_confirm",
     ),
     path("app/contas/", accounts_view, name="app_accounts"),
     path("app/categorias/", categories_view, name="app_categories"),

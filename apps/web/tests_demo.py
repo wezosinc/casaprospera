@@ -133,6 +133,21 @@ class EnterTests(DemoTestCase):
         self.assertFalse(Transaction.objects.filter(id=tx.id).exists())
 
 
+    def test_my_data_downloads_and_the_account_is_never_deleted(self):
+        self.enter()
+        done = self.client.post("/app/meus-dados/baixar/")
+        self.assertEqual(done["Content-Type"], "application/zip")
+        self.assertContains(self.client.get("/app/meus-dados/excluir/"), "Excluir minha conta")
+        page = self.client.post(
+            "/app/meus-dados/excluir/confirmar/", {"delete": "1", "word": "EXCLUIR"}
+        )
+        self.assertEqual(page.status_code, 302)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.is_active)
+        page = self.client.post("/app/meus-dados/excluir/confirmar/")
+        self.assertContains(page, "Na demonstração a exclusão não acontece")
+
+
 class BlockedTests(DemoTestCase):
     BLOCKED = (
         "/admin/",

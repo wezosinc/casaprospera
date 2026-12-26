@@ -1,0 +1,49 @@
+{% extends "admin/object_history.html" %}
+{% load i18n admin_privacy %}
+{% comment %}Cópia do bloco do Django 6.1 com os nomes trocados por códigos.{% endcomment %}
+{% block content %}
+<div id="content-main">
+<div id="change-history" class="module">
+
+{% if action_list %}
+    <table>
+        <thead>
+        <tr>
+            <th scope="col">{% translate 'Date/time' %}</th>
+            <th scope="col">{% translate 'User' %}</th>
+            <th scope="col">{% translate 'Action' %}</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for action in action_list %}
+        <tr>
+            <th scope="row">{{ action.action_time|date:"DATETIME_FORMAT" }}</th>
+            <td>{{ action.user }}</td>
+            <td>{{ action|safe_change_message }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <nav class="paginator" aria-labelledby="pagination">
+      <h2 id="pagination" class="visually-hidden">{% blocktranslate with name=opts.verbose_name %}Pagination {{ name }} entries{% endblocktranslate %}</h2>
+      {% if pagination_required %}
+        <ul>
+        {% for i in page_range %}
+          {% if i == action_list.paginator.ELLIPSIS %}
+            <li>{{ action_list.paginator.ELLIPSIS }}</li>
+          {% elif i == action_list.number %}
+            <li><a role="button" href="" aria-current="page">{{ i }}</a></li>
+          {% else %}
+            <li><a role="button" href="?{{ page_var }}={{ i }}">{{ i }}</a></li>
+          {% endif %}
+        {% endfor %}
+        </ul>
+      {% endif %}
+      {{ action_list.paginator.count }} {% blocktranslate count counter=action_list.paginator.count %}entry{% plural %}entries{% endblocktranslate %}
+    </nav>
+{% else %}
+    <p>{% translate 'This object doesn’t have a change history. It probably wasn’t added via this admin site.' %}</p>
+{% endif %}
+</div>
+</div>
+{% endblock %}

@@ -17,6 +17,8 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
+from config.pseudonym_keys import read_pseudonym_keys
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -68,6 +70,12 @@ if not SECRET_KEY:
         )
     SECRET_KEY = "django-insecure-somente-para-desenvolvimento-local"
 
+# Códigos no lugar de nomes e e-mails. A chave é outra para que trocar a SECRET_KEY não
+# mude os códigos. O DEBUG mostra as configurações, mas esconde as que têm KEY no nome.
+PSEUDONYM_KEY_VERSION, PSEUDONYM_KEYS = read_pseudonym_keys(
+    os.environ, secret_key=SECRET_KEY, is_local=DEBUG or DEMO
+)
+
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
@@ -87,6 +95,8 @@ if DEMO or env_bool("HTTPS"):
 # Application definition
 
 INSTALLED_APPS = [
+    # Antes do Admin: troca as páginas dele que mostrariam nomes.
+    "apps.governance",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -94,7 +104,6 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     # Módulos de domínio (Fase 1)
-    "apps.governance",
     "apps.catalog",
     "apps.accounts",
     "apps.ledger",
@@ -238,11 +247,18 @@ if not DEBUG:
 DISCUSSIONS_URL = "https://github.com/wezosinc/casaprospera/discussions"
 
 
-# Erros vão para a saída do container também com DEBUG desligado.
+# Erros vão para a saída do container também com DEBUG desligado, sem dados pessoais. Em
+# desenvolvimento, o texto do erro aparece completo.
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "formatters": {"safe": {"()": "config.safe_logging.SafeFormatter"}},
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            **({} if DEBUG else {"formatter": "safe"}),
+        }
+    },
     "root": {"handlers": ["console"], "level": "WARNING"},
     # 403 e 404 já aparecem no log de acesso do Gunicorn.
     "loggers": {"django.request": {"level": "ERROR"}},

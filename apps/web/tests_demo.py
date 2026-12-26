@@ -334,6 +334,8 @@ class DemoSettingsTests(SimpleTestCase):
         base = {k: v for k, v in os.environ.items() if not k.startswith("POSTGRES_")}
         for name in ("DEBUG", "DEMO", "SECRET_KEY", "ALLOWED_HOSTS", "HTTPS", "EMAIL_HOST"):
             base.pop(name, None)
+        # Fora da demonstração e com DEBUG desligado, o sistema exige esta chave.
+        base["PSEUDONYMIZATION_KEY"] = "somente-para-os-testes-automaticos"
         return subprocess.run(
             [sys.executable, "manage.py", *command],
             cwd=settings.BASE_DIR,
@@ -362,6 +364,15 @@ class DemoSettingsTests(SimpleTestCase):
         result = self.run_manage("check", SECRET_KEY="x", POSTGRES_DB="x")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Defina POSTGRES_PASSWORD", result.stderr)
+
+    def test_production_requires_its_own_pseudonym_key(self):
+        for key, text in (("", "Defina PSEUDONYMIZATION_KEY"), ("x", "igual à SECRET_KEY")):
+            result = self.run_manage("check", SECRET_KEY="x", PSEUDONYMIZATION_KEY=key)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(text, result.stderr)
+        for env in ({"DEBUG": "1"}, {"DEMO": "1", "SECRET_KEY": "x"}):
+            result = self.run_manage("check", PSEUDONYMIZATION_KEY="", **env)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def show(self, **env):
         code = (

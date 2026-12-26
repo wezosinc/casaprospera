@@ -1,6 +1,3 @@
-import hashlib
-import hmac
-import os
 import uuid
 
 from django.conf import settings
@@ -22,6 +19,7 @@ from .models import (
     FamilyMember,
     PendingRegistration,
 )
+from .pseudonyms import USER, pseudonymize_id
 
 ANONYMIZED_EMAIL = "anonimizado@invalid.example"
 
@@ -201,30 +199,6 @@ def accept_invitation(*, user, token: uuid.UUID) -> FamilyMember:
     return select_family(user, member.family_id)
 
 
-def pseudonymize_id(entity_type: str, identifier: object) -> str:
-    """Gera token determinístico HMAC-SHA256 para logs e analytics sem expor PII."""
-    key = os.environ.get("PSEUDONYMIZATION_KEY", settings.SECRET_KEY).encode("utf-8")
-    msg = f"{entity_type}:{identifier}".encode("utf-8")
-    digest = hmac.new(key, msg, hashlib.sha256).hexdigest()
-    return f"{entity_type}_{digest[:16]}"
-
-
-def mask_email(email: str) -> str:
-    """Pseudonimização de e-mail para logs e visões de terceiros."""
-    if not email or "@" not in email:
-        return "***"
-    local, domain = email.split("@", 1)
-    return f"{local[:1]}***@{domain[:1]}***"
-
-
-def mask_name(name: str) -> str:
-    """Pseudonimização de nome para visões de terceiros."""
-    parts = (name or "").strip().split()
-    if not parts:
-        return "***"
-    return " ".join(f"{p[:1]}***" for p in parts)
-
-
 @transaction.atomic
 def anonymize_user(
     *,
@@ -263,6 +237,6 @@ def anonymize_user(
     erase_personal_data(user_id)
 
     return AnonymizationLog.objects.create(
-        target_user_id=user_id,
+        target_token=pseudonymize_id(USER, user_id),
         reason=reason,
     )

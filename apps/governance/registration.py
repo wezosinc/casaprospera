@@ -14,6 +14,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 
 from .models import PendingRegistration
+from .pseudonyms import USER, pseudonymize_id
 from .services import create_family
 
 logger = logging.getLogger(__name__)
@@ -116,7 +117,8 @@ def send_confirmation(user, build_link) -> bool:
     except OSError as exc:
         # O texto da exceção pode conter o endereço: registra só o tipo e o código.
         logger.error(
-            "Falha ao enviar confirmação de cadastro: %s (código %s)",
+            "Falha ao enviar confirmação de cadastro de %s: %s (código %s)",
+            pseudonymize_id(USER, user.pk),
             type(exc).__name__,
             getattr(exc, "smtp_code", None) or exc.errno,
         )

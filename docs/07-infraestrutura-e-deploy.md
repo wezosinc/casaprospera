@@ -18,6 +18,7 @@ Esses arquivos contêm senhas e **não entram no Git**. O repositório guarda ap
 | Variável | Uso |
 | :--- | :--- |
 | `SECRET_KEY` | **Obrigatória** com `DEBUG` desligado. Gere com `python -c "import secrets; print(secrets.token_urlsafe(50))"`. |
+| `PSEUDONYMIZATION_KEY` | **Obrigatória** com `DEBUG` e `DEMO` desligados: 32 caracteres ou mais, diferente da `SECRET_KEY`. Também há `PSEUDONYMIZATION_KEY_VERSION` (padrão 1) e `PSEUDONYMIZATION_OLD_KEYS`. Como trocar: [docs/08](08-privacidade-lgpd.md). |
 | `DEBUG` | Desligado por padrão. Use `DEBUG=1` só em desenvolvimento. |
 | `POSTGRES_PASSWORD` | Senha do administrador do banco. **Obrigatória** com PostgreSQL. |
 | `ALLOWED_HOSTS` | **Obrigatória** no `docker compose`. Endereços aceitos, separados por vírgula. |
@@ -38,6 +39,7 @@ No servidor de homologação, o deploy lê essas variáveis de `~/.config/casapr
 Antes de subir os containers, o deploy executa `scripts/preparar_deploy.sh`, que:
 - copia para esse arquivo, uma única vez, as configurações do nome antigo (`~/.config/wefinanceiro/homolog.env`), se elas existirem. O arquivo antigo fica como estava;
 - cria esse arquivo com uma `SECRET_KEY` nova, se ele ainda não existir;
+- acrescenta uma `PSEUDONYMIZATION_KEY` nova, se ela faltar, sem mostrá-la;
 - acrescenta `POSTGRES_PASSWORD` e `ALLOWED_HOSTS`, se faltarem, com os valores em uso nos containers atuais. Na primeira instalação, gera a senha do banco e pede que você defina `ALLOWED_HOSTS`. O que já está no arquivo nunca é alterado;
 - copia o banco para `~/backups/wefinanceiro/wefinanceiro-<data>-<hora>.dump` e confere se a cópia pode ser lida.
 

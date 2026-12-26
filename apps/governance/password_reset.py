@@ -11,6 +11,7 @@ from django.template.loader import render_to_string
 from django.utils.http import base36_to_int
 
 from .login_limit import TooManyAttemptsError, build_key, count_attempt
+from .pseudonyms import USER, pseudonymize_id
 
 logger = logging.getLogger(__name__)
 
@@ -40,13 +41,14 @@ class ResetTokenGenerator(PasswordResetTokenGenerator):
 reset_token = ResetTokenGenerator()
 
 
-def _deliver(message: EmailMessage) -> None:
+def _deliver(message: EmailMessage, user_token: str) -> None:
     try:
         message.send()
     except Exception as exc:
         # O texto da exceção pode conter o endereço: registra só o tipo e o código.
         logger.error(
-            "Falha ao enviar link de senha: %s (código %s)",
+            "Falha ao enviar link de senha de %s: %s (código %s)",
+            user_token,
             type(exc).__name__,
             getattr(exc, "smtp_code", None) or getattr(exc, "errno", None),
         )
@@ -70,5 +72,6 @@ class ResetRequestForm(PasswordResetForm):
             from_email=from_email,
             to=[to_email],
         )
+        user_token = pseudonymize_id(USER, context["user"].pk)
         # Em segundo plano, para a demora do envio não revelar que a conta existe.
-        Thread(target=_deliver, args=(message,)).start()
+        Thread(target=_deliver, args=(message, user_token)).start()

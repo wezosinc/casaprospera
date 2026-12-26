@@ -5,6 +5,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from .pseudonyms import describe_family, describe_member, mask_email
+
 
 class Family(models.Model):
     """Núcleo familiar ou espaço de gestão financeira (pessoal/familiar)."""
@@ -18,7 +20,8 @@ class Family(models.Model):
         verbose_name_plural = "Famílias"
 
     def __str__(self) -> str:
-        return self.name
+        # Aparece no Admin e nos registros: as telas da família usam o nome.
+        return describe_family(self)
 
 
 class FamilyMember(models.Model):
@@ -60,7 +63,7 @@ class FamilyMember(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"{self.display_name} ({self.family.name})"
+        return describe_member(self)
 
 
 class FamilyInvitation(models.Model):
@@ -94,7 +97,7 @@ class FamilyInvitation(models.Model):
         verbose_name_plural = "Convites de Núcleo"
 
     def __str__(self) -> str:
-        return f"Convite {self.email} -> {self.family.name}"
+        return f"Convite {mask_email(self.email)} -> {self.family}"
 
     @property
     def expires_at(self):
@@ -150,7 +153,12 @@ class AnonymizationLog(models.Model):
         RETENTION_POLICY = "RETENTION_POLICY", "Fim do prazo de retenção"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    target_user_id = models.IntegerField(db_index=True)
+    # Só nos registros anteriores ao código; os novos não guardam o número da conta.
+    target_user_id = models.IntegerField(null=True, blank=True, db_index=True)
+    # O padrão no banco permite voltar à versão anterior, que não conhece este campo.
+    target_token = models.CharField(
+        max_length=64, blank=True, default="", db_default="", db_index=True
+    )
     reason = models.CharField(
         max_length=24,
         choices=Reason.choices,
@@ -163,4 +171,5 @@ class AnonymizationLog(models.Model):
         verbose_name_plural = "Logs de Anonimização"
 
     def __str__(self) -> str:
-        return f"Anonimização user={self.target_user_id} ({self.reason})"
+        target = self.target_token or f"user={self.target_user_id}"
+        return f"Anonimização {target} ({self.reason})"

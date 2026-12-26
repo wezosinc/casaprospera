@@ -93,6 +93,28 @@ complete_settings() {
   done
 }
 
+read_setting() {
+  sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$1=//p" "$ENV_FILE" | tail -n 1
+}
+
+# Chave dos códigos usados no lugar de nomes e e-mails. Nunca é trocada aqui.
+prepare_pseudonym_key() {
+  if ! has_setting PSEUDONYMIZATION_KEY; then
+    # Uma chave nova com um número antigo misturaria códigos de chaves diferentes.
+    if has_setting PSEUDONYMIZATION_KEY_VERSION || has_setting PSEUDONYMIZATION_OLD_KEYS; then
+      fail "falta PSEUDONYMIZATION_KEY, mas há uma versão dela. Devolva a chave (docs/08)."
+    fi
+    add_setting PSEUDONYMIZATION_KEY "$(head -c 48 /dev/urandom | base64 -w0 | tr '+/' '-_')"
+    echo "PSEUDONYMIZATION_KEY nova acrescentada ao arquivo de ambiente."
+  fi
+  local key
+  key="$(read_setting PSEUDONYMIZATION_KEY)"
+  ((${#key} >= 32)) || fail "a PSEUDONYMIZATION_KEY precisa ter 32 caracteres ou mais."
+  [[ "$key" != "$(read_setting SECRET_KEY)" ]] ||
+    fail "a PSEUDONYMIZATION_KEY não pode ser igual à SECRET_KEY."
+  echo "PSEUDONYMIZATION_KEY conferida."
+}
+
 is_first_install() {
   # Sem permissão para listar a pasta, considera que ela tem dados.
   [[ ! -e "$DATA_DIR" ]] && return 0
@@ -161,4 +183,5 @@ warn_wrong_names
 adopt_old_file
 prepare_key
 complete_settings
+prepare_pseudonym_key
 backup_database

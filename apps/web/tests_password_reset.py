@@ -77,8 +77,8 @@ class PasswordResetTests(TestCase):
         self.assertContains(self.client.get(LOGIN), "Senha trocada")
         self.assertNotIn("_auth_user_id", self.client.session)
         self.assertEqual(other.get("/app/").status_code, 302)
-        self.assertFalse(self.client.login(username=self.user, password="antiga-123"))
-        self.assertTrue(self.client.login(username=self.user, password=NEW))
+        self.assertFalse(self.client.login(username=self.user.username, password="antiga-123"))
+        self.assertTrue(self.client.login(username=self.user.username, password=NEW))
 
         used = self.client.get(link)
         self.assertContains(used, "já foi usado ou venceu")
